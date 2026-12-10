@@ -1,0 +1,2099 @@
+{
+  "cards": [
+    {
+      "card_id": "top_gija",
+      "numeric_id": 1,
+      "name": "轟速奪取 トップギジャ",
+      "card_type": "CREATURE",
+      "civs": [
+        "N"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "breakers": 1,
+      "races": [
+        "アウトレイジ",
+        "侵略者"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": false,
+      "text": "■G・ストライク\n■このクリーチャーが出た時、自分の山札の上から1枚をマナゾーンに置く。\n■このクリーチャーが破壊された時、カードを1枚、自分のマナゾーンから墓地に置く。"
+    },
+    {
+      "card_id": "royal_bear5",
+      "numeric_id": 2,
+      "name": "ROYAL-減亜5",
+      "card_type": "CREATURE",
+      "civs": [
+        "N"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "breakers": 1,
+      "races": [
+        "ドリームメイト",
+        "テクノ・サムライ"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": false,
+      "text": "■このクリーチャーが出た時、自分の手札を1枚、タップしてマナゾーンに置いてもよい。それがNEOクリーチャーなら、カードを1枚引く。"
+    },
+    {
+      "card_id": "pp_p",
+      "numeric_id": 3,
+      "name": "PP-「P」",
+      "card_type": "CREATURE",
+      "civs": [
+        "N"
+      ],
+      "cost": 3,
+      "power": 3000,
+      "breakers": 1,
+      "races": [
+        "エイリアン",
+        "ハンター",
+        "テクノ・サムライ"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": false,
+      "text": "■相手のマナゾーンにあるカードの枚数よりコストが大きい相手のクリーチャーが出る時、相手はかわりにそのクリーチャーをマナゾーンに置く。\n■相手のターンの終わりに、相手のタップしているクリーチャーがなければ、自分の山札の上から2枚をマナゾーンに置いてもよい。そうしたら、カードを1枚、自分のマナゾーンから手札に戻す。"
+    },
+    {
+      "card_id": "ja_red",
+      "numeric_id": 4,
+      "name": "轟速 ジャ・レッド",
+      "card_type": "CREATURE",
+      "civs": [
+        "D",
+        "F",
+        "N"
+      ],
+      "cost": 4,
+      "power": 4000,
+      "breakers": 1,
+      "races": [
+        "ソニック・コマンド",
+        "侵略者"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": true,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■スピードアタッカー\n■スレイヤー\n■このクリーチャーが攻撃する時、自分のマナゾーンにあるカードを4枚アンタップする。"
+    },
+    {
+      "card_id": "dias_z",
+      "numeric_id": 5,
+      "name": "魔誕の封殺ディアス Z",
+      "card_type": "CREATURE",
+      "civs": [
+        "D",
+        "F",
+        "N"
+      ],
+      "cost": 6,
+      "power": 10000,
+      "breakers": 2,
+      "races": [
+        "デーモン・コマンド",
+        "侵略者",
+        "ナイトメア"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": true,
+      "is_blocker": false,
+      "evo_civs": [
+        "D",
+        "F",
+        "N"
+      ],
+      "ddd_cost": 4,
+      "ddd_civs": [
+        "D",
+        "F",
+        "N"
+      ],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■D・D・D[闇/火/自然(4)]\n■G-NEO進化：闇、火、または自然のクリーチャー1体の上に置いてもよい。\n■マッハファイター\n■W・ブレイカー\n■このクリーチャーの攻撃の終わりに、コスト5以下のクリーチャーを1体、自分の墓地またはマナゾーンから出す。このターン、そのクリーチャーに「スピードアタッカー」を与える。"
+    },
+    {
+      "card_id": "jado_redzone",
+      "numeric_id": 6,
+      "name": "轟く邪道 レッドゾーン",
+      "card_type": "CREATURE",
+      "civs": [
+        "F"
+      ],
+      "cost": 6,
+      "power": 12000,
+      "breakers": 3,
+      "races": [
+        "ソニック・コマンド",
+        "侵略者"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": true,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "D",
+        "F",
+        "N"
+      ],
+      "ddd_cost": 4,
+      "ddd_civs": [
+        "F"
+      ],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■D・D・D[火(4)]\n■G-NEO進化：闇、火、または自然のクリーチャー1体の上に置いてもよい。\n■T・ブレイカー\n■このクリーチャーが出た時、アンタップする。\n■このクリーチャーが出た時または攻撃する時、相手の、パワーが一番小さいクリーチャーをすべて破壊する。\n■自分のクリーチャーは、相手のカードによる「攻撃できない」効果を無視して攻撃できる。"
+    },
+    {
+      "card_id": "atsuki_redzone_z",
+      "numeric_id": 7,
+      "name": "熱き邪道 レッドゾーンZ",
+      "card_type": "CREATURE",
+      "civs": [
+        "F"
+      ],
+      "cost": 5,
+      "power": 6000,
+      "breakers": 2,
+      "races": [
+        "ソニック・コマンド",
+        "侵略者"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "D",
+        "F",
+        "N"
+      ],
+      "ddd_cost": 4,
+      "ddd_civs": [
+        "F"
+      ],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■D・D・D[火(4)]\n■G-NEO進化：闇、火、または自然のクリーチャー1体の上に置いてもよい。\n■W・ブレイカー\n■自分のターン中に、相手のクリーチャーが出る時、自分の他の火のコマンドがあれば、その相手のクリーチャーはかわりに持ち主の墓地に置かれる。\n■相手のシールドが離れた時、自分はカードを1枚引く。"
+    },
+    {
+      "card_id": "yamata_snake",
+      "numeric_id": 8,
+      "name": "堕チシ八叉ノ蛇神",
+      "card_type": "CREATURE",
+      "civs": [
+        "D",
+        "F",
+        "N"
+      ],
+      "cost": 4,
+      "power": 6000,
+      "breakers": 2,
+      "races": [
+        "デーモン・コマンド",
+        "アビスロイヤル"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": true,
+      "is_blocker": false,
+      "evo_civs": [
+        "D",
+        "F",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■G-NEO進化：闇、火、または自然のクリーチャー1体の上に置いてもよい。\n■マッハファイター\n■W・ブレイカー\n■自分のクリーチャーが出たターンに攻撃する時、次のうちいずれか1つを選ぶ。\n▷相手の手札を1枚見ないで選び、捨てさせる。\n▷このクリーチャーは相手のシールドを1つブレイクする。"
+    },
+    {
+      "card_id": "perfect_ignition",
+      "numeric_id": 9,
+      "name": "弐闘路と轟点火の決断",
+      "card_type": "SPELL",
+      "civs": [
+        "D",
+        "F",
+        "N"
+      ],
+      "cost": 5,
+      "power": 0,
+      "breakers": 0,
+      "races": [],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": 3,
+      "ddd_civs": [
+        "D",
+        "F",
+        "N"
+      ],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■D・D・D[闇/火/自然(3)]\n■次の中から2回選ぶ。（同じものを選んでもよい）この呪文を「D・D・D」で唱えたなら、かわりにすべてを1回ずつ使う。\n▷自分のクリーチャーを1体選ぶ。このターン、そのクリーチャーの最初の攻撃の終わりに、そのクリーチャーをアンタップする。\n▷自分のマナゾーンにあるカードを4枚アンタップする。\n▷自分の山札の上から3枚を墓地に置く。その後、クリーチャーを1体、自分の墓地から手札に戻す。"
+    },
+    {
+      "card_id": "gotsunma_danma",
+      "numeric_id": 10,
+      "name": "霊淵 ゴツンマ＝ダンマ",
+      "card_type": "CREATURE",
+      "civs": [
+        "D"
+      ],
+      "cost": 3,
+      "power": 3000,
+      "breakers": 1,
+      "races": [
+        "アビスロイヤル",
+        "超化獣"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■相手のカードはマナゾーンにタップして置かれる。\n■ハイパー化：自分の他のクリーチャーを1体タップする。（ハイパーモード時：パワー6000 / W・ブレイカー / 攻撃時相手2ハンデス）"
+    },
+    {
+      "card_id": "soul_sunlight_kohaku",
+      "numeric_id": 11,
+      "name": "ソウルサンライト コハク",
+      "card_type": "CREATURE",
+      "civs": [
+        "L"
+      ],
+      "cost": 2,
+      "power": 2000,
+      "breakers": 1,
+      "races": [
+        "ジャイアント・スノーフェアリー",
+        "フュージョナー"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [
+        "ssx_neo_cost_minus_1"
+      ],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■このクリーチャーが出た時、次の自分のターンのはじめまで、このクリーチャーは離れない。\n■超魂X：自分のNEOクリーチャーの召喚コストを1少なくする。ただし、コストは0以下にはならない。"
+    },
+    {
+      "card_id": "soul_scarlet_akane",
+      "numeric_id": 12,
+      "name": "ソウルスカーレット アカネ",
+      "card_type": "CREATURE",
+      "civs": [
+        "N"
+      ],
+      "cost": 5,
+      "power": 5000,
+      "breakers": 1,
+      "races": [
+        "ジャイアント・スノーフェアリー",
+        "フュージョナー"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [
+        "ssx_mana_summon_once"
+      ],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■S・トリガー\n■このクリーチャーが出た時、相手のエレメントを1つ選び、持ち主のマナゾーンに置く。\n■超魂X：自分のターンに一度、クリーチャーを1体、自分のマナゾーンから召喚してもよい。"
+    },
+    {
+      "card_id": "be_together",
+      "numeric_id": 13,
+      "name": "超魂設計図",
+      "card_type": "SPELL",
+      "civs": [
+        "N"
+      ],
+      "cost": 2,
+      "power": 0,
+      "breakers": 0,
+      "races": [],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■G・ストライク\n■自分の山札の上から6枚を表向きにする。その中からNEOクリーチャー1体とフュージョナー・カードを1枚手札に加え、残りを好きな順序で山札の下に置く。"
+    },
+    {
+      "card_id": "hole_in_land_hercules",
+      "numeric_id": 14,
+      "name": "観覧！ホールインランド・ヘラクレス",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "cost": 4,
+      "power": 6000,
+      "breakers": 2,
+      "races": [
+        "ジャイアント・インセクト"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■ブロッカー\n■W・ブレイカー\n■このクリーチャーが出た時、カードを2枚引く。その後、このクリーチャーに含まれるカード1枚につき、自分のマナゾーンにあるカードを1枚アンタップする。"
+    },
+    {
+      "card_id": "hydro_bismarck",
+      "numeric_id": 15,
+      "name": "～西方より来る激流の竜騎公～",
+      "card_type": "CREATURE",
+      "civs": [
+        "W"
+      ],
+      "cost": 6,
+      "power": 6000,
+      "breakers": 2,
+      "races": [
+        "リキッド・ピープル",
+        "ポセイディア・ドラゴン",
+        "スチーム・ナイト"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "W",
+        "D"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■NEO進化：光、水、または闇のクリーチャー1体の上に置いてもよい。\n■NEO進化クリーチャーとして召喚するなら、このクリーチャーの召喚コストを3少なくする。\n■W・ブレイカー\n■このクリーチャーが出た時、カードを3枚引き、自分の手札を1枚、山札の上に置く。\n■各ターンに一度、クリーチャーが自分を攻撃する時、山札の上から1枚を見て、手札枚数以下のコストならタダ実行してもよい。"
+    },
+    {
+      "card_id": "canzone",
+      "numeric_id": 16,
+      "name": "華謡の精霊カンツォーネ",
+      "card_type": "CREATURE",
+      "civs": [
+        "L"
+      ],
+      "cost": 4,
+      "power": 5500,
+      "breakers": 1,
+      "races": [
+        "マジック・エンジェル・コマンド"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■超魂レイド（出た時、山札の上から3枚を表向きにし、進化元になれるカード1枚をこの下に置いてもよい。残りは山札の下に置く）\n■ブロッカー\n■このクリーチャーが出た時、相手のエレメントを1つ選び、シールド化してもよい。"
+    },
+    {
+      "card_id": "golgy_oger",
+      "numeric_id": 17,
+      "name": "轟䡛合体 ゴルギーオージャー",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "cost": 9,
+      "power": 14500,
+      "breakers": 3,
+      "races": [
+        "メカ・デル・ディネロ",
+        "スーパーカー・ドラゴン"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": true,
+      "is_blocker": true,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": true,
+      "text": "■G-NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■召喚コストを進化元に含まれるカード1枚につき2少なくする。ただし2以下にはならない。\n■ブロッカー / マッハファイター / T・ブレイカー\n■出た時、このクリーチャーに含まれるカードの枚数まで山札の上からマナゾーンに置く。その後、カードを3枚まで自分のマナゾーンから手札に戻す。\n■攻撃する時、このクリーチャーに含まれるカードが10枚以上あれば、自分はゲームに勝つ。"
+    },
+    {
+      "card_id": "time_changer",
+      "numeric_id": 18,
+      "name": "～時空の工兵～",
+      "card_type": "CREATURE",
+      "civs": [
+        "W"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "breakers": 1,
+      "races": [
+        "グレートメカオー",
+        "スチーム・ナイト"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "W",
+        "D"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■G・ストライク\n■NEO進化：光、水、または闇のクリーチャー1体の上に置いてもよい。\n■自分のターンの終わりに、自分の山札の上から1枚を表向きにしてこのクリーチャーの下に置いてもよい。\n■このクリーチャーが破壊された時、下にあったカードをすべて墓地から手札に戻す。"
+    },
+    {
+      "card_id": "one_on_fairy",
+      "numeric_id": 19,
+      "name": "一音の妖精",
+      "card_type": "CREATURE",
+      "civs": [
+        "L"
+      ],
+      "cost": 2,
+      "power": 2500,
+      "breakers": 1,
+      "races": [
+        "ジャイアント・スノーフェアリー"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■G・ストライク\n■NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■相手は各ターン1回しか呪文を唱えられない。\n■これが進化クリーチャーなら、相手は各ターン1体しかクリーチャーを出せない。"
+    },
+    {
+      "card_id": "akane_asagi_kohaku",
+      "numeric_id": 20,
+      "name": "大集合！アカネ&アサギ&コハク",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "cost": 3,
+      "power": 3000,
+      "breakers": 1,
+      "races": [
+        "ジャイアント・スノーフェアリー"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■自分のマナゾーンに光、水、自然の各文明があれば、このクリーチャーを[無色(2)]支払って召喚してもよい。\n■NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■このクリーチャーが出た時、自分の山札の上から2枚を見る。その中から1枚を手札に加えるかマナゾーンに置き、残りの1枚を山札の下に置く。"
+    },
+    {
+      "card_id": "drache_der_zen",
+      "numeric_id": 21,
+      "name": "創世竜 Drache der'Zen",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "cost": 3,
+      "power": 3500,
+      "breakers": 1,
+      "races": [
+        "マジック・コマンド・ドラゴン"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■G-NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■自分のタマシードを実行するコストを2少なくする。ただし、コストは0以下にはならない。\n■自分のターン中、タマシードを1つ、自分のマナゾーンから実行してもよい。そうしたら、自分の山札の上から1枚をタップしてマナゾーンに置く。\n■自分のタマシードが出た時、それを自分のNEOクリーチャーまたは進化クリーチャー1体の下に置いてもよい。"
+    },
+    {
+      "card_id": "genesis_golphan",
+      "numeric_id": 22,
+      "name": "創世竜 ゴルファウンデーション",
+      "card_type": "CREATURE",
+      "civs": [
+        "L"
+      ],
+      "cost": 7,
+      "power": 12500,
+      "breakers": 3,
+      "races": [
+        "ジャイアント・ドラゴン"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■自分のエレメントが出た時、そのターン、自分のエレメントが4つ以上出ていて、自分のマナゾーンに光文明があれば、このクリーチャーを自分の手札から出してもよい。\n■G-NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■ブロッカー / T・ブレイカー\n■出た時または攻撃する時、相手のクリーチャーを1体選び、シールド化してもよい。"
+    },
+    {
+      "card_id": "president_golphan",
+      "numeric_id": 23,
+      "name": "竜社長 ゴルファウンデーション",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "cost": 6,
+      "power": 8500,
+      "breakers": 2,
+      "races": [
+        "ジャイアント・ドラゴン"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■G-NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■W・ブレイカー\n■このクリーチャーが出た時、カードを3枚まで引く。\n■このクリーチャーが攻撃する時、光と水と自然の、コスト5以下のクリーチャーを最大1体ずつ、自分の手札から出してもよい。"
+    },
+    {
+      "card_id": "saga_in_zenaku",
+      "numeric_id": 24,
+      "name": "～世紀末の善悪～",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "W",
+        "D"
+      ],
+      "cost": 5,
+      "power": 6500,
+      "breakers": 2,
+      "races": [
+        "ゴッド",
+        "スチーム・ナイト"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [
+        "L",
+        "W",
+        "D"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■G-NEO進化：光、水、または闇のクリーチャー1体の上に置いてもよい。\n■ブロッカー / W・ブレイカー\n■このクリーチャーが出た時、カードを3枚引き、自分の手札を2枚まで捨てる。こうして捨てたカード1枚につき、相手の手札を1枚見ないで選び、捨てさせる。\n■相手が手札から呪文を捨てた時、自分はその呪文を相手の墓地からコストを支払わず唱えてもよい。"
+    },
+    {
+      "card_id": "svelnir",
+      "numeric_id": 25,
+      "name": "至高の邪騎 スベルニル",
+      "card_type": "CREATURE",
+      "civs": [
+        "D"
+      ],
+      "cost": 4,
+      "power": 4000,
+      "breakers": 1,
+      "races": [
+        "アビスロイヤル"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■G・ストライク\n■このクリーチャーが出た時、このクリーチャーから進化できるコスト5以下の、NEOクリーチャーまたは進化クリーチャーを1体、自分の墓地からこのクリーチャーの上に置いてもよい。"
+    },
+    {
+      "card_id": "uru_jewel",
+      "numeric_id": 26,
+      "name": "ウルの天宝",
+      "card_type": "TAMASEED",
+      "civs": [
+        "L"
+      ],
+      "cost": 4,
+      "power": 0,
+      "breakers": 0,
+      "races": [
+        "エンジェル・コマンド",
+        "フュージョナー"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": true,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [
+        "ssx_blocker"
+      ],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■S・トリガー\n■シンカライズ\n■このタマシードが出た時、このタマシードから進化できるコスト6以下のNEOクリーチャーを1体、自分の手札からこの上に置いてもよい。\n■超魂X：ブロッカー"
+    },
+    {
+      "card_id": "great_blue_vision",
+      "numeric_id": 27,
+      "name": "グレートブルーの海幻",
+      "card_type": "TAMASEED",
+      "civs": [
+        "W"
+      ],
+      "cost": 3,
+      "power": 0,
+      "breakers": 0,
+      "races": [
+        "ポセイディア・ドラゴン",
+        "フュージョナー"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": true,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [
+        "ssx_exec_noncreature_4"
+      ],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■シンカライズ\n■このタマシードが出た時、自分の山札の上から3枚を表向きにする。その中からクリーチャーとクリーチャーではないカードを最大1枚ずつ手札に加えてもよい。残りを好きな順序で山札の下に置く。\n■超魂X：このクリーチャーが攻撃する時、コスト4以下の、クリーチャーではないカードを1枚、自分の手札からコストを支払わずに実行してもよい。"
+    },
+    {
+      "card_id": "maga_warudo_barom",
+      "numeric_id": 28,
+      "name": "邪心タル悪魔神ノ禍魂",
+      "card_type": "TAMASEED",
+      "civs": [
+        "D"
+      ],
+      "cost": 4,
+      "power": 0,
+      "breakers": 0,
+      "races": [
+        "デーモン・コマンド",
+        "フュージョナー"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": true,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [
+        "ssx_grave_return_on_attack"
+      ],
+      "super_soul_x_icons": [
+        "SOUL_TAMA"
+      ],
+      "base_soul_icons": [
+        "SOUL_TAMA"
+      ],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■シンカライズ\n■このタマシードが出た時、相手の手札を見て1枚選び、捨てさせる。その後、このタマシードを自分のNEOクリーチャーまたは進化クリーチャー1体の下に置いてもよい。\n■超魂X：【魂・ソウル】このクリーチャーが攻撃する時、カードを1枚、自分の墓地から手札に戻してもよい。"
+    },
+    {
+      "card_id": "valhalla_jewel",
+      "numeric_id": 29,
+      "name": "ヴァルハラの天宝",
+      "card_type": "TAMASEED",
+      "civs": [
+        "L"
+      ],
+      "cost": 4,
+      "power": 0,
+      "breakers": 0,
+      "races": [
+        "エンジェル・コマンド"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": true,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■シンカライズ\n■自分はクリーチャーで攻撃される以外の方法でゲームに負けない。"
+    },
+    {
+      "card_id": "giga_claws",
+      "numeric_id": 30,
+      "name": "ギガクローズ",
+      "card_type": "CREATURE",
+      "civs": [
+        "D"
+      ],
+      "cost": 5,
+      "power": 5000,
+      "breakers": 1,
+      "races": [
+        "キマイラ"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■ターボラッシュ（自分の他のクリーチャーがシールドをブレイクしたターン中、攻撃時に相手の手札をすべて捨てさせる）"
+    },
+    {
+      "card_id": "jasmine_ground",
+      "numeric_id": 31,
+      "name": "ジャスミンの地版",
+      "card_type": "TAMASEED",
+      "civs": [
+        "N"
+      ],
+      "cost": 2,
+      "power": 0,
+      "breakers": 0,
+      "races": [
+        "スノーフェアリー"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": true,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": false,
+      "text": "■シンカライズ\n■このタマシードが出た時、自分の山札の上から1枚をマナゾーンに置く。"
+    },
+    {
+      "card_id": "gayardo_sky_a3",
+      "numeric_id": 32,
+      "name": "ガヤルドスカイ-A3",
+      "card_type": "CREATURE",
+      "civs": [
+        "L"
+      ],
+      "cost": 2,
+      "power": 2500,
+      "breakers": 1,
+      "races": [
+        "メカ・デル・ソル",
+        "フュージョナー"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [
+        "ssx_blocker"
+      ],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■超魂X：ブロッカー"
+    },
+    {
+      "card_id": "ankoku_maken",
+      "numeric_id": 33,
+      "name": "暗雲タル漆黒ノ魔剣",
+      "card_type": "TAMASEED",
+      "civs": [
+        "D"
+      ],
+      "cost": 3,
+      "power": 0,
+      "breakers": 0,
+      "races": [
+        "デーモン・コマンド",
+        "フュージョナー"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": true,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [
+        "SOUL_KEN"
+      ],
+      "base_soul_icons": [
+        "SOUL_KEN"
+      ],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■シンカライズ\n■超魂X：【剣・ソウル】"
+    },
+    {
+      "card_id": "shirogashira_jukai",
+      "numeric_id": 34,
+      "name": "大地竜機シロガシラ・ジュカイ",
+      "card_type": "CREATURE",
+      "civs": [
+        "N"
+      ],
+      "cost": 4,
+      "power": 4000,
+      "breakers": 1,
+      "races": [
+        "ジュラシック・コマンド・ドラゴン"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [
+        "SOUL_BASE_ONLY"
+      ],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■通常のソウルアイコンを持つ（超魂Xではないため進化クリーチャーへは引き継がれない）"
+    },
+    {
+      "card_id": "jashin_vridgard",
+      "numeric_id": 35,
+      "name": "究極の虚 ジャシン＝ヴリドガルド",
+      "card_type": "CREATURE",
+      "civs": [
+        "D"
+      ],
+      "cost": 6,
+      "power": 11000,
+      "breakers": 2,
+      "races": [
+        "アビスロイヤル"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "D",
+        "N",
+        "W",
+        "L",
+        "F"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■NEO進化（QA 47934 検証用）"
+    },
+    {
+      "card_id": "dogiragon_oudo",
+      "numeric_id": 36,
+      "name": "剣轟の団長 ドギラゴン王道",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "F",
+        "N"
+      ],
+      "cost": 7,
+      "power": 13000,
+      "breakers": 3,
+      "races": [
+        "メガ・コマンド・ドラゴン"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": true,
+      "has_sinkarize": false,
+      "has_sa": true,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "F",
+        "N"
+      ],
+      "ddd_cost": 4,
+      "ddd_civs": [
+        "L",
+        "F",
+        "N"
+      ],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■D・D・D[光/火/自然(4)]（QA 47947 検証用）"
+    },
+    {
+      "card_id": "romanogrila_0",
+      "numeric_id": 37,
+      "name": "零獄接続王 ロマノグリラ0世",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "D",
+        "N"
+      ],
+      "cost": 10,
+      "power": 16000,
+      "breakers": 3,
+      "races": [
+        "ディスペクター"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■出た時、山札の上から3枚見る（QA 49071：3枚未満なら見れない）"
+    },
+    {
+      "card_id": "fairy_re_life",
+      "numeric_id": 38,
+      "name": "フェアリー・Re:ライフ",
+      "card_type": "SPELL",
+      "civs": [
+        "N"
+      ],
+      "cost": 2,
+      "power": 0,
+      "breakers": 0,
+      "races": [],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": false,
+      "text": "■G・ストライク\n■自分の山札の上から1枚をマナゾーンに置く。"
+    },
+    {
+      "card_id": "dagura_japanikan",
+      "numeric_id": 39,
+      "name": "轟腕のR ダグラジャパニカン",
+      "card_type": "CREATURE",
+      "civs": [
+        "N"
+      ],
+      "cost": 3,
+      "power": 3000,
+      "breakers": 1,
+      "races": [
+        "ジャイアント",
+        "超化獣"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": false,
+      "text": "■このクリーチャーが出た時、自分のシールドを1つマナゾーンに置く。\n■Zラッシュ（シールドが離れたら、次の自分のターンのはじめまでハイパーモードを解放する。ハイパーモード時：パワー6000 / マッハファイター / W・ブレイカー / 攻撃の終わりに自分のマナ枚数よりコストが小さい非進化クリーチャーを1体マナゾーンから出してもよい）"
+    },
+    {
+      "card_id": "venom_rumble",
+      "numeric_id": 40,
+      "name": "蝕眼のV ヴェノム・ランブル",
+      "card_type": "CREATURE",
+      "civs": [
+        "D"
+      ],
+      "cost": 4,
+      "power": 4000,
+      "breakers": 1,
+      "races": [
+        "デーモン・コマンド",
+        "超化獣"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■各ターンはじめて、カードがどこからでも相手の墓地に置かれた時、自分はカードを1枚引いてもよい。\n■このクリーチャーが攻撃する時、相手は自身の山札の上から1枚を墓地に置く。\n■Zラッシュ（ハイパーモード時：パワー8000 / W・ブレイカー / 相手のカードはマナゾーンにタップして置かれ、バトルゾーンにタップして出る / 破壊された時、墓地からタップして出してもよい）"
+    },
+    {
+      "card_id": "bolshack_mebius",
+      "numeric_id": 41,
+      "name": "逆転の火焔ボルシャック・メビウス",
+      "card_type": "CREATURE",
+      "civs": [
+        "F"
+      ],
+      "cost": 5,
+      "power": 7000,
+      "breakers": 2,
+      "races": [
+        "アーマード・ドラゴン",
+        "超化獣"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": true,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■スピードアタッカー\n■W・ブレイカー\n■このクリーチャーが出た時、相手のクリーチャーを1体選んでもよい。その選んだクリーチャーとこのクリーチャーをバトルさせる。\n■このクリーチャーがバトルに勝った時、このクリーチャーは相手のシールドを1つブレイクしてもよい。\n■Zラッシュ（ハイパーモード時：パワー12000 / T・ブレイカー / 攻撃する時、自分の他のクリーチャーを1体アンタップする / 相手に選ばれた時、相手のシールドを3つブレイクしてもよい）"
+    },
+    {
+      "card_id": "admiral_alegre",
+      "numeric_id": 42,
+      "name": "旋略のS アドミラル・アレグル",
+      "card_type": "CREATURE",
+      "civs": [
+        "W"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "breakers": 1,
+      "races": [
+        "サイバー・ムーン",
+        "超化獣"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■ブロッカー\n■相手のクリーチャーが出た時、自分はカードを1枚引いてもよい。\n■Zラッシュ（ハイパーモード時：パワー6000 / W・ブレイカー / 攻撃する時、自分の手札の枚数以下のコストを持つクリーチャーではないカードを1枚、手札からコストを支払わずに実行してもよい）"
+    },
+    {
+      "card_id": "gindan_fairy",
+      "numeric_id": 43,
+      "name": "吟弾の妖精",
+      "card_type": "CREATURE",
+      "civs": [
+        "L"
+      ],
+      "cost": 3,
+      "power": 3500,
+      "breakers": 1,
+      "races": [
+        "ジャイアント・スノーフェアリー"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■S・トリガー\n■NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■このクリーチャーが出た時、このクリーチャーに含まれるカード1枚につき、相手のクリーチャーを1体選び、タップする。次の自分のターンのはじめまで、それらはアンタップしない。"
+    },
+    {
+      "card_id": "ushi_waka_gogo8",
+      "numeric_id": 44,
+      "name": "USHI和歌轟-8",
+      "card_type": "CREATURE",
+      "civs": [
+        "N"
+      ],
+      "cost": 3,
+      "power": 4000,
+      "breakers": 1,
+      "races": [
+        "ヒューマノイド",
+        "テクノ・サムライ"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "F",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■S・トリガー\n■NEO進化：光、火、または自然のクリーチャー1体の上に置いてもよい。\n■このクリーチャーが出た時、コスト3以下のエレメントを1つ選び、持ち主のマナゾーンに置いてもよい。"
+    },
+    {
+      "card_id": "sixfall_partaki",
+      "numeric_id": 45,
+      "name": "六番龍 シックスフォール Par滝",
+      "card_type": "CREATURE",
+      "civs": [
+        "W"
+      ],
+      "cost": 4,
+      "power": 4000,
+      "breakers": 1,
+      "races": [
+        "ジャイアント・ドラゴン",
+        "フュージョナー"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■このクリーチャーが出た時、各プレイヤー1人につき、そのプレイヤーのクリーチャーを2体選び、そのうち1体をもう1体の下に置いてもよい。\n■超魂X：このクリーチャーは、これよりコストが小さいカードの効果によって相手に選ばれず、これよりコストが小さいクリーチャーに攻撃されない。"
+    },
+    {
+      "card_id": "golgy_next",
+      "numeric_id": 46,
+      "name": "創世竜 ゴルギーネクスト",
+      "card_type": "CREATURE",
+      "civs": [
+        "L"
+      ],
+      "cost": 3,
+      "power": 4000,
+      "breakers": 1,
+      "races": [
+        "メカ・デル・ディネロ",
+        "スーパーカー・ドラゴン"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": 4,
+      "ddd_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■D・D・D[光/水/自然(4)]\n■このクリーチャーが「D・D・D」によって出た時、自分の山札をシャッフルし、上から1枚を表向きにする。それをコストを支払わずに実行してもよい。そうしなければ、手札に加えるかマナゾーンに置く。\n■相手は各ターン、クリーチャーを2体までしか出せない。\n■エスケープ"
+    },
+    {
+      "card_id": "matata_261",
+      "numeric_id": 47,
+      "name": "MATATA-美吾罪261",
+      "card_type": "CREATURE",
+      "civs": [
+        "N"
+      ],
+      "cost": 3,
+      "power": 4000,
+      "breakers": 1,
+      "races": [
+        "ワイルド・ベジーズ",
+        "テクノ・サムライ"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": true,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "F",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": false,
+      "text": "■G-NEO進化：光、火、または自然のクリーチャー1体の上に置いてもよい。\n■マッハファイター\n■このクリーチャーの攻撃の終わりに、自分の山札の上から2枚をマナゾーンに置く。その後、カードを1枚、自分のマナゾーンからこのクリーチャーの下に置く。"
+    },
+    {
+      "card_id": "shinfu_daimakuma",
+      "numeric_id": 48,
+      "name": "～進封せし大悪魔～",
+      "card_type": "CREATURE",
+      "civs": [
+        "W"
+      ],
+      "cost": 4,
+      "power": 4000,
+      "breakers": 1,
+      "races": [
+        "グランド・デビル",
+        "スチーム・ナイト"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "W",
+        "D"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■S・トリガー\n■NEO進化：光、水、または闇のクリーチャー1体の上に置いてもよい。\n■このクリーチャーが出た時、このターンに出た相手のクリーチャーをすべて、持ち主の手札に戻す。\n■相手のクリーチャーは出たターン、攻撃できない。"
+    },
+    {
+      "card_id": "ja_gantei_part2",
+      "numeric_id": 49,
+      "name": "～邪眼帝 PARTⅡ～",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "W",
+        "D"
+      ],
+      "cost": 5,
+      "power": 6000,
+      "breakers": 2,
+      "races": [
+        "ダークロード",
+        "ドラゴン・ゾンビ",
+        "スチーム・ナイト"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [
+        "L",
+        "W",
+        "D"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■G-NEO進化：光、水、または闇のクリーチャー1体の上に置いてもよい。\n■ブロッカー\n■W・ブレイカー\n■このクリーチャーが出た時または自分のターンの終わりに、カードを1枚引いてもよい。その後、自分の手札を1枚、表向きにしてこのクリーチャーの下に置いてもよい。\n■カードがこのクリーチャーの下を離れた時、次のうちいずれか1つを選ぶ。\n▷自分の山札の上から1枚をシールド化する。\n▷相手のクリーチャーを1体選び、破壊する。"
+    },
+    {
+      "card_id": "bolmeteus_reverse",
+      "numeric_id": 50,
+      "name": "切札竜 ボルメテウス・リバース・ドラゴン",
+      "card_type": "CREATURE",
+      "civs": [
+        "W"
+      ],
+      "cost": 5,
+      "power": 7000,
+      "breakers": 2,
+      "races": [
+        "エクスドリーマー",
+        "アーマード・ドラゴン",
+        "超化獣"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": true,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■ブロッカー\n■W・ブレイカー\n■このクリーチャーはブロックされず、相手に選ばれない。\n■このクリーチャーが出た時、次の自分のターンのはじめまで、相手のクリーチャーはすべて、攻撃もブロックもできない。\n■Zラッシュ（ハイパーモード時：パワー12000 / T・ブレイカー / 相手のシールドをブレイクする時、手札に加えるかわりに山札の下に置き、各プレイヤーは置かれた数だけカードを引く）"
+    },
+    {
+      "card_id": "ja_gantei",
+      "numeric_id": 51,
+      "name": "～邪眼帝～",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "W",
+        "D"
+      ],
+      "cost": 6,
+      "power": 7500,
+      "breakers": 2,
+      "races": [
+        "ドラゴン・ゾンビ",
+        "ダークロード",
+        "スチーム・ナイト"
+      ],
+      "is_neo": false,
+      "is_g_neo": true,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [
+        "L",
+        "W",
+        "D"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■G-NEO進化：光、水、または闇のクリーチャー1体の上に置いてもよい。\n■ブロッカー\n■W・ブレイカー\n■このクリーチャーが出た時、自分の山札の上から2枚を墓地に置く。その後、コスト5以下のクリーチャーを1体、自分の墓地から出してもよい。\n■自分のターンの終わりに、このクリーチャーがタップしていれば、自分の他のクリーチャーを1体手札に戻してもよい。そうしたら、それと同じ名前のクリーチャーを1体、自分の手札から出してもよい。"
+    },
+    {
+      "card_id": "naishoel",
+      "numeric_id": 52,
+      "name": "回転の精霊ナイッショエル",
+      "card_type": "CREATURE",
+      "civs": [
+        "L"
+      ],
+      "cost": 6,
+      "power": 7500,
+      "breakers": 2,
+      "races": [
+        "ジャイアント・エンジェル・コマンド"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■NEO進化クリーチャーとして召喚するなら、このクリーチャーの召喚コストを2少なくする。\n■W・ブレイカー\n■このクリーチャーが出た時、相手のクリーチャーをすべてタップする。次の相手のターンのはじめに、それらはアンタップしない。\n■自分の進化クリーチャーが破壊される時、墓地に置くかわりにシールド化してもよい。"
+    },
+    {
+      "card_id": "hustle_castle_7th",
+      "numeric_id": 53,
+      "name": "我竜塔第七層 ハッスル・キャッスル",
+      "card_type": "SPELL",
+      "civs": [
+        "N"
+      ],
+      "cost": 3,
+      "power": 0,
+      "breakers": 0,
+      "races": [],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": false,
+      "text": "■G城（実行したら表向きでシールド化される。表向きで自分のシールドゾーンを離れる時、かわりに墓地に置く）\n■このG城が表向きで自分のシールドゾーンに置かれた時、自分の山札の上から1枚をタップしてマナゾーンに置く。\n■相手のクリーチャーが召喚以外の方法で出る時、かわりにマナゾーンに置く。"
+    },
+    {
+      "card_id": "death_wermut",
+      "numeric_id": 54,
+      "name": "鎧亜目邪王類 デス＝ヴェルムート",
+      "card_type": "CREATURE",
+      "civs": [
+        "N"
+      ],
+      "cost": 5,
+      "power": 6000,
+      "breakers": 2,
+      "races": [
+        "ジュラシック・コマンド・ドラゴン",
+        "革命軍",
+        "ハムカツ団"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": true,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": false,
+      "text": "■マッハファイター\n■パワード・ブレイカー\n■このクリーチャーが出た時、自分の山札の上から2枚をタップしてマナゾーンに置く。\n■スペース・チャージ（光：1枚シールド化 / 水：相手クリーチャー1体バウンス / 闇：相手1ハンデス / 火：自軍1体パワー+6000）"
+    },
+    {
+      "card_id": "goldham_sax",
+      "numeric_id": 55,
+      "name": "ゴールドハム・サックス",
+      "card_type": "CREATURE",
+      "civs": [
+        "L"
+      ],
+      "cost": 6,
+      "power": 8500,
+      "breakers": 2,
+      "races": [
+        "ジャイアント・ドリームメイト"
+      ],
+      "is_neo": true,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■NEO進化：光、水、または自然のクリーチャー1体の上に置いてもよい。\n■超魂レイド（出た時、山札の上から3枚を表向きにし、進化元になれるカード1枚をこの下に置いてもよい。残りは山札の下に置く）\n■W・ブレイカー\n■このクリーチャーが出た時、相手のクリーチャーをすべてタップする。次の相手のターンのはじめに、それらはアンタップしない。"
+    },
+    {
+      "card_id": "everlast_v",
+      "numeric_id": 56,
+      "name": "天V王 エバーラスト",
+      "card_type": "CREATURE",
+      "civs": [
+        "L"
+      ],
+      "cost": 7,
+      "power": 12000,
+      "breakers": 3,
+      "races": [
+        "エンジェル・コマンド・ドラゴン",
+        "革命軍",
+        "ハムカツ団"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": true,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■マナ武装3：自分のマナゾーンに光のカードが3枚以上あれば、このクリーチャーの召喚コストを2少なくする。\n■ブロッカー\n■T・ブレイカー\n■このクリーチャーが出た時または攻撃する時、エレメントを1つ選び、シールド化してもよい。そうしなければ、自分の山札の上から1枚をシールド化してもよい。\n■マナ武装5：自分のクリーチャーが離れる時、光のカードがマナに5枚以上あれば、かわりに自分のシールドを2つ手札に加えてもよい（S・トリガー不可）。"
+    },
+    {
+      "card_id": "miradante_spear",
+      "numeric_id": 57,
+      "name": "時の団長 ミラダンテ槍",
+      "card_type": "CREATURE",
+      "civs": [
+        "L",
+        "W"
+      ],
+      "cost": 8,
+      "power": 13500,
+      "breakers": 3,
+      "races": [
+        "エンジェル・コマンド・ドラゴン",
+        "革命軍",
+        "ハムカツ団"
+      ],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": true,
+      "text": "■革命チェンジ：光または水の、パワー8000以上のクリーチャー\n■T・ブレイカー\n■エスケープ\n■相手のクリーチャーが出た時またはアンタップした時、次の自分のターンのはじめまで、そのクリーチャーは攻撃できない。\n■ファイナル革命：革命チェンジで出た時、相手のクリーチャーをすべてタップし、相手のタップしているクリーチャー1体につき1枚引いてもよい。"
+    },
+    {
+      "card_id": "sakusaku_utsubeshi_now",
+      "numeric_id": 58,
+      "name": "サクサク打つべしナウ",
+      "card_type": "SPELL",
+      "civs": [
+        "N"
+      ],
+      "cost": 4,
+      "power": 0,
+      "breakers": 0,
+      "races": [],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": true,
+      "is_key_card": false,
+      "text": "■S・トリガー\n■自分の山札の上から2枚をタップしてマナゾーンに置く。その後、カードを1枚、自分のマナゾーンから手札に戻す。こうしてパワー6000以上のクリーチャーを手札に戻したら、相手のコスト6以下のエレメントを1つ選び、持ち主のマナゾーンに置いてもよい。"
+    },
+    {
+      "card_id": "rrr_spell",
+      "numeric_id": 59,
+      "name": "R・R・R",
+      "card_type": "SPELL",
+      "civs": [
+        "L",
+        "W",
+        "N"
+      ],
+      "cost": 6,
+      "power": 0,
+      "breakers": 0,
+      "races": [],
+      "is_neo": false,
+      "is_g_neo": false,
+      "is_s_neo_grave": false,
+      "is_dream": false,
+      "has_sinkarize": false,
+      "has_sa": false,
+      "has_mf": false,
+      "is_blocker": false,
+      "evo_civs": [],
+      "ddd_cost": null,
+      "ddd_civs": [],
+      "super_soul_x_ids": [],
+      "super_soul_x_icons": [],
+      "base_soul_icons": [],
+      "is_boost_card": false,
+      "is_key_card": false,
+      "text": "■S・トリガー\n■次のうちいずれか1つを選ぶ。\n▷相手のアンタップしているクリーチャーをすべて、持ち主の手札に戻す。\n▷自分の山札の上から1枚をシールド化する。その後、自分のシールドが2つ以下ならもう1枚シールド化する。\n▷相手のタップしているクリーチャーをすべて、持ち主のマナゾーンに置く。"
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+{
+  "decks": {
+    "area26_deari_redzone": {
+      "name": "2026北海道エリア優勝【火闇自然レッドゾーン】（島流し/MKYS型）",
+      "archetype": "deari_ddd",
+      "max_turns": 4,
+      "source": "https://dm.takaratomy.co.jp/coverage/area26hk_deck/",
+      "cards": {
+        "top_gija": 4,
+        "royal_bear5": 4,
+        "dagura_japanikan": 4,
+        "venom_rumble": 4,
+        "ja_red": 4,
+        "dias_z": 4,
+        "yamata_snake": 3,
+        "atsuki_redzone_z": 2,
+        "bolshack_mebius": 2,
+        "jado_redzone": 4,
+        "fairy_re_life": 1,
+        "perfect_ignition": 4
+      }
+    },
+    "area26_golgy_oger": {
+      "name": "2026北海道エリア母数1位/TOP8【光水自然ゴルギーオージャー】（北のあーさん型）",
+      "archetype": "golgy_oger",
+      "max_turns": 5,
+      "source": "https://dm.takaratomy.co.jp/coverage/area26hk_deck/",
+      "cards": {
+        "soul_sunlight_kohaku": 4,
+        "one_on_fairy": 4,
+        "admiral_alegre": 4,
+        "akane_asagi_kohaku": 4,
+        "gindan_fairy": 3,
+        "ushi_waka_gogo8": 3,
+        "hole_in_land_hercules": 4,
+        "canzone": 3,
+        "sixfall_partaki": 1,
+        "hydro_bismarck": 3,
+        "golgy_oger": 4,
+        "be_together": 3
+      }
+    },
+    "area26_4c_golphan": {
+      "name": "2026北海道エリア母数2位/TOP16【4cゴルファウンデーション】（ゆわ型）",
+      "archetype": "golphan_zenaku",
+      "max_turns": 5,
+      "source": "https://dm.takaratomy.co.jp/coverage/area26hk_deck/",
+      "cards": {
+        "admiral_alegre": 4,
+        "one_on_fairy": 1,
+        "golgy_next": 4,
+        "akane_asagi_kohaku": 4,
+        "dagura_japanikan": 4,
+        "matata_261": 1,
+        "pp_p": 1,
+        "shinfu_daimakuma": 1,
+        "saga_in_zenaku": 4,
+        "ja_gantei_part2": 1,
+        "bolmeteus_reverse": 1,
+        "president_golphan": 4,
+        "ja_gantei": 2,
+        "naishoel": 1,
+        "hustle_castle_7th": 3,
+        "uru_jewel": 4
+      }
+    },
+    "area26_4c_jagantei": {
+      "name": "2026北海道エリア母数4位/TOP16【4c邪眼帝】（リュードルム型）",
+      "archetype": "4c_jagantei",
+      "max_turns": 5,
+      "source": "https://dm.takaratomy.co.jp/coverage/area26hk_deck/",
+      "cards": {
+        "akane_asagi_kohaku": 4,
+        "golgy_next": 3,
+        "dagura_japanikan": 3,
+        "saga_in_zenaku": 4,
+        "death_wermut": 2,
+        "ja_gantei_part2": 1,
+        "bolmeteus_reverse": 1,
+        "goldham_sax": 2,
+        "ja_gantei": 2,
+        "everlast_v": 2,
+        "miradante_spear": 2,
+        "hustle_castle_7th": 4,
+        "uru_jewel": 4,
+        "sakusaku_utsubeshi_now": 3,
+        "rrr_spell": 3
+      }
+    },
+    "deari_ddd_v1": {
+      "name": "デアリDDD v1（標準型）",
+      "archetype": "deari_ddd",
+      "max_turns": 4,
+      "cards": {
+        "top_gija": 4,
+        "royal_bear5": 4,
+        "pp_p": 4,
+        "ja_red": 4,
+        "dias_z": 4,
+        "jado_redzone": 4,
+        "atsuki_redzone_z": 4,
+        "yamata_snake": 4,
+        "perfect_ignition": 4,
+        "gotsunma_danma": 4
+      }
+    },
+    "deari_ddd_v2": {
+      "name": "デアリDDD v2（初動厚めA/B比較用）",
+      "archetype": "deari_ddd",
+      "max_turns": 4,
+      "cards": {
+        "top_gija": 4,
+        "royal_bear5": 4,
+        "fairy_re_life": 4,
+        "pp_p": 2,
+        "ja_red": 4,
+        "dias_z": 4,
+        "jado_redzone": 4,
+        "atsuki_redzone_z": 4,
+        "yamata_snake": 4,
+        "perfect_ignition": 4,
+        "gotsunma_danma": 2
+      }
+    },
+    "golgy_oger_v1": {
+      "name": "トリーヴァ・ゴルギーオージャー v1",
+      "archetype": "golgy_oger",
+      "max_turns": 5,
+      "cards": {
+        "soul_sunlight_kohaku": 4,
+        "soul_scarlet_akane": 4,
+        "be_together": 4,
+        "hole_in_land_hercules": 4,
+        "hydro_bismarck": 4,
+        "canzone": 4,
+        "golgy_oger": 4,
+        "time_changer": 4,
+        "one_on_fairy": 4,
+        "akane_asagi_kohaku": 4
+      }
+    },
+    "golphan_zenaku_v1": {
+      "name": "4cゴルファン（ゼンアク型） v1",
+      "archetype": "golphan_zenaku",
+      "max_turns": 5,
+      "cards": {
+        "drache_der_zen": 4,
+        "genesis_golphan": 4,
+        "president_golphan": 4,
+        "saga_in_zenaku": 4,
+        "akane_asagi_kohaku": 4,
+        "svelnir": 4,
+        "uru_jewel": 4,
+        "great_blue_vision": 4,
+        "maga_warudo_barom": 4,
+        "hole_in_land_hercules": 4
+      }
+    }
+  }
+}
