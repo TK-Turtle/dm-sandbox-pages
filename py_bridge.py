@@ -382,3 +382,119 @@ def new_custom_game_json(p0_spec_json: str, p1_spec_json: str, seed: int=42, rev
         return get_hotseat_state_json(reveal_shields=reveal_shields)
     except (ValueError, KeyError, json.JSONDecodeError) as exc:
         return json.dumps({'error': str(exc)}, ensure_ascii=False)
+_PPO_AGENTS: dict[str, Any] = {}
+
+def _to_raw_bytes(data: Any) -> bytes:
+    if isinstance(data, bytes):
+        return data
+    if isinstance(data, (bytearray, memoryview)):
+        return bytes(data)
+    if hasattr(data, 'to_py'):
+        py_obj = data.to_py()
+        return bytes(py_obj)
+    return bytes(data)
+
+def load_ppo_model_bytes_json(model_id: str, npz_bytes: Any) -> str:
+    try:
+        from src.ai.numpy_ppo_inference import NumpyMaskablePPOAgent
+        raw = _to_raw_bytes(npz_bytes)
+        agent = NumpyMaskablePPOAgent.from_npz(raw)
+        key = str(model_id or agent.meta.get('model_id') or 'default')
+        _PPO_AGENTS[key] = agent
+        info = agent.info()
+        info['model_id'] = key
+        info['size_bytes'] = len(raw)
+        return json.dumps({'ok': True, **info}, ensure_ascii=False)
+    except Exception as exc:
+        return json.dumps({'ok': False, 'error': str(exc)}, ensure_ascii=False)
+
+def load_ppo_model_file_json(model_id: str, file_path: str) -> str:
+    try:
+        from src.ai.numpy_ppo_inference import NumpyMaskablePPOAgent
+        path = Path(file_path)
+        agent = NumpyMaskablePPOAgent.from_npz(path)
+        key = str(model_id or agent.meta.get('model_id') or path.stem)
+        _PPO_AGENTS[key] = agent
+        info = agent.info()
+        info['model_id'] = key
+        info['size_bytes'] = path.stat().st_size if path.exists() else 0
+        return json.dumps({'ok': True, **info}, ensure_ascii=False)
+    except Exception as exc:
+        return json.dumps({'ok': False, 'error': str(exc)}, ensure_ascii=False)
+
+def list_loaded_ppo_models_json() -> str:
+    items = []
+    for mid, agent in _PPO_AGENTS.items():
+        info = agent.info()
+        info['model_id'] = mid
+        items.append(info)
+    return json.dumps(items, ensure_ascii=False)
+
+def _resolve_ppo_agent(model_id: str) -> tuple[str | None, Any | None]:
+    if model_id and model_id != 'auto' and (model_id in _PPO_AGENTS):
+        return (model_id, _PPO_AGENTS[model_id])
+    if _ENGINE is not None:
+        dp = int(_ENGINE.state.decision_player)
+        deck_id = str(_ENGINE.state.players[dp].deck_id or '')
+        if deck_id and deck_id in _PPO_AGENTS:
+            return (deck_id, _PPO_AGENTS[deck_id])
+    if _PPO_AGENTS:
+        first_key = next(iter(_PPO_AGENTS))
+        return (first_key, _PPO_AGENTS[first_key])
+    return (None, None)
+
+def _summarize_belief(belief_vec: list[float] | None) -> dict[str, float] | None:
+    if not belief_vec or len(belief_vec) < 5:
+        return None
+    return {'opp_shield_st': round(float(belief_vec[0]), 3), 'opp_shield_gs': round(float(belief_vec[1]), 3), 'opp_shield_defense_ratio': round(float(belief_vec[3]), 3), 'opp_hand_defense_ratio': round(float(belief_vec[4]), 3)}
+
+def inspect_ppo_eval_json(model_id: str='', top_k: int=5) -> str:
+    if _ENGINE is None:
+        return json.dumps({'error': 'ゲームが開始されていません'}, ensure_ascii=False)
+    if _ENGINE.state.phase == 'GAME_OVER':
+        return json.dumps({'error': '対戦は終了しています'}, ensure_ascii=False)
+    resolved_id, agent = _resolve_ppo_agent(model_id)
+    if agent is None:
+        return json.dumps({'error': 'PPOモデルが読み込まれていません'}, ensure_ascii=False)
+    try:
+        res = agent.evaluate_state(_ENGINE, deterministic=True, top_k=int(top_k))
+        return json.dumps({'ok': True, 'model_id': resolved_id, 'player_id': int(_ENGINE.state.decision_player), 'action': res['action'], 'label': res['label'], 'top_actions': res['top_actions'], 'obs_value': res['obs_value'], 'win_prob': res['win_prob'], 'belief_summary': _summarize_belief(res.get('belief')), 'obs_version': res['obs_version']}, ensure_ascii=False)
+    except Exception as exc:
+        return json.dumps({'error': str(exc)}, ensure_ascii=False)
+
+def ai_step_json(ai_type: str='ppo', model_id: str='', deterministic: bool=True, temperature: float=0.0, reveal_shields: bool=True) -> str:
+    if _ENGINE is None:
+        return json.dumps({'error': 'ゲームが開始されていません'}, ensure_ascii=False)
+    if _ENGINE.state.phase == 'GAME_OVER':
+        return get_hotseat_state_json(reveal_shields=reveal_shields)
+    dp = int(_ENGINE.state.decision_player)
+    mode = (ai_type or 'ppo').strip().lower()
+    ai_decision: dict[str, Any]
+    if mode == 'ppo':
+        resolved_id, agent = _resolve_ppo_agent(model_id)
+        if agent is None:
+            return json.dumps({'error': f"PPOモデル({model_id or 'auto'})が読み込まれていません"}, ensure_ascii=False)
+        ev = agent.evaluate_state(_ENGINE, player_idx=dp, deterministic=bool(deterministic), temperature=float(temperature), top_k=5)
+        chosen_action = str(ev['action'])
+        ai_decision = {'ai_type': 'ppo', 'model_id': resolved_id, 'player_id': dp, 'action': chosen_action, 'label': ev['label'], 'top_actions': ev['top_actions'], 'obs_value': ev['obs_value'], 'win_prob': ev['win_prob'], 'belief_summary': _summarize_belief(ev.get('belief')), 'obs_version': ev['obs_version']}
+    elif mode in ('weighted', 'rule'):
+        from src.ai.weighted_agent import WeightedBattleAgent
+        from src.ai.weights import AIWeights
+        temp = 0.15 if mode == 'weighted' else 0.0
+        agent_w = WeightedBattleAgent(weights=AIWeights(temperature=temp), seed=int(_ENGINE.state.global_turn) * 31 + dp)
+        chosen_action, thoughts = agent_w.select_action(_ENGINE)
+        top_actions = [{'action': t['action'], 'label': t['label'], 'prob': None, 'score': t['score'], 'reason': t['reason']} for t in thoughts[:5]]
+        ai_decision = {'ai_type': mode, 'model_id': mode, 'player_id': dp, 'action': chosen_action, 'label': top_actions[0]['label'] if top_actions else chosen_action, 'top_actions': top_actions, 'obs_value': None, 'win_prob': None, 'belief_summary': None, 'obs_version': None}
+    else:
+        return json.dumps({'error': f'未対応のAIタイプです: {ai_type}'}, ensure_ascii=False)
+    _HISTORY.append(copy.deepcopy(_ENGINE.state))
+    if len(_HISTORY) > 60:
+        _HISTORY.pop(0)
+    try:
+        _ENGINE.step(chosen_action)
+    except (ValueError, KeyError, IndexError, RuntimeError) as exc:
+        _ENGINE.state = _HISTORY.pop()
+        return json.dumps({'error': str(exc)}, ensure_ascii=False)
+    state_payload = json.loads(get_hotseat_state_json(reveal_shields=reveal_shields))
+    state_payload['ai_decision'] = ai_decision
+    return json.dumps(state_payload, ensure_ascii=False)

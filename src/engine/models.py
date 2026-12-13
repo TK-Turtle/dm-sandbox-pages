@@ -155,6 +155,11 @@ class ElementStack:
     hyper_mode_until_turn: int = -1
     ex_life_shield_uid: int | None = None
     d_switch_used: bool = False
+    original_card_def: CardDef | None = None
+    memotta_linked_shield_uid: int | None = None
+    granted_blocker: bool = False
+    granted_untap_eot: bool = False
+    used_shield_leave_turn: int = -1
 
     @property
     def is_evolution(self) -> bool:
@@ -207,7 +212,7 @@ class ElementStack:
         return icons
 
     def has_blocker(self) -> bool:
-        return self.top_card.card_def.is_blocker or 'ssx_blocker' in self.effective_super_soul_x()
+        return self.top_card.card_def.is_blocker or self.granted_blocker or 'ssx_blocker' in self.effective_super_soul_x()
 
     def can_be_evolved_on(self, evo_card: CardDef) -> bool:
         if not (self.is_creature or self.top_card.card_def.has_sinkarize):

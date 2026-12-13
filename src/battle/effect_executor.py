@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 from src.battle.battle_state import PendingChoice, PlayerZoneState
 from src.battle.effect_dsl import CardEffectSpec, EffectAction, compile_card_effect_spec
-from src.engine.models import CardDef, CardInstance, CardType, ElementStack
+from src.engine.models import CardDef, CardInstance, CardType, Civ, ElementStack
 from src.engine.state import MAX_BZ_SLOTS
 if TYPE_CHECKING:
     from src.battle.battle_engine import BattleEngine
@@ -12,7 +12,10 @@ def get_compiled_spec(card_def: CardDef) -> CardEffectSpec:
     key = (card_def.card_id, card_def.text)
     spec = _SPEC_CACHE.get(key)
     if spec is None:
-        spec = compile_card_effect_spec(name=card_def.name, card_type=card_def.card_type.value, text=card_def.text)
+        sides = None
+        if card_def.spell_side_cost is not None:
+            sides = [{'name': card_def.name, 'card_type': card_def.card_type.value, 'text': card_def.text}, {'name': card_def.spell_side_name or card_def.name, 'card_type': 'SPELL', 'text': card_def.spell_side_text or ''}]
+        spec = compile_card_effect_spec(name=card_def.name, card_type=card_def.card_type.value, text=card_def.text, sides=sides)
         _SPEC_CACHE[key] = spec
     return spec
 
@@ -30,16 +33,51 @@ def _matches_filter_kind(card: CardInstance, filter_kind: str) -> bool:
         return card.card_def.card_type == CardType.TAMASEED
     return True
 
+def _matches_race_filter(card_def: CardDef, race_filter: str) -> bool:
+    if not race_filter:
+        return True
+    tokens = [t for t in race_filter.split('|') if t]
+    if not tokens:
+        return True
+    return any((tok in r for r in card_def.races for tok in tokens))
+
+def _execute_free_card(engine: BattleEngine, me: PlayerZoneState, card: CardInstance, *, from_zone: str='DECK', spell_to_deck_bottom: bool=False, cast_spell_side: bool=False) -> None:
+    st = engine.state
+    cd = card.card_def
+    if cast_spell_side and cd.spell_side_text:
+        sp_cd = CardDef(card_id=f'{cd.card_id}__spell', numeric_id=cd.numeric_id, name=cd.spell_side_name or cd.name, card_type=CardType.SPELL, civs=cd.spell_side_civs or cd.civs, cost=cd.spell_side_cost or cd.cost, text=cd.spell_side_text)
+        me.spells_cast_this_turn += 1
+        st.event_log.append(f'  -> 無料詠唱: 《{sp_cd.name}》')
+        execute_triggered_effects(engine, me.player_id, sp_cd, 'SPELL_RESOLVE', source_card=card, allow_interactive=False)
+        card.tapped = False
+        if spell_to_deck_bottom:
+            me.deck.append(card)
+        else:
+            me.graveyard.append(card)
+        return
+    if cd.card_type == CardType.SPELL:
+        me.spells_cast_this_turn += 1
+        st.event_log.append(f'  -> 無料詠唱: 《{cd.name}》')
+        execute_triggered_effects(engine, me.player_id, cd, 'SPELL_RESOLVE', source_card=card, allow_interactive=False)
+        card.tapped = False
+        if spell_to_deck_bottom:
+            me.deck.append(card)
+        else:
+            me.graveyard.append(card)
+        return
+    stack = engine._enter_battle_zone(me, card, from_zone=from_zone)
+    if stack is not None and stack in me.battle_zone:
+        engine._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=stack.top_card, source_stack_id=stack.instance_id)
+
 def _filter_opp_creatures(opp: PlayerZoneState, *, global_turn: int, max_power: int | None=None, max_cost: int | None=None, untapped_only: bool=False, source_cost: int | None=None) -> list[ElementStack]:
     res: list[ElementStack] = []
     for s in opp.battle_zone:
         if not s.is_creature or s.is_sealed:
             continue
-        if s.has_just_diver(global_turn):
+        if s.has_just_diver(global_turn) or get_compiled_spec(s.top_card.card_def).untargetable:
             continue
-        if source_cost is not None and 'ssx_cost_protection' in s.effective_super_soul_x():
-            if source_cost < s.top_card.card_def.cost:
-                continue
+        if source_cost is not None and 'ssx_cost_protection' in s.effective_super_soul_x() and (source_cost < s.top_card.card_def.cost):
+            continue
         if max_power is not None and s.effective_power() > max_power:
             continue
         if max_cost is not None and s.top_card.card_def.cost > max_cost:
@@ -103,15 +141,18 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             st.event_log.append(f'  -> {source_name}効果: マナ+{boosted}{tap_note}')
         return boosted > 0
     if op == 'MILL':
-        milled = 0
+        milled_cards: list[CardInstance] = []
         for _ in range(min(action.count, len(me.deck))):
             c = me.deck.pop(0)
             c.tapped = False
             me.graveyard.append(c)
-            milled += 1
-        if milled > 0:
-            st.event_log.append(f'  -> {source_name}効果: 山札から{milled}枚を墓地へ')
-        return milled > 0
+            milled_cards.append(c)
+        if milled_cards:
+            st.event_log.append(f'  -> {source_name}効果: 山札から{len(milled_cards)}枚を墓地へ')
+            for mc in milled_cards:
+                if hasattr(engine, '_on_card_milled'):
+                    engine._on_card_milled(me, mc)
+        return len(milled_cards) > 0
     if op == 'ADD_SHIELD':
         added = 0
         for _ in range(min(action.count, len(me.deck))):
@@ -123,6 +164,9 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             st.event_log.append(f'  -> {source_name}効果: シールド+{added}')
         return added > 0
     if op == 'DISCARD_OPP':
+        if any((s.is_creature and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).hand_discard_immune for s in opp.battle_zone)):
+            st.event_log.append(f'  -> {source_name}効果: 相手の手札は効果で捨てられない')
+            return False
         discarded = 0
         for _ in range(min(action.count, len(opp.hand))):
             c = opp.hand.pop(0)
@@ -137,6 +181,14 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             engine._set_stack_tapped(me, source_stack, False)
             st.event_log.append(f'  -> {source_name}効果: アンタップ')
             return True
+        tapped_allies = [s for s in me.battle_zone if s.is_creature and (not s.is_sealed) and s.tapped]
+        if tapped_allies:
+            untapped_n = 0
+            for s in tapped_allies[:max(1, action.count)]:
+                engine._set_stack_tapped(me, s, False)
+                untapped_n += 1
+            st.event_log.append(f'  -> {source_name}効果: 自分のクリーチャーを{untapped_n}体アンタップ')
+            return True
         return False
     if op == 'UNTAP_MANA_N':
         tapped_mana = [c for c in me.mana_zone if c.tapped]
@@ -146,6 +198,72 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
         if cnt > 0:
             st.event_log.append(f'  -> {source_name}効果: マナを{cnt}枚アンタップ')
         return cnt > 0
+    if op == 'FLIP_MANA_FACE_DOWN':
+        face_up = [c for c in me.mana_zone if c.uid not in me.face_down_mana_uids]
+        flipped = 0
+        for c in face_up[:action.count]:
+            me.face_down_mana_uids.add(c.uid)
+            flipped += 1
+        if flipped > 0:
+            st.event_log.append(f'  -> {source_name}効果: マナを{flipped}枚裏向きにした')
+        return flipped > 0
+    if op == 'REVEAL_TOP_ADD_ZENITH_OR_COLORLESS':
+        if not me.deck:
+            return False
+        top = me.deck.pop(0)
+        top.tapped = False
+        is_zenith_or_colorless = top.card_def.civs == Civ.NONE or any(('ゼニス' in r for r in top.card_def.races))
+        if is_zenith_or_colorless:
+            me.hand.append(top)
+            st.event_log.append(f'  -> {source_name}効果: 《{top.name}》を表向きにして手札へ')
+            return True
+        me.deck.append(top)
+        st.event_log.append(f'  -> {source_name}効果: 《{top.name}》を表向きにして山札の下へ')
+        return True
+    if op == 'SEND_OPP_CREATURES_LE_FACE_DOWN_MANA_TO_MANA_FACEDOWN':
+        fd_cnt = me.face_down_mana_count()
+        targets = [s for s in list(opp.battle_zone) if engine._is_stack_creature(opp, s) and (not s.is_sealed) and (s.top_card.card_def.cost <= fd_cnt)]
+        if not targets:
+            return False
+        for t in targets:
+            engine._remove_specific_opp_element(me, opp, t, 'mana_facedown', source_name)
+        return True
+    if op == 'NEXT_CREATURE_COST_DISCOUNT':
+        me.next_creature_cost_discount += max(0, action.amount)
+        st.event_log.append(f'  -> {source_name}効果: 次に召喚する自分のクリーチャーのコスト-{action.amount}')
+        return True
+    if op == 'GRAVE_TO_MANA_TAPPED_ANY':
+        if not me.graveyard:
+            return False
+        moved = list(me.graveyard)
+        me.graveyard.clear()
+        for c in moved:
+            c.tapped = True
+            me.mana_zone.append(c)
+        st.event_log.append(f'  -> {source_name}効果: 墓地のカード{len(moved)}枚をタップしてマナゾーンへ')
+        return True
+    if op == 'MANA_TO_GRAVE_SELF':
+        if not me.mana_zone:
+            return False
+        moved = 0
+        for _ in range(min(action.count, len(me.mana_zone))):
+            c = me.mana_zone.pop()
+            me.face_down_mana_uids.discard(c.uid)
+            c.tapped = False
+            me.graveyard.append(c)
+            moved += 1
+        if moved > 0:
+            st.event_log.append(f'  -> {source_name}効果: マナゾーンから{moved}枚を墓地へ')
+        return moved > 0
+    if op == 'POWER_MINUS_OPP_ALL':
+        creatures = [s for s in opp.battle_zone if s.is_creature and (not s.is_sealed)]
+        if not creatures:
+            return False
+        for s in creatures:
+            s.power_mod_turn -= action.amount
+        st.event_log.append(f'  -> {source_name}効果: 相手のクリーチャーすべてのパワー-{action.amount}')
+        engine._check_state_based_actions()
+        return True
     if op == 'POWER_PLUS_SELF_ALL':
         creatures = [s for s in me.battle_zone if s.is_creature]
         if not creatures:
@@ -239,8 +357,10 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
         zones: list[tuple[str, list[CardInstance]]] = []
         if action.source in ('HAND', 'HAND_OR_GRAVE'):
             zones.append(('手札', me.hand))
-        if action.source in ('GRAVE', 'HAND_OR_GRAVE'):
+        if action.source in ('GRAVE', 'HAND_OR_GRAVE', 'MANA_OR_GRAVE'):
             zones.append(('墓地', me.graveyard))
+        if action.source in ('MANA', 'MANA_OR_GRAVE'):
+            zones.append(('マナゾーン', me.mana_zone))
         chosen_card: CardInstance | None = None
         chosen_zone: list[CardInstance] | None = None
         chosen_zone_label = ''
@@ -268,6 +388,544 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
                 engine._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=chosen_card, source_stack_id=new_stack.instance_id)
             return True
         return False
+    if op == 'CHOKON_RAID':
+        if source_stack is None or source_stack not in me.battle_zone or (not me.deck):
+            return False
+        ln = max(1, action.look_n or 3)
+        rev = [me.deck.pop(0) for _ in range(min(ln, len(me.deck)))]
+        cands = [c for c in rev if c.card_def.card_type in (CardType.CREATURE, CardType.TAMASEED)]
+        chosen = max(cands, key=lambda c: c.card_def.cost) if cands else None
+        if chosen is not None:
+            rev.remove(chosen)
+            chosen.tapped = False
+            source_stack.under_cards.append(chosen)
+            st.event_log.append(f'  -> 超魂レイド({source_name}): 《{chosen.name}》を下に置いた')
+        for c in rev:
+            c.tapped = False
+            me.deck.append(c)
+        return True
+    if op == 'J_BIG':
+        others = [s for s in me.battle_zone if s is not source_stack and (not s.is_sealed) and any(('ジョーカーズ' in r for r in s.top_card.card_def.races))]
+        used = 0
+        for o_s in others[:max(1, action.count)]:
+            o_sp = get_compiled_spec(o_s.top_card.card_def)
+            sub_acts = [a for a in o_sp.actions if a.trigger == 'ON_PLAY' and a.op != 'J_BIG']
+            if sub_acts:
+                st.event_log.append(f'  -> Jビッグ({source_name}): 《{o_s.top_card.name}》のCIP能力を発動')
+                _execute_action_list(engine, me, o_s.top_card.name, sub_acts, o_s, source_card=o_s.top_card, allow_interactive=False, return_phase=st.phase)
+                used += 1
+        if used == 0:
+            st.event_log.append(f'  -> Jビッグ({source_name}): 対象となる他のジョーカーズなし')
+        return used > 0
+    if op == 'J_CHANGE':
+        if source_stack is None or source_stack not in me.battle_zone:
+            return False
+        mc = action.max_cost if action.max_cost is not None else 6
+        cands = [c for c in me.mana_zone if not me.is_mana_face_down(c) and c.card_def.card_type == CardType.CREATURE and (c.card_def.cost <= mc) and any(('ジョーカーズ' in r for r in c.card_def.races))]
+        if not cands:
+            return False
+        pick = max(cands, key=lambda c: c.card_def.cost)
+        me.mana_zone.remove(pick)
+        me.battle_zone.remove(source_stack)
+        me.cannot_leave_until.pop(source_stack.instance_id, None)
+        for c in source_stack.all_cards():
+            engine._put_to_mana(me, c)
+        pick.tapped = True
+        new_stack = engine._enter_battle_zone(me, pick, from_zone='MANA')
+        new_stack.tapped = True
+        st.event_log.append(f'  -> Jチェンジ({source_name}): マナの《{pick.name}》と入れ替え')
+        return True
+    if op == 'SHIELD_TO_MANA_SELF':
+        moved = 0
+        for _ in range(min(max(1, action.count), len(me.shields))):
+            sc = engine._pop_shield_card(me, 0, to_hand=False, allow_st=False)
+            if sc is not None:
+                engine._put_to_mana(me, sc)
+                moved += 1
+        if moved > 0:
+            st.event_log.append(f'  -> {source_name}効果: 自分のシールド{moved}つをマナゾーンに置いた')
+        return moved > 0
+    if op == 'SHIELD_TO_HAND_SELF':
+        moved = 0
+        for _ in range(min(max(1, action.count), len(me.shields))):
+            sc = engine._pop_shield_card(me, 0, to_hand=True, allow_st=False)
+            if sc is not None:
+                moved += 1
+        if moved > 0:
+            st.event_log.append(f'  -> {source_name}効果: 自分のシールド{moved}つを手札に加えた')
+        return moved > 0
+    if op == 'HAND_TO_SHIELD_SELF':
+        moved = 0
+        for _ in range(min(max(1, action.count), len(me.hand))):
+            c = me.hand.pop()
+            c.tapped = False
+            me.shields.append(c)
+            moved += 1
+        if moved > 0:
+            st.event_log.append(f'  -> {source_name}効果: 手札{moved}枚をシールド化した')
+        return moved > 0
+    if op == 'DECK_BOTTOM_OPP':
+        targets = _filter_opp_creatures(opp, max_cost=action.max_cost, global_turn=st.global_turn)
+        if not targets:
+            return False
+        moved = 0
+        for t in targets[:max(1, action.count)]:
+            engine._remove_specific_opp_element(me, opp, t, 'deck_bottom', source_name)
+            moved += 1
+        return moved > 0
+    if op == 'GRANT_LEAVE_IMMUNITY_SELF':
+        if source_stack is not None and source_stack in me.battle_zone:
+            me.cannot_leave_until[source_stack.instance_id] = me.turn_count + 1
+            st.event_log.append(f'  -> {source_name}効果: 次の自分のターンのはじめまで離れない')
+            return True
+        return False
+    if op == 'EXTRA_WIN':
+        if not engine._try_lose_replacement(opp, by_creature_attack=False):
+            st.winner = me.player_id
+            st.phase = 'GAME_OVER'
+            st.event_log.append(f'  -> {source_name}効果: {me.name} が特殊勝利！')
+        return True
+    if op == 'EXTRA_TURN':
+        st.extra_turns_queued = getattr(st, 'extra_turns_queued', 0) + 1
+        st.event_log.append(f'  -> {source_name}効果: 追加ターンを獲得')
+        return True
+    if op == 'LOOK_TOP_MANA_AND_MILL':
+        ln = max(1, action.look_n or 4)
+        pn = max(1, action.pick_n or 1)
+        rev = [me.deck.pop(0) for _ in range(min(ln, len(me.deck)))]
+        if not rev:
+            return False
+        for c in rev[:pn]:
+            engine._put_to_mana(me, c)
+        for c in rev[pn:]:
+            c.tapped = False
+            me.graveyard.append(c)
+        st.event_log.append(f'  -> {source_name}効果: 山札上{len(rev)}枚を見て{min(pn, len(rev))}枚をマナ、残りを墓地へ')
+        return True
+    if op == 'BURN_OPP_SHIELD':
+        burned = 0
+        for _ in range(min(max(1, action.count), len(opp.shields))):
+            sc = engine._pop_shield_card(opp, 0, to_hand=False, allow_st=False)
+            if sc is not None:
+                sc.tapped = False
+                opp.graveyard.append(sc)
+                burned += 1
+        if burned > 0:
+            st.event_log.append(f'  -> {source_name}効果: 相手のシールド{burned}つを墓地に置いた')
+        return burned > 0
+    if op == 'CAST_OPP_GRAVE_SPELL':
+        spells = [c for c in opp.graveyard if c.card_def.card_type == CardType.SPELL and (action.max_cost is None or c.card_def.cost <= action.max_cost)]
+        if not spells:
+            return False
+        pick = max(spells, key=lambda c: c.card_def.cost)
+        opp.graveyard.remove(pick)
+        st.event_log.append(f'  -> {source_name}効果: 相手の墓地から《{pick.name}》を無料詠唱')
+        execute_triggered_effects(engine, me.player_id, pick.card_def, 'SPELL_RESOLVE', source_card=pick, allow_interactive=False)
+        pick.tapped = False
+        opp.deck.append(pick)
+        return True
+    if op == 'PUT_UNDER_CREATURE':
+        if len(me.battle_zone) >= 2:
+            donor = next((s for s in me.battle_zone if s is not source_stack), None)
+            host = source_stack if source_stack is not None and source_stack in me.battle_zone else me.battle_zone[0]
+            if donor is not None and host is not None and (donor is not host):
+                me.battle_zone.remove(donor)
+                me.cannot_leave_until.pop(donor.instance_id, None)
+                host.under_cards.extend(donor.all_cards())
+                st.event_log.append(f'  -> {source_name}効果: 《{donor.top_card.name}》を《{host.top_card.name}》の下に置いた')
+                return True
+        return False
+    if op == 'GACHINKO_JUDGE':
+        if not me.deck or not opp.deck:
+            return False
+        my_c = me.deck.pop(0)
+        opp_c = opp.deck.pop(0)
+        my_c.tapped = False
+        opp_c.tapped = False
+        me.deck.append(my_c)
+        opp.deck.append(opp_c)
+        won = my_c.card_def.power >= opp_c.card_def.power
+        st.event_log.append(f"  -> パワー・ガチンコ・ジャッジ({source_name}): 《{my_c.name}》({my_c.card_def.power}) vs 《{opp_c.name}》({opp_c.card_def.power}) -> {('勝利' if won else '敗北')}")
+        return won
+    if op == 'POWER_MINUS_PER_GRAVE':
+        targets = _filter_opp_creatures(opp, global_turn=st.global_turn)
+        if not targets:
+            return False
+        delta = max(1, action.amount or 1000) * len(me.graveyard)
+        if delta <= 0:
+            return False
+        tgt = max(targets, key=lambda s: s.effective_power())
+        tgt.power_mod_turn -= delta
+        st.event_log.append(f'  -> {source_name}効果: 《{tgt.top_card.name}》のパワー-{delta}（墓地{len(me.graveyard)}枚）')
+        engine._check_state_based_actions()
+        return True
+    if op == 'DOUBLE_POWER_SELF':
+        target = source_stack if source_stack is not None and source_stack in me.battle_zone else next((s for s in me.battle_zone if s.is_creature and (not s.is_sealed)), None)
+        if target is None:
+            return False
+        cur = target.effective_power()
+        target.power_mod_turn += cur
+        st.event_log.append(f'  -> {source_name}効果: 《{target.top_card.name}》のパワーを2倍(+{cur})')
+        return True
+    if op == 'WHEEL_SELF_PLUS_ONE':
+        n = len(me.hand)
+        while me.hand:
+            c = me.hand.pop()
+            c.tapped = False
+            me.graveyard.append(c)
+        drawn = 0
+        for _ in range(n + 1):
+            if not me.deck:
+                break
+            me.hand.append(me.deck.pop(0))
+            drawn += 1
+        st.event_log.append(f'  -> {source_name}効果: 手札{n}枚をすべて捨て、{drawn}枚ドロー')
+        return True
+    if op == 'RESET_PLAYER_TO_DECK':
+        target_p = opp
+        moved = 0
+        for s in list(target_p.battle_zone):
+            target_p.battle_zone.remove(s)
+            target_p.cannot_leave_until.pop(s.instance_id, None)
+            for c in s.all_cards():
+                c.tapped = False
+                target_p.deck.append(c)
+                moved += 1
+        while target_p.hand:
+            c = target_p.hand.pop()
+            c.tapped = False
+            target_p.deck.append(c)
+            moved += 1
+        while target_p.graveyard:
+            c = target_p.graveyard.pop()
+            c.tapped = False
+            target_p.deck.append(c)
+            moved += 1
+        st.event_log.append(f'  -> {source_name}効果: {target_p.name} のBZ/手札/墓地{moved}枚を山札に戻してシャッフル')
+        return True
+    if op == 'LOCK_OPP_SPELL_TURN':
+        opp.spells_cast_this_turn = max(opp.spells_cast_this_turn, 99)
+        st.event_log.append(f'  -> {source_name}効果: 次の自分のターンのはじめまで相手は呪文を唱えられない')
+        return True
+    if op == 'TAP_OPP_MANA':
+        untapped = [c for c in opp.mana_zone if not c.tapped]
+        tapped_n = 0
+        for c in untapped[:max(1, action.count)]:
+            c.tapped = True
+            tapped_n += 1
+        st.event_log.append(f'  -> {source_name}効果: 相手のマナを{tapped_n}枚タップ')
+        return tapped_n > 0
+    if op == 'TAP_OR_UNTAP_CREATURE':
+        targets = _filter_opp_creatures(opp, untapped_only=True, global_turn=st.global_turn)
+        if targets:
+            t = max(targets, key=lambda s: s.effective_power())
+            engine._set_stack_tapped(opp, t, True)
+            st.event_log.append(f'  -> {source_name}効果: 《{t.top_card.name}》をタップ')
+            return True
+        tapped_allies = [s for s in me.battle_zone if s.is_creature and (not s.is_sealed) and s.tapped]
+        if tapped_allies:
+            engine._set_stack_tapped(me, tapped_allies[0], False)
+            st.event_log.append(f'  -> {source_name}効果: 《{tapped_allies[0].top_card.name}》をアンタップ')
+            return True
+        return False
+    if op == 'RETURN_GRAVE_ALL_TO_HAND':
+        if not me.graveyard:
+            return False
+        n = len(me.graveyard)
+        while me.graveyard:
+            c = me.graveyard.pop()
+            c.tapped = False
+            me.hand.append(c)
+        st.event_log.append(f'  -> {source_name}効果: 墓地のカード{n}枚をすべて手札に戻した')
+        return True
+    if op == 'OPP_HAND_TO_SHIELD':
+        if not opp.hand:
+            return False
+        moved = 0
+        for _ in range(min(max(1, action.count), len(opp.hand))):
+            c = opp.hand.pop()
+            c.tapped = False
+            opp.shields.append(c)
+            moved += 1
+        st.event_log.append(f'  -> {source_name}効果: 相手の手札{moved}枚をシールド化した')
+        return moved > 0
+    if op == 'DESTROY_EACH_PLAYER':
+        opp_c = _filter_opp_creatures(opp, global_turn=st.global_turn)
+        if opp_c:
+            engine._destroy_stack(opp, min(opp_c, key=lambda s: s.effective_power()))
+        my_c = [s for s in me.battle_zone if s.is_creature and (not s.is_sealed)]
+        if my_c:
+            engine._destroy_stack(me, min(my_c, key=lambda s: s.effective_power()))
+        st.event_log.append(f'  -> {source_name}効果: 各プレイヤーは自身のクリーチャーを破壊')
+        return True
+    if op == 'UNTAP_ALLY_CREATURE':
+        others = [s for s in me.battle_zone if s is not source_stack and s.is_creature and (not s.is_sealed) and s.tapped]
+        cnt = 0
+        for s in others[:max(1, action.count)]:
+            engine._set_stack_tapped(me, s, False)
+            cnt += 1
+        if cnt > 0:
+            st.event_log.append(f'  -> {source_name}効果: 自分の他のクリーチャーを{cnt}体アンタップ')
+        return cnt > 0
+    if op == 'GRANT_UNTAP_ON_ATTACK_END':
+        target = next((s for s in me.battle_zone if s.is_creature and (not s.is_sealed)), None)
+        if target is None:
+            return False
+        target.granted_untap_eot = True
+        st.event_log.append(f'  -> {source_name}効果: 《{target.top_card.name}》に攻撃終了時アンタップを付与')
+        return True
+    if op == 'GRANT_TEMP_PROTECTION':
+        for s in me.battle_zone:
+            if s.is_creature and (not s.is_sealed):
+                me.cannot_leave_until[s.instance_id] = max(me.cannot_leave_until.get(s.instance_id, 0), me.turn_count + 1)
+        st.event_log.append(f'  -> {source_name}効果: 次の自分のターンのはじめまで保護効果を付与')
+        return True
+    if op == 'GRANT_KEYWORD_TURN':
+        target = next((s for s in me.battle_zone if s.is_creature and (not s.is_sealed)), None)
+        if target is not None:
+            target.granted_blocker = True
+        st.event_log.append(f'  -> {source_name}効果: 一時能力を付与')
+        return True
+    if op == 'CANT_ATTACK_OPP_TURN':
+        targets = _filter_opp_creatures(opp, global_turn=st.global_turn)
+        if not targets:
+            return False
+        t = max(targets, key=lambda s: s.effective_power())
+        t.cannot_attack_until_global_turn = max(t.cannot_attack_until_global_turn, st.global_turn + 2)
+        st.event_log.append(f'  -> {source_name}効果: 《{t.top_card.name}》は次の自分のターンのはじめまで攻撃できない')
+        return True
+    if op == 'PUT_SELF_UNDER_ALLY':
+        if source_stack is not None and source_stack in me.battle_zone:
+            hosts = [s for s in me.battle_zone if s is not source_stack and s.is_creature and (not s.is_sealed)]
+            if hosts:
+                host = hosts[0]
+                me.battle_zone.remove(source_stack)
+                me.cannot_leave_until.pop(source_stack.instance_id, None)
+                host.under_cards.extend(source_stack.all_cards())
+                st.event_log.append(f'  -> {source_name}効果: 《{host.top_card.name}》の下に置いた')
+                return True
+        return False
+    if op == 'HAND_TO_MANA_SELF':
+        if not me.hand:
+            return False
+        moved = 0
+        for _ in range(min(max(1, action.count), len(me.hand))):
+            c = me.hand.pop()
+            engine._put_to_mana(me, c, force_tapped=True)
+            moved += 1
+        st.event_log.append(f'  -> {source_name}効果: 手札{moved}枚をマナゾーンに置いた')
+        return moved > 0
+    if op == 'REVIVE_SELF_FROM_GRAVE':
+        if source_card is not None and source_card in me.graveyard and (len(me.battle_zone) < MAX_BZ_SLOTS):
+            me.graveyard.remove(source_card)
+            source_card.tapped = True
+            ns = engine._enter_battle_zone(me, source_card, from_zone='GRAVE')
+            ns.tapped = True
+            st.event_log.append(f'  -> {source_name}効果: 墓地からタップして復活')
+            return True
+        return False
+    if op == 'DESTROY_SELF':
+        if source_stack is not None and source_stack in me.battle_zone:
+            engine._destroy_stack(me, source_stack)
+            return True
+        return False
+    if op == 'LOOK_TOP_SHIELD_AND_MANA':
+        ln = max(1, action.look_n or 2)
+        rev = [me.deck.pop(0) for _ in range(min(ln, len(me.deck)))]
+        if not rev:
+            return False
+        sc = rev.pop(0)
+        sc.tapped = False
+        me.shields.append(sc)
+        me.face_up_shield_uids.add(sc.uid)
+        for mc in rev:
+            engine._put_to_mana(me, mc)
+        st.event_log.append(f'  -> {source_name}効果: 山札上{ln}枚からシールド化＆マナ加速')
+        return True
+    if op == 'REVEAL_TOP_PLAY_OR_BOTTOM':
+        ln = max(1, action.look_n or 1)
+        rev = [me.deck.pop(0) for _ in range(min(ln, len(me.deck)))]
+        if not rev:
+            return False
+        played = False
+        for c in list(rev):
+            if not played and c.card_def.card_type == CardType.CREATURE and (len(me.battle_zone) < MAX_BZ_SLOTS) and (action.max_cost is None or c.card_def.cost <= action.max_cost):
+                rev.remove(c)
+                _execute_free_card(engine, me, c, from_zone='DECK')
+                played = True
+        for c in rev:
+            c.tapped = False
+            me.deck.append(c)
+        st.event_log.append(f"  -> {source_name}効果: 山札{ln}枚を表向きにし、{('クリーチャーを出した' if played else '山札の下へ')}")
+        return True
+    if op == 'PLAY_SELF_FROM_HAND_OR_SHIELD':
+        if source_card is not None and len(me.battle_zone) < MAX_BZ_SLOTS:
+            if source_card in me.hand:
+                me.hand.remove(source_card)
+                engine._enter_battle_zone(me, source_card, from_zone='HAND')
+                st.event_log.append(f'  -> {source_name}効果: 手札から場に出た')
+                return True
+            if source_card in me.shields:
+                me.shields.remove(source_card)
+                me.face_up_shield_uids.discard(source_card.uid)
+                engine._enter_battle_zone(me, source_card, from_zone='SHIELD')
+                st.event_log.append(f'  -> {source_name}効果: シールドから召喚')
+                return True
+        return False
+    if op == 'COPY_CREATURE_OR_CIP':
+        opp_cr = [s for s in opp.battle_zone if s.is_creature and (not s.is_sealed)]
+        if source_stack is not None and opp_cr:
+            best_opp = max(opp_cr, key=lambda s: engine._stack_effective_power(opp, s))
+            target_pw = engine._stack_effective_power(opp, best_opp)
+            cur_pw = engine._stack_effective_power(me, source_stack)
+            if target_pw > cur_pw:
+                source_stack.power_mod_turn += target_pw - cur_pw
+            st.event_log.append(f'  -> {source_name}効果: 相手の《{best_opp.top_card.name}》をコピー（パワー{target_pw}）')
+            return True
+        st.event_log.append(f'  -> {source_name}効果: コピー/出た時能力参照を処理')
+        return True
+    if op == 'UNTAP_MANA_CARD':
+        tapped_m = [c for c in me.mana_zone if c.tapped]
+        if tapped_m:
+            tapped_m[-1].tapped = False
+            st.event_log.append(f'  -> {source_name}効果: マナのカードをアンタップ')
+            return True
+        return False
+    if op == 'SHIELD_TO_MANA_ON_LEAVE':
+        st.event_log.append(f'  -> {source_name}効果: シールド離脱時マナ置き処理')
+        return True
+    if op == 'SELF_TO_MANA':
+        if source_stack is not None and source_stack in me.battle_zone:
+            me.battle_zone.remove(source_stack)
+            me.cannot_leave_until.pop(source_stack.instance_id, None)
+            for c in source_stack.all_cards():
+                engine._put_to_mana(me, c, force_tapped=True)
+            st.event_log.append(f'  -> {source_name}効果: 自身をマナゾーンに置いた')
+            return True
+        return False
+    if op == 'SHUFFLE_GRAVE_TO_DECK':
+        target_p = opp if opp.graveyard else me
+        if not target_p.graveyard:
+            return False
+        n = len(target_p.graveyard)
+        while target_p.graveyard:
+            c = target_p.graveyard.pop()
+            c.tapped = False
+            target_p.deck.append(c)
+        st.event_log.append(f'  -> {source_name}効果: {target_p.name}の墓地{n}枚を山札の下に戻した')
+        return True
+    if op == 'PUT_DECK_TOP_UNDER_SELF':
+        if source_stack is None or source_stack not in me.battle_zone or (not me.deck):
+            return False
+        ln = max(1, action.look_n or 1)
+        moved = 0
+        for _ in range(min(ln, len(me.deck))):
+            c = me.deck.pop(0)
+            c.tapped = False
+            source_stack.under_cards.append(c)
+            moved += 1
+        st.event_log.append(f'  -> {source_name}効果: 山札上{moved}枚を下に置いた')
+        return moved > 0
+    if op == 'PUT_GRAVE_OR_MANA_UNDER_SELF':
+        host = source_stack if source_stack is not None and source_stack in me.battle_zone else next((s for s in me.battle_zone if s.is_creature and (not s.is_sealed)), None)
+        if host is None:
+            return False
+        if me.graveyard:
+            c = me.graveyard.pop()
+            c.tapped = False
+            host.under_cards.append(c)
+            st.event_log.append(f'  -> {source_name}効果: 墓地から《{c.name}》を《{host.top_card.name}》の下に置いた')
+            return True
+        return False
+    if op == 'BOUNCE_SELF':
+        if source_stack is not None and source_stack in me.battle_zone:
+            me.battle_zone.remove(source_stack)
+            me.cannot_leave_until.pop(source_stack.instance_id, None)
+            for c in source_stack.all_cards():
+                c.tapped = False
+                me.hand.append(c)
+            st.event_log.append(f'  -> {source_name}効果: 自身を手札に戻した')
+            return True
+        return False
+    if op == 'POWER_PLUS_SELF_TURN':
+        if source_stack is not None and source_stack in me.battle_zone:
+            source_stack.power_mod_turn += max(0, action.amount)
+            st.event_log.append(f'  -> {source_name}効果: 自身のパワー+{action.amount}')
+            return True
+        return False
+    if op == 'SKIP_REST_OF_TURN':
+        st.event_log.append(f'  -> {source_name}効果: ターンの残りをとばす')
+        return True
+    if op == 'SWAP_BZ_AND_MANA':
+        if me.battle_zone and me.mana_zone:
+            bz_s = me.battle_zone[0]
+            mc = next((c for c in me.mana_zone if not me.is_mana_face_down(c) and c.card_def.card_type == CardType.CREATURE and (c.card_def.cost < bz_s.top_card.card_def.cost)), None)
+            if mc is not None:
+                me.mana_zone.remove(mc)
+                me.battle_zone.remove(bz_s)
+                me.cannot_leave_until.pop(bz_s.instance_id, None)
+                for c in bz_s.all_cards():
+                    engine._put_to_mana(me, c)
+                engine._enter_battle_zone(me, mc, from_zone='MANA')
+                st.event_log.append(f'  -> {source_name}効果: BZとマナを入れ替えた')
+                return True
+        return False
+    if op == 'SACRIFICE_ALL_EXCEPT_ONE_TO_MANA':
+        for pl in (me, opp):
+            crs = [s for s in list(pl.battle_zone) if s.is_creature and (not s.is_sealed)]
+            if len(crs) > 1:
+                keep = max(crs, key=lambda s: s.effective_power())
+                for s in crs:
+                    if s is not keep and s in pl.battle_zone:
+                        pl.battle_zone.remove(s)
+                        pl.cannot_leave_until.pop(s.instance_id, None)
+                        for c in s.all_cards():
+                            engine._put_to_mana(pl, c)
+        st.event_log.append(f'  -> {source_name}効果: 各プレイヤーは1体を残し残りをマナゾーンへ')
+        return True
+    if op == 'SHIELD_TO_GRAVE_SELF_AND_DRAW':
+        if me.shields:
+            sc = engine._pop_shield_card(me, 0, to_hand=False, allow_st=False)
+            if sc is not None:
+                sc.tapped = False
+                me.graveyard.append(sc)
+        drawn = 0
+        for _ in range(max(1, action.count)):
+            if not me.deck:
+                break
+            me.hand.append(me.deck.pop(0))
+            drawn += 1
+        st.event_log.append(f'  -> {source_name}効果: 自分のシールド1つを墓地に置き{drawn}枚ドロー')
+        return True
+    if op == 'PLAY_CREATURES_FROM_OPP_SHIELD_BURN':
+        played = 0
+        for _ in range(min(max(1, action.count), len(me.shields))):
+            sc = engine._pop_shield_card(me, 0, to_hand=False, allow_st=False)
+            if sc is not None:
+                sc.tapped = False
+                if sc.card_def.card_type == CardType.CREATURE and len(me.battle_zone) < MAX_BZ_SLOTS:
+                    engine._enter_battle_zone(me, sc, from_zone='SHIELD')
+                    played += 1
+                else:
+                    me.graveyard.append(sc)
+        st.event_log.append(f'  -> {source_name}効果: シールドを墓地に置きクリーチャー{played}体を出した')
+        return True
+    if op == 'GRAVE_TO_MANA_SELF':
+        if not me.graveyard:
+            return False
+        c = me.graveyard.pop()
+        engine._put_to_mana(me, c, force_tapped=True)
+        st.event_log.append(f'  -> {source_name}効果: 墓地から《{c.name}》をタップしてマナへ')
+        return True
+    if op == 'UNTAP_ALL_EVOS':
+        cnt = 0
+        for s in me.battle_zone:
+            if s.is_creature and s.is_evolution and s.tapped:
+                engine._set_stack_tapped(me, s, False)
+                cnt += 1
+        if cnt > 0:
+            st.event_log.append(f'  -> {source_name}効果: 自分の進化クリーチャー{cnt}体をアンタップ')
+        return cnt > 0
     return False
 
 def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name: str, actions: list[EffectAction], source_stack: ElementStack | None, *, source_card: CardInstance | None=None, allow_interactive: bool, return_phase: str, return_decision_player: int | None=None, resume_attack_ctx: dict[str, Any] | None=None, prev_succeeded: bool=True, mode_ctx: dict[str, Any] | None=None) -> bool:
@@ -288,9 +946,9 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             base_meta.update(resume_attack_ctx)
         if mode_ctx:
             base_meta['mode_ctx'] = mode_ctx
-        if op in ('DRAW', 'DISCARD_SELF', 'MANA_BOOST', 'MILL', 'ADD_SHIELD', 'DISCARD_OPP', 'UNTAP_SELF', 'GRANT_SA_ALL', 'POWER_MINUS_OPP', 'PLAY_FROM_HAND_OR_GRAVE', 'ADD_SEAL_SELF'):
+        if op in ('DRAW', 'DISCARD_SELF', 'MANA_BOOST', 'MILL', 'ADD_SHIELD', 'DISCARD_OPP', 'UNTAP_SELF', 'GRANT_SA_ALL', 'POWER_MINUS_OPP', 'PLAY_FROM_HAND_OR_GRAVE', 'ADD_SEAL_SELF', 'FLIP_MANA_FACE_DOWN', 'REVEAL_TOP_ADD_ZENITH_OR_COLORLESS', 'SEND_OPP_CREATURES_LE_FACE_DOWN_MANA_TO_MANA_FACEDOWN', 'NEXT_CREATURE_COST_DISCOUNT', 'GRAVE_TO_MANA_TAPPED_ANY', 'MANA_TO_GRAVE_SELF', 'UNTAP_MANA_N', 'POWER_MINUS_OPP_ALL', 'POWER_PLUS_SELF_ALL', 'POWER_PLUS_SELF_ONE', 'BREAK_SELF_SHIELD', 'BREAK_OPP_SHIELD', 'BATTLE_SELF_AND_OPP', 'CHOKON_RAID', 'J_BIG', 'J_CHANGE', 'SHIELD_TO_MANA_SELF', 'SHIELD_TO_HAND_SELF', 'HAND_TO_SHIELD_SELF', 'DECK_BOTTOM_OPP', 'GRANT_LEAVE_IMMUNITY_SELF', 'EXTRA_WIN', 'EXTRA_TURN', 'LOOK_TOP_MANA_AND_MILL', 'BURN_OPP_SHIELD', 'CAST_OPP_GRAVE_SPELL', 'PUT_UNDER_CREATURE', 'GACHINKO_JUDGE', 'POWER_MINUS_PER_GRAVE', 'DOUBLE_POWER_SELF', 'WHEEL_SELF_PLUS_ONE', 'RESET_PLAYER_TO_DECK', 'LOCK_OPP_SPELL_TURN', 'TAP_OPP_MANA', 'TAP_OR_UNTAP_CREATURE', 'RETURN_GRAVE_ALL_TO_HAND', 'OPP_HAND_TO_SHIELD', 'DESTROY_EACH_PLAYER', 'UNTAP_ALLY_CREATURE', 'GRANT_UNTAP_ON_ATTACK_END', 'GRANT_TEMP_PROTECTION', 'GRANT_KEYWORD_TURN', 'CANT_ATTACK_OPP_TURN', 'PUT_SELF_UNDER_ALLY', 'HAND_TO_MANA_SELF', 'REVIVE_SELF_FROM_GRAVE', 'DESTROY_SELF', 'LOOK_TOP_SHIELD_AND_MANA', 'REVEAL_TOP_PLAY_OR_BOTTOM', 'PLAY_SELF_FROM_HAND_OR_SHIELD', 'COPY_CREATURE_OR_CIP', 'UNTAP_MANA_CARD', 'SHIELD_TO_MANA_ON_LEAVE', 'SELF_TO_MANA', 'SHUFFLE_GRAVE_TO_DECK', 'PUT_DECK_TOP_UNDER_SELF', 'PUT_GRAVE_OR_MANA_UNDER_SELF', 'BOUNCE_SELF', 'POWER_PLUS_SELF_TURN', 'SKIP_REST_OF_TURN', 'SWAP_BZ_AND_MANA', 'SACRIFICE_ALL_EXCEPT_ONE_TO_MANA', 'SHIELD_TO_GRAVE_SELF_AND_DRAW', 'PLAY_CREATURES_FROM_OPP_SHIELD_BURN', 'GRAVE_TO_MANA_SELF', 'UNTAP_ALL_EVOS'):
             if is_opt and allow_interactive and (source_card is not None):
-                op_desc_map = {'DRAW': f'{action.count}枚ドローする', 'DISCARD_SELF': f'手札を{action.count}枚捨てる', 'MANA_BOOST': f'山札上{action.count}枚をマナに置く', 'MILL': f'山札上{action.count}枚を墓地に置く', 'ADD_SHIELD': f'シールドを{action.count}枚追加する', 'DISCARD_OPP': f'相手の手札を{action.count}枚捨てさせる', 'UNTAP_SELF': 'アンタップする', 'GRANT_SA_ALL': 'スピードアタッカーを付与する', 'POWER_MINUS_OPP': f'相手クリーチャーのパワーを-{action.amount}する', 'PLAY_FROM_HAND_OR_GRAVE': 'コストを支払わずに実行する'}
+                op_desc_map = {'DRAW': f'{action.count}枚ドローする', 'DISCARD_SELF': f'手札を{action.count}枚捨てる', 'MANA_BOOST': f'山札上{action.count}枚をマナに置く', 'MILL': f'山札上{action.count}枚を墓地に置く', 'ADD_SHIELD': f'シールドを{action.count}枚追加する', 'DISCARD_OPP': f'相手の手札を{action.count}枚捨てさせる', 'UNTAP_SELF': 'アンタップする', 'GRANT_SA_ALL': 'スピードアタッカーを付与する', 'POWER_MINUS_OPP': f'相手クリーチャーのパワーを-{action.amount}する', 'FLIP_MANA_FACE_DOWN': f'マナを{action.count}枚まで裏向きにする', 'GRAVE_TO_MANA_TAPPED_ANY': '墓地のカードをすべてタップしてマナに置く', 'MANA_TO_GRAVE_SELF': f'マナから{action.count}枚を墓地に置く', 'PLAY_FROM_HAND_OR_GRAVE': 'コストを支払わずに実行する'}
                 desc = op_desc_map.get(op, '効果を発動する')
                 yes_no_meta = dict(base_meta)
                 yes_no_meta['interrupt_type'] = 'YES_NO'
@@ -339,6 +997,134 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
                 continue
             engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_RECOVER_GRAVE', choice_kind='ADD_TO_HAND', source_card_name=source_name, prompt='墓地から手札に加えるカードを1枚選んでください', candidates=list(cands), target_instance_ids=[None] * len(cands), candidate_labels=[f'[墓地回収] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=is_opt, pass_label='回収しない', return_phase=return_phase, meta=base_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
             return True
+        if op == 'MEKRAID':
+            if action.min_destroyed_this_turn > 0 and st.elements_destroyed_this_turn < action.min_destroyed_this_turn:
+                prev_succeeded = False
+                continue
+            if not me.deck:
+                prev_succeeded = False
+                continue
+            n_look = min(action.look_n or 3, len(me.deck))
+            pool = [me.deck.pop(0) for _ in range(n_look)]
+            max_c = action.max_cost if action.max_cost is not None else 99
+            cands = [c for c in pool if _matches_race_filter(c.card_def, action.race_filter) and (c.card_def.cost <= max_c or (c.card_def.spell_side_cost is not None and c.card_def.spell_side_cost <= max_c))]
+            if not cands:
+                me.deck.extend(pool)
+                st.event_log.append(f'  -> {source_name}メクレイド: 対象なし（{n_look}枚を山札の下へ）')
+                prev_succeeded = False
+                continue
+            if not allow_interactive:
+                picks = sorted(cands, key=lambda x: -x.card_def.cost)[:max(1, action.pick_n)]
+                for picked in picks:
+                    pool.remove(picked)
+                    cast_sp = picked.card_def.cost > max_c and picked.card_def.spell_side_cost is not None and (picked.card_def.spell_side_cost <= max_c)
+                    _execute_free_card(engine, me, picked, from_zone='DECK', cast_spell_side=cast_sp)
+                me.deck.extend(pool)
+                prev_succeeded = True
+                continue
+            mek_meta = dict(base_meta)
+            mek_meta.update({'interrupt_type': 'MEKRAID', 'remaining_picks': max(1, action.pick_n), 'race_filter': action.race_filter, 'max_cost': max_c, 'picked_any': False})
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_MEKRAID', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'メクレイド: コストを支払わず実行するカードを選んでください（残り{max(1, action.pick_n)}枚）', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=[f'[メクレイド] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=True, pass_label='実行しない（残りを山札の下へ）', return_phase=return_phase, pool=pool, meta=mek_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            return True
+        if op == 'DECLARE_NAME_REVEAL_TOP':
+            if not me.deck:
+                prev_succeeded = False
+                continue
+            name_counts: dict[str, int] = {}
+            rep_card: dict[str, CardInstance] = {}
+            for dc in me.deck:
+                name_counts[dc.name] = name_counts.get(dc.name, 0) + 1
+                rep_card.setdefault(dc.name, dc)
+            sorted_names = sorted(name_counts.keys(), key=lambda nm: (-name_counts[nm], nm))[:8]
+            if not allow_interactive:
+                declared = sorted_names[0]
+                n_rev = min(action.look_n or 4, len(me.deck))
+                revealed = [me.deck.pop(0) for _ in range(n_rev)]
+                added = 0
+                for rc in revealed:
+                    rc.tapped = False
+                    if rc.name == declared:
+                        me.hand.append(rc)
+                        added += 1
+                    else:
+                        me.graveyard.append(rc)
+                st.event_log.append(f'  -> {source_name}効果: 《{declared}》を宣言、{n_rev}枚表向きにして{added}枚を手札へ・残りを墓地へ')
+                prev_succeeded = True
+                continue
+            dn_meta = dict(base_meta)
+            dn_meta.update({'interrupt_type': 'DECLARE_NAME', 'declared_names': sorted_names, 'look_n': action.look_n or 4})
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_DECLARE_NAME', choice_kind='SELECT_CARD', source_card_name=source_name, prompt='宣言するカード名を選んでください（山札上4枚を表向き）', candidates=[rep_card[nm] for nm in sorted_names], target_instance_ids=[None] * len(sorted_names), candidate_labels=[f'[名前宣言] {nm}' for nm in sorted_names], allow_pass=is_opt, pass_label='宣言しない', return_phase=return_phase, meta=dn_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            return True
+        if op == 'CHECK_SHIELD_PLAY_OR_HAND':
+            if not me.shields:
+                prev_succeeded = False
+                continue
+            sh_card = engine._pop_shield_card(me, 0, to_hand=False, allow_st=False)
+            if sh_card is None:
+                prev_succeeded = False
+                continue
+            max_c = action.max_cost if action.max_cost is not None else 3
+            can_play_sh = sh_card.card_def.card_type == CardType.CREATURE and sh_card.card_def.cost <= max_c and (len(me.battle_zone) < 8)
+            if not can_play_sh:
+                sh_card.tapped = False
+                me.hand.append(sh_card)
+                st.event_log.append(f'  -> {source_name}効果: シールド《{sh_card.name}》を手札へ（ST不可）')
+                prev_succeeded = True
+                continue
+            if not allow_interactive:
+                _execute_free_card(engine, me, sh_card, from_zone='SHIELD')
+                st.event_log.append(f'  -> {source_name}効果: シールドから《{sh_card.name}》を場に出した')
+                prev_succeeded = True
+                continue
+            sh_meta = dict(base_meta)
+            sh_meta['shield_card'] = sh_card
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_CHECK_SHIELD_PLAY', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'シールド《{sh_card.name}》を出しますか？（出さなければ手札へ）', candidates=[sh_card], target_instance_ids=[None], candidate_labels=[f'[場に出す] {sh_card.name}（コスト{sh_card.card_def.cost}）'], allow_pass=True, pass_label=f'手札に加える（{sh_card.name}）', return_phase=return_phase, meta=sh_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            return True
+        if op == 'PLAY_NON_CREATURE_FROM_GRAVE_SPELL_BOTTOM':
+            max_c = action.max_cost if action.max_cost is not None else 6
+            cands = [c for c in me.graveyard if c.card_def.card_type != CardType.CREATURE and c.card_def.cost <= max_c or (c.card_def.spell_side_cost is not None and c.card_def.spell_side_cost <= max_c)]
+            if not cands:
+                prev_succeeded = False
+                continue
+            if not allow_interactive:
+                picked = max(cands, key=lambda x: x.card_def.spell_side_cost or x.card_def.cost)
+                me.graveyard.remove(picked)
+                cast_sp = picked.card_def.card_type == CardType.CREATURE and picked.card_def.spell_side_cost is not None
+                _execute_free_card(engine, me, picked, from_zone='GRAVE', spell_to_deck_bottom=True, cast_spell_side=cast_sp)
+                prev_succeeded = True
+                continue
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_PLAY_GRAVE_NON_CREATURE', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'墓地からコスト{max_c}以下の非クリーチャーを1枚実行しますか？', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=[f'[墓地実行] {c.card_def.spell_side_name or c.name}（コスト{(c.card_def.spell_side_cost if c.card_def.card_type == CardType.CREATURE else c.card_def.cost)}）' for c in cands], allow_pass=True, pass_label='実行しない', return_phase=return_phase, meta=base_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            return True
+        if op == 'ALLOW_SUMMON_FROM_GRAVE_OR_MANA':
+            cands = [c for c in me.graveyard if c.card_def.card_type == CardType.CREATURE] + [c for c in me.mana_zone if c.card_def.card_type == CardType.CREATURE]
+            if not cands:
+                prev_succeeded = False
+                continue
+            if not allow_interactive:
+                picked = max(cands, key=lambda x: x.card_def.cost)
+                me.temp_summonable_uids.add(picked.uid)
+                st.event_log.append(f'  -> {source_name}効果: 《{picked.name}》をこのターン召喚可能にした')
+                prev_succeeded = True
+                continue
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_ALLOW_SUMMON_GM', choice_kind='SELECT_CARD', source_card_name=source_name, prompt='このターン墓地またはマナから召喚可能にするクリーチャーを1体選んでください', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=[f"[召喚許可] {c.name}（{('墓地' if c in me.graveyard else 'マナ')} / コスト{c.card_def.cost}）" for c in cands], allow_pass=False, return_phase=return_phase, meta=base_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            return True
+        if op == 'POWER_MINUS_OPP_UNTAPPED_BY_GRAVE':
+            targets = [s for s in opp.battle_zone if engine._is_stack_creature(opp, s) and (not s.is_sealed) and (not s.tapped) and (not s.has_just_diver(st.global_turn))]
+            minus_amt = action.amount * len(me.graveyard)
+            if not targets or minus_amt <= 0:
+                prev_succeeded = False
+                continue
+            if not allow_interactive:
+                best = max(targets, key=lambda s: engine._stack_effective_power(opp, s))
+                best.power_mod_turn -= minus_amt
+                st.event_log.append(f'  -> {source_name}効果: 相手の《{best.top_card.name}》のパワー-{minus_amt}（墓地{len(me.graveyard)}枚）')
+                engine._check_state_based_actions()
+                prev_succeeded = True
+                continue
+            pm_meta = dict(base_meta)
+            pm_meta['minus_amt'] = minus_amt
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_POWER_MINUS_UNTAPPED', choice_kind='TARGET_CREATURE', source_card_name=source_name, prompt=f'パワー-{minus_amt}する相手のアンタップ状態のクリーチャーを1体選んでください', candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], candidate_labels=[f'[パワー-{minus_amt}] {s.top_card.name}（P:{engine._stack_effective_power(opp, s)}）' for s in targets], allow_pass=False, return_phase=return_phase, meta=pm_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            return True
         if op == 'RECOVER_MANA_TO_HAND':
             if not me.mana_zone:
                 prev_succeeded = False
@@ -347,6 +1133,7 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             if not allow_interactive:
                 picked = cands[-1]
                 me.mana_zone.remove(picked)
+                me.face_down_mana_uids.discard(picked.uid)
                 picked.tapped = False
                 me.hand.append(picked)
                 st.event_log.append(f'  -> {source_name}効果: マナから《{picked.name}》を手札へ回収')
@@ -493,10 +1280,90 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
             chosen = pc.candidates[act['index']]
             if chosen in me.mana_zone:
                 me.mana_zone.remove(chosen)
+                me.face_down_mana_uids.discard(chosen.uid)
             chosen.tapped = False
             me.hand.append(chosen)
             st.event_log.append(f'  -> {pc.source_card_name}効果: マナから《{chosen.name}》を手札へ回収')
             prev_succeeded = True
+    elif effect_id == 'AUTO_DSL_MEKRAID':
+        if act['kind'] == 'PASS':
+            me.deck.extend(pc.pool)
+            st.event_log.append(f'  -> {pc.source_card_name}メクレイド: 残り{len(pc.pool)}枚を山札の下へ')
+            prev_succeeded = bool(pc.meta.get('picked_any', False))
+        else:
+            chosen = pc.candidates[act['index']]
+            if chosen in pc.pool:
+                pc.pool.remove(chosen)
+            max_c = int(pc.meta.get('max_cost', 99))
+            cast_sp = chosen.card_def.cost > max_c and chosen.card_def.spell_side_cost is not None and (chosen.card_def.spell_side_cost <= max_c)
+            _execute_free_card(engine, me, chosen, from_zone='DECK', cast_spell_side=cast_sp)
+            rem_picks = int(pc.meta.get('remaining_picks', 1)) - 1
+            race_filter = str(pc.meta.get('race_filter', ''))
+            if rem_picks > 0 and st.phase != 'GAME_OVER':
+                next_cands = [c for c in pc.pool if _matches_race_filter(c.card_def, race_filter) and (c.card_def.cost <= max_c or (c.card_def.spell_side_cost is not None and c.card_def.spell_side_cost <= max_c))]
+                if next_cands:
+                    next_meta = dict(pc.meta)
+                    next_meta['remaining_picks'] = rem_picks
+                    next_meta['picked_any'] = True
+                    engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_MEKRAID', choice_kind='SELECT_CARD', source_card_name=pc.source_card_name, prompt=f'メクレイド: 追加で実行するカードを選んでください（残り{rem_picks}枚）', candidates=next_cands, target_instance_ids=[None] * len(next_cands), candidate_labels=[f'[メクレイド] {c.name}（コスト{c.card_def.cost}）' for c in next_cands], allow_pass=True, pass_label='実行しない（残りを山札の下へ）', return_phase=pc.return_phase, pool=pc.pool, meta=next_meta, owner_id=me.player_id, return_decision_player=pc.return_decision_player))
+                    return
+            me.deck.extend(pc.pool)
+            prev_succeeded = True
+    elif effect_id == 'AUTO_DSL_DECLARE_NAME':
+        if act['kind'] == 'PASS':
+            prev_succeeded = False
+        else:
+            names = list(pc.meta.get('declared_names') or [])
+            declared = names[act['index']] if act['index'] < len(names) else pc.candidates[act['index']].name
+            n_rev = min(int(pc.meta.get('look_n', 4)), len(me.deck))
+            revealed = [me.deck.pop(0) for _ in range(n_rev)]
+            added = 0
+            for rc in revealed:
+                rc.tapped = False
+                if rc.name == declared:
+                    me.hand.append(rc)
+                    added += 1
+                else:
+                    me.graveyard.append(rc)
+            st.event_log.append(f'  -> {pc.source_card_name}効果: 《{declared}》を宣言、{n_rev}枚表向きにして{added}枚を手札へ・残りを墓地へ')
+            prev_succeeded = True
+    elif effect_id == 'AUTO_DSL_CHECK_SHIELD_PLAY':
+        sh_card: CardInstance | None = pc.meta.get('shield_card')
+        if sh_card is not None:
+            if act['kind'] == 'PASS':
+                sh_card.tapped = False
+                me.hand.append(sh_card)
+                st.event_log.append(f'  -> {pc.source_card_name}効果: 《{sh_card.name}》を手札へ（ST不可）')
+            else:
+                _execute_free_card(engine, me, sh_card, from_zone='SHIELD')
+                st.event_log.append(f'  -> {pc.source_card_name}効果: シールドから《{sh_card.name}》を場に出した')
+            prev_succeeded = True
+    elif effect_id == 'AUTO_DSL_PLAY_GRAVE_NON_CREATURE':
+        if act['kind'] == 'PASS':
+            prev_succeeded = False
+        else:
+            chosen = pc.candidates[act['index']]
+            if chosen in me.graveyard:
+                me.graveyard.remove(chosen)
+            cast_sp = chosen.card_def.card_type == CardType.CREATURE and chosen.card_def.spell_side_cost is not None
+            _execute_free_card(engine, me, chosen, from_zone='GRAVE', spell_to_deck_bottom=True, cast_spell_side=cast_sp)
+            prev_succeeded = True
+    elif effect_id == 'AUTO_DSL_ALLOW_SUMMON_GM':
+        chosen = pc.candidates[act['index']]
+        me.temp_summonable_uids.add(chosen.uid)
+        st.event_log.append(f'  -> {pc.source_card_name}効果: 《{chosen.name}》をこのターン召喚可能にした')
+        prev_succeeded = True
+    elif effect_id == 'AUTO_DSL_POWER_MINUS_UNTAPPED':
+        tid = pc.target_instance_ids[act['index']]
+        target = opp.find_stack(tid) if tid is not None else None
+        minus_amt = int(pc.meta.get('minus_amt', 0))
+        if target is not None and minus_amt > 0:
+            target.power_mod_turn -= minus_amt
+            st.event_log.append(f'  -> {pc.source_card_name}効果: 相手の《{target.top_card.name}》のパワー-{minus_amt}')
+            engine._check_state_based_actions()
+            prev_succeeded = True
+        else:
+            prev_succeeded = False
     elif effect_id == 'AUTO_DSL_TARGET_OPP':
         if act['kind'] == 'PASS':
             st.event_log.append(f'  -> {pc.source_card_name}効果: 対象を選ばない')
@@ -517,3 +1384,11 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
         if opened or st.phase == 'GAME_OVER':
             return
     engine._finish_effect_choice(pc)
+
+def execute_st_plus_actions(engine: BattleEngine, owner_id: int, card_def: CardDef, *, source_stack: ElementStack | None=None, return_phase: str='MAIN', return_decision_player: int | None=None) -> bool:
+    spec = get_compiled_spec(card_def)
+    if not spec.shield_trigger_plus or not spec.st_plus_actions:
+        return False
+    me = engine.state.players[owner_id]
+    engine.state.event_log.append(f'  -> S・トリガー・プラス発動: 《{card_def.name}》')
+    return _execute_action_list(engine=engine, me=me, source_name=f'{card_def.name}(P-)', actions=list(spec.st_plus_actions), source_stack=source_stack, allow_interactive=True, return_phase=return_phase, return_decision_player=return_decision_player if return_decision_player is not None else owner_id)

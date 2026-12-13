@@ -162,6 +162,63 @@
   .btn-warn:hover:not(:disabled) { background: #92400e; }
   .btn-danger { background: #991b1b; border-color: #f87171; color: #fff; }
   .btn-danger:hover:not(:disabled) { background: #7f1d1d; }
+  .ppo-status-box {
+    display: none;
+    flex-direction: column;
+    gap: 3px;
+    background: #0d1424;
+    border: 1px solid #2b3e63;
+    border-radius: 5px;
+    padding: 4px 6px;
+    font-size: 10px;
+    color: #93c5fd;
+  }
+  .ppo-status-box.visible { display: flex; }
+  .ppo-mini-track {
+    width: 100%; height: 4px; background: #1e293b; border-radius: 999px; overflow: hidden;
+  }
+  .ppo-mini-bar {
+    height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #a855f7);
+    transition: width 0.2s ease;
+  }
+  .ai-insight-box {
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    background: #0e1525;
+    max-height: 150px;
+    overflow-y: auto;
+  }
+  .ai-insight-box.visible { display: flex; }
+  .ai-insight-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 4px;
+    font-size: 10.5px; font-weight: 800; color: #c4b5fd;
+  }
+  .ai-winrate-pill {
+    background: rgba(16, 185, 129, 0.16); border: 1px solid #10b981; color: #6ee7b7;
+    border-radius: 999px; padding: 1px 6px; font-size: 9.5px; font-weight: 800;
+  }
+  .ai-prob-row {
+    display: flex; flex-direction: column; gap: 1px; font-size: 10px;
+  }
+  .ai-prob-top {
+    display: flex; justify-content: space-between; gap: 6px; color: #e2e8f0;
+  }
+  .ai-prob-label {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ai-prob-val { color: #fde047; font-weight: 800; flex: 0 0 auto; }
+  .ai-prob-track {
+    width: 100%; height: 4px; background: #1e293b; border-radius: 999px; overflow: hidden;
+  }
+  .ai-prob-fill {
+    height: 100%; background: linear-gradient(90deg, #3b82f6, #c084fc); border-radius: 999px;
+  }
+  .ai-belief-line {
+    font-size: 9.5px; color: #94a3b8;
+  }
   .info-log-area {
     flex: 1 1 auto;
     display: flex;
@@ -922,6 +979,31 @@
           <option value="st_gs">検証: S・トリガー &amp; G・ストライク</option>
         </select>
       </div>
+      <div class="ctrl-row">
+        <label>P2 AI:</label>
+        <select id="p1-ai-type">
+          <option value="human">手動（1人2役サンドボックス）</option>
+          <option value="ppo">学習済みPPOモデル（ブラウザ内NumPy推論）</option>
+          <option value="weighted">重みAI（中級・ヒューリスティック）</option>
+          <option value="rule">ルールベースAI（堅実・決定論）</option>
+        </select>
+      </div>
+      <div class="ctrl-row" id="ppo-model-row" style="display:none;">
+        <label>モデル:</label>
+        <select id="ppo-model-select">
+          <option value="auto">自動（P2デッキに合わせる）</option>
+        </select>
+      </div>
+      <div id="ppo-status-box" class="ppo-status-box">
+        <div id="ppo-status-text">PPOモデル未読込</div>
+        <div class="ppo-mini-track"><div id="ppo-mini-bar" class="ppo-mini-bar"></div></div>
+      </div>
+      <div class="ctrl-row" id="ai-ctrl-row" style="display:none; justify-content:space-between;">
+        <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;">
+          <input id="chk-ai-auto" type="checkbox" checked /> AI自動進行
+        </label>
+        <button id="btn-ai-step" class="btn-warn" style="white-space:nowrap;">🤖 AI 1手実行</button>
+      </div>
       <div class="ctrl-row" style="justify-content:space-between;">
         <label>Seed:</label><input id="seed-input" type="number" value="42" style="width:62px;" />
         <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;">
@@ -929,6 +1011,14 @@
         </label>
         <button id="btn-start" class="btn-primary" style="white-space:nowrap;">新規開始</button>
       </div>
+    </div>
+    <div id="aiInsightBox" class="ai-insight-box">
+      <div class="ai-insight-head">
+        <span id="aiInsightTitle">🤖 PPO推論・候補手</span>
+        <span id="aiWinRatePill" class="ai-winrate-pill" style="display:none;">勝率 --%</span>
+      </div>
+      <div id="aiBeliefLine" class="ai-belief-line" style="display:none;"></div>
+      <div id="aiProbList"></div>
     </div>
     <div class="info-log-area">
       <div class="info-log-title">
@@ -1038,6 +1128,9 @@
       </button>
     </div>
     <div class="sidebar-group sidebar-tools-group">
+      <a id="link-card-inspector" href="./card_inspector.html" class="sidebar-tool" style="text-decoration:none;color:var(--text);" title="全2ブロックカードのDSL実装確認・40枚デッキ編成">
+        <span class="icon">🔎</span><span>カード確認</span>
+      </a>
       <button id="btn-deck-builder" class="sidebar-tool" title="40枚カスタムデッキを編成">
         <span class="icon">🃏</span><span>40枚編成</span>
       </button>
@@ -1069,11 +1162,23 @@ const ENGINE_FILES = [
   "src/engine/models.py",
   "src/engine/cost_solver.py",
   "src/engine/state.py",
+  "src/engine/card_registry.py",
+  "src/engine/engine.py",
   "src/battle/__init__.py",
   "src/battle/battle_state.py",
   "src/battle/effect_dsl.py",
   "src/battle/effect_executor.py",
   "src/battle/battle_engine.py",
+  "src/env/__init__.py",
+  "src/env/observation.py",
+  "src/env/god_observation.py",
+  "src/env/opponent_belief.py",
+  "src/ai/__init__.py",
+  "src/ai/weights.py",
+  "src/ai/weighted_agent.py",
+  "src/ai/search_agent.py",
+  "src/ai/ppo_agent.py",
+  "src/ai/numpy_ppo_inference.py",
   "data/cards.json",
   "data/decks.json",
   "data/cards_2block.json",
@@ -1096,6 +1201,10 @@ let pendingAttackSlot = null;
 let pendingOwner = null;
 let activeDrag = null;
 let dropZonesInitialized = false;
+let modelsManifest = [];
+const loadedPpoModels = new Set();
+let aiBusy = false;
+let aiTurnToken = 0;
 const CUSTOM_DECKS = {
   0: JSON.parse(localStorage.getItem("dm_custom_deck_0") || "[]"),
   1: JSON.parse(localStorage.getItem("dm_custom_deck_1") || "[]"),
@@ -1938,6 +2047,184 @@ function deckTotal(list) {
 function closeMobileDrawer() {
   document.getElementById("infoPanel").classList.remove("mobile-open");
 }
+function getP2AiType() {
+  return document.getElementById("p1-ai-type")?.value || "human";
+}
+function resolveTargetPpoModelId() {
+  const sel = document.getElementById("ppo-model-select")?.value || "auto";
+  if (sel && sel !== "auto") return sel;
+  const p1Deck = currentState?.players?.[1]?.deck_id || document.getElementById("p1-deck")?.value || "";
+  if (modelsManifest.some(m => m.model_id === p1Deck)) return p1Deck;
+  return modelsManifest.length ? modelsManifest[0].model_id : "";
+}
+function setPpoStatus(text, pct = null, visible = true) {
+  const box = document.getElementById("ppo-status-box");
+  const txt = document.getElementById("ppo-status-text");
+  const bar = document.getElementById("ppo-mini-bar");
+  if (!box || !txt || !bar) return;
+  box.classList.toggle("visible", Boolean(visible));
+  txt.textContent = text;
+  if (pct !== null) bar.style.width = Math.max(0, Math.min(100, pct)) + "%";
+}
+function updateAiControlsVisibility() {
+  const aiType = getP2AiType();
+  const isPpo = aiType === "ppo";
+  const isAi = aiType !== "human";
+  const modelRow = document.getElementById("ppo-model-row");
+  const ctrlRow = document.getElementById("ai-ctrl-row");
+  if (modelRow) modelRow.style.display = isPpo ? "flex" : "none";
+  if (ctrlRow) ctrlRow.style.display = isAi ? "flex" : "none";
+  if (!isPpo) setPpoStatus("", 0, false);
+  const insight = document.getElementById("aiInsightBox");
+  if (insight && !isAi) insight.classList.remove("visible");
+}
+async function ensurePpoModelLoaded(modelId) {
+  const targetId = modelId || resolveTargetPpoModelId();
+  if (!targetId) {
+    setPpoStatus("利用可能なPPOモデルがありません", 0, true);
+    return null;
+  }
+  if (loadedPpoModels.has(targetId)) {
+    const entry = modelsManifest.find(m => m.model_id === targetId);
+    const kb = entry ? `${entry.size_kb}KB` : "";
+    setPpoStatus(`✓ 読込済: ${targetId} (${kb})`, 100, true);
+    return targetId;
+  }
+  const entry = modelsManifest.find(m => m.model_id === targetId);
+  if (!entry) {
+    setPpoStatus(`モデル定義が見つかりません: ${targetId}`, 0, true);
+    return null;
+  }
+  setPpoStatus(`ダウンロード中: ${entry.file} (${entry.size_kb}KB)...`, 15, true);
+  const resp = await fetch("./models/" + entry.file, { cache: "force-cache" });
+  if (!resp.ok) {
+    setPpoStatus(`取得失敗 (${resp.status}): ${entry.file}`, 0, true);
+    throw new Error(`Failed to fetch model ${entry.file}: ${resp.status}`);
+  }
+  let bytes;
+  const totalLen = Number(resp.headers.get("content-length") || entry.size_bytes || 0);
+  if (resp.body && typeof resp.body.getReader === "function") {
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.byteLength;
+      if (totalLen > 0) {
+        const pct = Math.min(85, 15 + Math.round((received / totalLen) * 70));
+        setPpoStatus(`ダウンロード中: ${entry.file} (${Math.round(received / 1024)}KB/${Math.round(totalLen / 1024)}KB)`, pct, true);
+      }
+    }
+    bytes = new Uint8Array(received);
+    let offset = 0;
+    for (const c of chunks) {
+      bytes.set(c, offset);
+      offset += c.byteLength;
+    }
+  } else {
+    bytes = new Uint8Array(await resp.arrayBuffer());
+  }
+  setPpoStatus(`NumPyへ展開中: ${targetId}...`, 92, true);
+  const rawRes = pyodide.globals.get("load_ppo_model_bytes_json")(targetId, bytes);
+  const res = JSON.parse(rawRes);
+  if (!res.ok) {
+    setPpoStatus(`読込エラー: ${res.error}`, 0, true);
+    throw new Error(res.error || "PPO load failed");
+  }
+  loadedPpoModels.add(targetId);
+  setPpoStatus(`✓ 準備完了: ${targetId} (${res.obs_version}/${res.obs_dim}次元, ${entry.size_kb}KB)`, 100, true);
+  return targetId;
+}
+function renderAiInsight(decision) {
+  const box = document.getElementById("aiInsightBox");
+  const titleEl = document.getElementById("aiInsightTitle");
+  const wrPill = document.getElementById("aiWinRatePill");
+  const beliefEl = document.getElementById("aiBeliefLine");
+  const listEl = document.getElementById("aiProbList");
+  if (!box || !decision) return;
+  box.classList.add("visible");
+  const tag = decision.ai_type === "ppo"
+    ? `🤖 PPO [${decision.model_id}] (${decision.obs_version || "v2"})`
+    : `🤖 ${decision.ai_type === "weighted" ? "重みAI" : "ルールベースAI"}`;
+  titleEl.textContent = tag;
+  if (typeof decision.win_prob === "number") {
+    wrPill.textContent = `推論勝率 ${(decision.win_prob * 100).toFixed(1)}%`;
+    wrPill.style.display = "inline-block";
+  } else {
+    wrPill.style.display = "none";
+  }
+  if (decision.belief_summary) {
+    const b = decision.belief_summary;
+    beliefEl.textContent = `盾予測: ST密度 ${(b.opp_shield_st * 100).toFixed(0)}% / GS ${(b.opp_shield_gs * 100).toFixed(0)}% / 盾防御率 ${(b.opp_shield_defense_ratio * 100).toFixed(0)}%`;
+    beliefEl.style.display = "block";
+  } else {
+    beliefEl.style.display = "none";
+  }
+  listEl.innerHTML = "";
+  const top = (decision.top_actions || []).slice(0, 4);
+  for (const item of top) {
+    const hasProb = typeof item.prob === "number";
+    const pct = hasProb ? Math.max(0, Math.min(100, item.prob * 100)) : Math.max(0, Math.min(100, Number(item.score || 0)));
+    const valStr = hasProb ? `${pct.toFixed(1)}%` : `スコア ${item.score}`;
+    const row = document.createElement("div");
+    row.className = "ai-prob-row";
+    row.innerHTML = `
+      <div class="ai-prob-top">
+        <span class="ai-prob-label" title="${esc(item.label)}">${esc(item.label)}</span>
+        <span class="ai-prob-val">${esc(valStr)}</span>
+      </div>
+      <div class="ai-prob-track"><div class="ai-prob-fill" style="width:${hasProb ? pct.toFixed(1) : 50}%;"></div></div>
+    `;
+    listEl.appendChild(row);
+  }
+}
+async function runAiStep() {
+  if (aiBusy || !currentState || currentState.phase === "GAME_OVER") return;
+  const aiType = getP2AiType();
+  const effectiveType = aiType === "human" ? "ppo" : aiType;
+  aiBusy = true;
+  const myToken = aiTurnToken;
+  try {
+    let modelId = "";
+    if (effectiveType === "ppo") {
+      modelId = await ensurePpoModelLoaded(resolveTargetPpoModelId());
+      if (!modelId || myToken !== aiTurnToken) return;
+    }
+    const raw = pyodide.globals.get("ai_step_json")(
+      effectiveType,
+      modelId,
+      true,
+      0.0,
+      revealShields(),
+    );
+    if (myToken !== aiTurnToken) return;
+    const st = JSON.parse(raw);
+    if (st.ai_decision) renderAiInsight(st.ai_decision);
+    renderState(st);
+    scheduleAiTurnIfNeeded(st);
+  } catch (err) {
+    console.error("AI step error:", err);
+    setPpoStatus("AI推論エラー: " + err.message, 0, true);
+  } finally {
+    aiBusy = false;
+  }
+}
+function scheduleAiTurnIfNeeded(st) {
+  if (!st || st.error || st.phase === "GAME_OVER") return;
+  const aiType = getP2AiType();
+  if (aiType === "human") return;
+  const autoOn = document.getElementById("chk-ai-auto")?.checked;
+  if (!autoOn) return;
+  if (st.decision_player !== 1) return;
+  const token = aiTurnToken;
+  setTimeout(() => {
+    if (token !== aiTurnToken) return;
+    if (!currentState || currentState.phase === "GAME_OVER" || currentState.decision_player !== 1) return;
+    runAiStep();
+  }, 280);
+}
 function startGame() {
   pendingHandSlot = null;
   pendingAttackSlot = null;
@@ -1955,24 +2242,34 @@ function startGame() {
       seed,
       revealShields(),
     );
-    renderState(JSON.parse(raw));
+    aiTurnToken += 1;
+    const cst = JSON.parse(raw);
+    renderState(cst);
+    scheduleAiTurnIfNeeded(cst);
     return;
   }
   const fallbackP0 = p0 === "__custom_0__" ? "area26_deari_redzone" : p0;
   const fallbackP1 = p1 === "__custom_1__" ? "area26_golgy_oger" : p1;
+  aiTurnToken += 1;
   const raw = pyodide.globals.get("new_game_json")(fallbackP0, fallbackP1, seed, sc, revealShields());
-  renderState(JSON.parse(raw));
+  const st = JSON.parse(raw);
+  renderState(st);
+  scheduleAiTurnIfNeeded(st);
 }
 function runStep(actionKey) {
   pendingHandSlot = null;
   pendingAttackSlot = null;
+  aiTurnToken += 1;
   document.getElementById("actionsModal").classList.remove("open");
   const raw = pyodide.globals.get("step_action_json")(actionKey, revealShields());
-  renderState(JSON.parse(raw));
+  const st = JSON.parse(raw);
+  renderState(st);
+  scheduleAiTurnIfNeeded(st);
 }
 function runUndo() {
   pendingHandSlot = null;
   pendingAttackSlot = null;
+  aiTurnToken += 1;
   const raw = pyodide.globals.get("undo_step_json")(revealShields());
   renderState(JSON.parse(raw));
 }
@@ -2120,8 +2417,10 @@ function saveCustomDeck(andStart) {
 async function boot() {
   try {
     initDropZones();
-    setProgress(15, "Pyodide WebAssembly を読み込み中...");
+    setProgress(12, "Pyodide WebAssembly を読み込み中...");
     pyodide = await loadPyodide();
+    setProgress(24, "NumPy (ブラウザ内PPO推論エンジン) を読み込み中...");
+    await pyodide.loadPackage("numpy");
     setProgress(35, "実エンジン (src/battle) と659枚データを取得中...");
     const mkdirRecursive = (path) => {
       const parts = path.split("/").slice(0, -1);
@@ -2155,6 +2454,11 @@ from py_bridge import (
     get_preset_deck_cards_json,
     parse_deck_text_json,
     new_custom_game_json,
+    load_ppo_model_bytes_json,
+    load_ppo_model_file_json,
+    list_loaded_ppo_models_json,
+    inspect_ppo_eval_json,
+    ai_step_json,
 )
 `);
     const decks = JSON.parse(pyodide.globals.get("list_decks_json")());
@@ -2170,6 +2474,37 @@ from py_bridge import (
     }
     p0Sel.selectedIndex = 1;
     if (decks.length > 1) p1Sel.selectedIndex = 2;
+    const loadCustomParam = new URLSearchParams(window.location.search).get("load_custom");
+    if (loadCustomParam === "0" && deckTotal(CUSTOM_DECKS[0]) === 40) p0Sel.value = "__custom_0__";
+    if (loadCustomParam === "1" && deckTotal(CUSTOM_DECKS[1]) === 40) p1Sel.value = "__custom_1__";
+    try {
+      const mResp = await fetch("./models/models_manifest.json?v=" + Date.now(), { cache: "no-store" });
+      if (mResp.ok) {
+        const mData = await mResp.json();
+        modelsManifest = Array.isArray(mData.models) ? mData.models : [];
+        const modelSel = document.getElementById("ppo-model-select");
+        for (const m of modelsManifest) {
+          const wr = typeof m.win_rate === "number" ? ` [R3 ${(m.win_rate * 100).toFixed(1)}%]` : "";
+          modelSel.add(new Option(`${m.model_id}${wr} (${m.size_kb}KB)`, m.model_id));
+        }
+      }
+    } catch (e) {
+      console.warn("models_manifest.json unavailable:", e);
+    }
+    document.getElementById("p1-ai-type").onchange = async () => {
+      updateAiControlsVisibility();
+      if (getP2AiType() === "ppo") {
+        try { await ensurePpoModelLoaded(resolveTargetPpoModelId()); } catch (_) {}
+      }
+      if (currentState) scheduleAiTurnIfNeeded(currentState);
+    };
+    document.getElementById("ppo-model-select").onchange = async () => {
+      if (getP2AiType() === "ppo") {
+        try { await ensurePpoModelLoaded(resolveTargetPpoModelId()); } catch (_) {}
+      }
+    };
+    document.getElementById("btn-ai-step").onclick = () => runAiStep();
+    updateAiControlsVisibility();
     const openDrawer = () => document.getElementById("infoPanel").classList.add("mobile-open");
     document.getElementById("btn-mobile-drawer").onclick = openDrawer;
     document.getElementById("btn-mobile-card").onclick = openDrawer;
