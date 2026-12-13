@@ -1,0 +1,1454 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
+<meta name="googlebot" content="noindex, nofollow" />
+<title>DM 2ブロック カード実装インスペクタ &amp; 40枚デッキビルダー</title>
+<style>  :root {
+    --bg: #0c0f17;
+    --panel: #121722;
+    --panel-alt: #181f2e;
+    --panel-hover: #1f293d;
+    --border: #2a3449;
+    --border-strong: #3b4b6b;
+    --text: #eef2ff;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+    --ok: #22c55e;
+    --ok-soft: rgba(34, 197, 94, 0.15);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.15);
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.16);
+    --purple: #a855f7;
+    --purple-soft: rgba(168, 85, 247, 0.16);
+    --civ-L: #ffed6a;
+    --civ-W: #79c3e8;
+    --civ-D: #8b8b96;
+    --civ-F: #e06c75;
+    --civ-N: #52c447;
+    --civ-Z: #cbd5e1;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+    background: var(--bg); color: var(--text); font-size: 13px;
+    line-height: 1.45;
+  }
+  a { color: #93c5fd; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, select, input, textarea {
+    font-family: inherit; font-size: 12px; color: var(--text);
+    background: var(--panel-alt); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 9px;
+  }
+  button { cursor: pointer; font-weight: 600; transition: background 0.14s, border-color 0.14s; }
+  button:hover:not(:disabled) { background: var(--panel-hover); border-color: #60a5fa; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+  .btn-ok { background: #15803d; border-color: #4ade80; color: #fff; }
+  .btn-ok:hover:not(:disabled) { background: #166534; }
+  .btn-warn { background: #b45309; border-color: #fbbf24; color: #fff; }
+  .btn-warn:hover:not(:disabled) { background: #92400e; }
+  .btn-danger { background: #991b1b; border-color: #f87171; color: #fff; }
+  .btn-danger:hover:not(:disabled) { background: #7f1d1d; }
+  .btn-ghost { background: transparent; border-color: var(--border); }
+  .btn-sm { padding: 3px 7px; font-size: 11px; }
+  .app-shell {
+    display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden;
+  }
+  .topbar {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex: 0 0 auto; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-title { font-size: 15px; font-weight: 800; color: #93c5fd; letter-spacing: 0.02em; }
+  .brand-sub { font-size: 11px; color: var(--muted); }
+  .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .nav-link-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: #162944; border: 1px solid #30598a; color: #bfdbfe;
+    border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 700;
+  }
+  .nav-link-btn:hover { background: #1e3a5f; text-decoration: none; border-color: #60a5fa; }
+  .kpi-bar {
+    background: #0e131e; border-bottom: 1px solid var(--border);
+    padding: 8px 14px; display: grid;
+    grid-template-columns: repeat(6, minmax(110px, 1fr));
+    gap: 8px; flex: 0 0 auto;
+  }
+  .kpi-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; display: flex; flex-direction: column; gap: 2px;
+    cursor: pointer; transition: border-color 0.14s, background 0.14s;
+  }
+  .kpi-card:hover { border-color: #60a5fa; background: var(--panel-alt); }
+  .kpi-label { font-size: 10.5px; color: var(--muted); font-weight: 700; }
+  .kpi-value { font-size: 17px; font-weight: 900; color: var(--text); line-height: 1.15; }
+  .kpi-sub { font-size: 10.5px; color: var(--muted); }
+  .kpi-value.ok { color: #4ade80; }
+  .kpi-value.warn { color: #fbbf24; }
+  .kpi-value.danger { color: #f87171; }
+  .kpi-value.purple { color: #c084fc; }
+  .kpi-value.blue { color: #60a5fa; }
+  .workspace {
+    flex: 1 1 auto; min-height: 0;
+    display: grid; grid-template-columns: minmax(420px, 1.15fr) minmax(380px, 0.95fr);
+    overflow: hidden;
+  }
+  .list-pane {
+    display: flex; flex-direction: column; min-height: 0;
+    border-right: 1px solid var(--border); background: var(--bg);
+  }
+  .filter-box {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    flex: 0 0 auto;
+  }
+  .filter-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .search-input {
+    flex: 1 1 220px; padding: 6px 10px; font-size: 12.5px;
+    background: #0c111b; border-color: var(--border-strong);
+  }
+  .search-input:focus { outline: none; border-color: #60a5fa; }
+  .civ-chips { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .civ-chip {
+    padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800;
+    border: 1px solid var(--border); background: var(--panel-alt); color: var(--muted);
+    user-select: none;
+  }
+  .civ-chip.active { color: #0b0f17; border-color: #fff; }
+  .civ-chip[data-civ="L"].active { background: var(--civ-L); }
+  .civ-chip[data-civ="W"].active { background: var(--civ-W); }
+  .civ-chip[data-civ="D"].active { background: var(--civ-D); color: #fff; }
+  .civ-chip[data-civ="F"].active { background: var(--civ-F); color: #fff; }
+  .civ-chip[data-civ="N"].active { background: var(--civ-N); color: #0b0f17; }
+  .civ-chip[data-civ="Z"].active { background: var(--civ-Z); color: #0b0f17; }
+  .civ-chip[data-civ="MULTI"].active {
+    background: linear-gradient(90deg, var(--civ-L), var(--civ-W), var(--civ-F), var(--civ-N));
+    color: #0b0f17;
+  }
+  .filter-select { padding: 4px 7px; font-size: 11.5px; }
+  .cost-input { width: 54px; padding: 4px 6px; text-align: center; }
+  .list-meta-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 12px; background: #0e131e; border-bottom: 1px solid var(--border);
+    font-size: 11.5px; color: var(--muted); flex: 0 0 auto;
+  }
+  .card-list {
+    flex: 1 1 auto; overflow-y: auto; padding: 8px 10px;
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .card-row {
+    display: grid; grid-template-columns: 6px 30px 1fr auto;
+    align-items: center; gap: 9px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 7px;
+    padding: 7px 9px 7px 0; cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .card-row:hover { background: var(--panel-alt); border-color: #475569; }
+  .card-row.selected { background: #16233a; border-color: #60a5fa; box-shadow: inset 0 0 0 1px #60a5fa; }
+  .civ-bar { width: 6px; height: 100%; min-height: 40px; border-radius: 6px 0 0 6px; }
+  .cost-circle {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: #0b1220; border: 2px solid #475569; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 12.5px; flex: 0 0 auto;
+  }
+  .card-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .card-title-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .card-name {
+    font-weight: 800; font-size: 12.5px; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .card-sub-line {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 10.5px; color: var(--muted);
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 700;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .badge-ok { background: var(--ok-soft); color: #86efac; border-color: rgba(74, 222, 128, 0.35); }
+  .badge-warn { background: var(--warn-soft); color: #fde68a; border-color: rgba(251, 191, 36, 0.35); }
+  .badge-danger { background: var(--danger-soft); color: #fca5a5; border-color: rgba(248, 113, 113, 0.35); }
+  .badge-purple { background: var(--purple-soft); color: #d8b4fe; border-color: rgba(192, 132, 252, 0.35); }
+  .badge-blue { background: var(--accent-soft); color: #93c5fd; border-color: rgba(96, 165, 250, 0.35); }
+  .badge-muted { background: #1e293b; color: #cbd5e1; border-color: #334155; }
+  .deck-qty-ctrl {
+    display: flex; align-items: center; gap: 4px; flex: 0 0 auto;
+  }
+  .qty-btn {
+    width: 24px; height: 24px; padding: 0; border-radius: 5px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 900;
+  }
+  .qty-num {
+    min-width: 18px; text-align: center; font-weight: 800; font-size: 12px; color: var(--muted);
+  }
+  .qty-num.nonzero { color: #fde047; }
+  .right-pane {
+    display: flex; flex-direction: column; min-height: 0; background: var(--panel);
+  }
+  .pane-tabs {
+    display: flex; border-bottom: 1px solid var(--border); background: #0e131e; flex: 0 0 auto;
+  }
+  .pane-tab {
+    flex: 1; padding: 10px 12px; border: none; border-radius: 0; background: transparent;
+    color: var(--muted); font-size: 12.5px; font-weight: 800;
+    border-bottom: 2px solid transparent; display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .pane-tab:hover { background: var(--panel-alt); color: var(--text); }
+  .pane-tab.active {
+    color: #93c5fd; border-bottom-color: #3b82f6; background: var(--panel);
+  }
+  .tab-panel {
+    display: none; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 14px;
+    flex-direction: column; gap: 12px;
+  }
+  .tab-panel.active { display: flex; }
+  .insp-header {
+    border-radius: 9px; padding: 10px 12px; color: #0b0f17;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .insp-cost {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: #0f172a; color: #fff; border: 2px solid #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 900; flex: 0 0 auto;
+  }
+  .insp-title-wrap { min-width: 0; flex: 1; }
+  .insp-name { font-size: 15px; font-weight: 900; line-height: 1.2; text-shadow: 0 1px 0 rgba(255,255,255,0.35); }
+  .insp-id-line { font-size: 11px; font-weight: 700; opacity: 0.85; margin-top: 2px; }
+  .section-box {
+    background: #0d121d; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .section-title {
+    font-size: 11.5px; font-weight: 800; color: #93c5fd;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .meta-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; font-size: 11.5px;
+  }
+  .meta-item { display: flex; gap: 6px; }
+  .meta-k { color: var(--muted); flex: 0 0 auto; }
+  .meta-v { color: var(--text); font-weight: 600; word-break: break-word; }
+  .official-text {
+    white-space: pre-wrap; font-size: 12px; line-height: 1.55; color: #e2e8f0;
+    background: #090d16; border: 1px solid #1e293b; border-radius: 6px; padding: 9px 10px;
+  }
+  .unparsed-box {
+    background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(248, 113, 113, 0.45);
+    border-radius: 7px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+  }
+  .unparsed-item {
+    background: rgba(15, 23, 42, 0.75); border-left: 3px solid #f87171;
+    padding: 5px 8px; border-radius: 4px; font-size: 11.5px; color: #fecaca;
+    word-break: break-word;
+  }
+  .tag-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tag-chip {
+    background: #0f172a; border: 1px solid #334155; color: #7dd3fc;
+    padding: 2px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .kw-chip {
+    background: #172554; border: 1px solid #3b82f6; color: #dbeafe;
+    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  }
+  .spec-table {
+    width: 100%; border-collapse: collapse; font-size: 11.5px;
+  }
+  .spec-table th, .spec-table td {
+    text-align: left; padding: 4px 6px; border-bottom: 1px solid #1e293b;
+  }
+  .spec-table th { color: var(--muted); font-weight: 700; width: 45%; font-family: ui-monospace, monospace; font-size: 11px; }
+  .spec-table td { color: #e2e8f0; word-break: break-word; }
+  .action-card {
+    background: #111827; border: 1px solid #263248; border-left: 3px solid #3b82f6;
+    border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .action-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .trig-pill {
+    background: #1e3a8a; color: #bfdbfe; padding: 1px 6px; border-radius: 4px;
+    font-size: 10px; font-weight: 800; font-family: ui-monospace, monospace;
+  }
+  .op-pill {
+    background: #14532d; color: #bbf7d0; padding: 1px 6px; border-radius: 4px;
+    font-size: 10.5px; font-weight: 800; font-family: ui-monospace, monospace;
+  }
+  .bucket-pill {
+    background: #3b0764; color: #e9d5ff; padding: 1px 5px; border-radius: 4px; font-size: 9.5px; font-weight: 700;
+  }
+  .args-line {
+    font-size: 11px; color: #cbd5e1; font-family: ui-monospace, monospace; word-break: break-all;
+  }
+  .handler-item {
+    background: rgba(168, 85, 247, 0.12); border: 1px solid rgba(192, 132, 252, 0.35);
+    border-radius: 5px; padding: 4px 8px; font-size: 11px; font-family: ui-monospace, monospace; color: #e9d5ff;
+  }
+  .deck-progress-wrap {
+    background: #0d121d; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .progress-track {
+    width: 100%; height: 10px; background: #1e293b; border-radius: 999px; overflow: hidden;
+    border: 1px solid #334155;
+  }
+  .progress-fill {
+    height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #60a5fa);
+    transition: width 0.2s, background 0.2s;
+  }
+  .progress-fill.exact { background: linear-gradient(90deg, #16a34a, #4ade80); }
+  .progress-fill.over { background: linear-gradient(90deg, #dc2626, #f87171); }
+  .charts-grid {
+    display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px;
+  }
+  .mana-curve {
+    display: flex; align-items: flex-end; gap: 5px; height: 78px; padding-top: 14px;
+  }
+  .curve-col {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; height: 100%;
+    justify-content: flex-end;
+  }
+  .curve-bar-wrap {
+    width: 100%; flex: 1; display: flex; align-items: flex-end; justify-content: center;
+  }
+  .curve-bar {
+    width: 78%; min-height: 2px; background: linear-gradient(180deg, #60a5fa, #2563eb);
+    border-radius: 3px 3px 0 0; position: relative; transition: height 0.18s;
+  }
+  .curve-val { font-size: 9.5px; font-weight: 800; color: #cbd5e1; }
+  .curve-lbl { font-size: 10px; color: var(--muted); font-weight: 700; }
+  .civ-ratio-bar {
+    display: flex; height: 12px; border-radius: 999px; overflow: hidden;
+    background: #1e293b; border: 1px solid #334155;
+  }
+  .civ-legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; }
+  .civ-dot {
+    display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px;
+  }
+  .deck-card-list { display: flex; flex-direction: column; gap: 4px; }
+  .deck-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: #0d121d; border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
+  }
+  .deck-item-info {
+    display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; flex: 1;
+  }
+  .deck-item-name {
+    font-weight: 700; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .deck-item-info:hover .deck-item-name { color: #93c5fd; }
+  .toast {
+    position: fixed; bottom: 18px; right: 18px; z-index: 999;
+    background: #0f172a; border: 1px solid #60a5fa; color: #e0f2fe;
+    padding: 9px 14px; border-radius: 8px; font-size: 12px; font-weight: 700;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 900; background: rgba(6, 10, 18, 0.78);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-card {
+    width: 100%; max-width: 600px; max-height: 86vh; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .empty-state {
+    text-align: center; padding: 28px 14px; color: var(--muted); font-size: 12.5px;
+  }
+  @media (max-width: 980px) {
+    .app-shell { height: auto; min-height: 100vh; overflow: auto; }
+    .kpi-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .workspace { grid-template-columns: 1fr; overflow: visible; }
+    .list-pane { border-right: none; border-bottom: 1px solid var(--border); max-height: 62vh; }
+    .right-pane { min-height: 520px; }
+    .charts-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .kpi-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <div>
+        <div class="brand-title">DM 2ブロック カード実装インスペクタ &amp; デッキビルダー</div>
+        <div class="brand-sub" id="dataMetaLine">データ読み込み中...</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnOpenImportModal" class="btn-sm">📥 デッキ読込 / インポート</button>
+      <a href="./index.html" class="nav-link-btn">⚔️ サンドボックス対戦へ戻る</a>
+    </div>
+  </header>
+  <section class="kpi-bar" id="kpiBar" aria-label="全体カバレッジサマリー">
+    <div class="kpi-card" data-kpi-filter="all" title="全カードを表示">
+      <span class="kpi-label">全2ブロックカード</span>
+      <span class="kpi-value blue" id="kpiTotal">-</span>
+      <span class="kpi-sub" id="kpiTwinpact">ツインパクト: -</span>
+    </div>
+    <div class="kpi-card" data-kpi-filter="complete" title="完全パース済みカードに絞り込み">
+      <span class="kpi-label">完全パース率</span>
+      <span class="kpi-value ok" id="kpiCompleteRate">-</span>
+      <span class="kpi-sub" id="kpiCompleteCount">- / - 枚</span>
+    </div>
+    <div class="kpi-card" data-kpi-filter="has_unparsed" title="未解釈節があるカードに絞り込み">
+      <span class="kpi-label">節カバレッジ</span>
+      <span class="kpi-value warn" id="kpiClauseCov">-</span>
+      <span class="kpi-sub" id="kpiUnparsedClauses">未解釈節: - 件</span>
+    </div>
+    <div class="kpi-card" data-kpi-filter="unparsed" title="未パースカードに絞り込み">
+      <span class="kpi-label">部分 / 未パース</span>
+      <span class="kpi-value danger" id="kpiPartialUnparsed">-</span>
+      <span class="kpi-sub">クリックで未パース表示</span>
+    </div>
+    <div class="kpi-card" data-kpi-filter="has_handler" title="個別ハンドラ実装カードに絞り込み">
+      <span class="kpi-label">個別ハンドラ実装</span>
+      <span class="kpi-value purple" id="kpiHandlers">-</span>
+      <span class="kpi-sub">BattleEngine 個別対応</span>
+    </div>
+    <div class="kpi-card" data-kpi-filter="area26_unparsed_no_handler" title="環境デッキ(area26_*)の未解釈かつハンドラ無しカードを表示">
+      <span class="kpi-label">環境デッキ未解釈</span>
+      <span class="kpi-value warn" id="kpiArea26">-</span>
+      <span class="kpi-sub" id="kpiArea26Sub">area26_* 優先確認</span>
+    </div>
+  </section>
+  <div class="workspace">
+    <section class="list-pane">
+      <div class="filter-box">
+        <div class="filter-row">
+          <input id="searchInput" class="search-input" type="text" placeholder="カード名・公式テキスト・種族・card_id・DSLタグで検索..." />
+          <button id="btnResetFilters" class="btn-sm btn-ghost">フィルタ解除</button>
+        </div>
+        <div class="filter-row">
+          <div class="civ-chips" id="civChips">
+            <button type="button" class="civ-chip" data-civ="L">光</button>
+            <button type="button" class="civ-chip" data-civ="W">水</button>
+            <button type="button" class="civ-chip" data-civ="D">闇</button>
+            <button type="button" class="civ-chip" data-civ="F">火</button>
+            <button type="button" class="civ-chip" data-civ="N">自然</button>
+            <button type="button" class="civ-chip" data-civ="Z">無色</button>
+            <button type="button" class="civ-chip" data-civ="MULTI">多色</button>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);">
+            コスト
+            <input id="costMin" class="cost-input" type="number" min="0" max="99" placeholder="最小" />
+            〜
+            <input id="costMax" class="cost-input" type="number" min="0" max="99" placeholder="最大" />
+          </label>
+        </div>
+        <div class="filter-row">
+          <select id="typeFilter" class="filter-select" title="カードタイプ">
+            <option value="all">全カードタイプ</option>
+            <option value="CREATURE">クリーチャー</option>
+            <option value="SPELL">呪文</option>
+            <option value="TAMASEED">タマシード</option>
+            <option value="CASTLE">城</option>
+            <option value="CROSS_GEAR">クロスギア</option>
+            <option value="FIELD">フィールド</option>
+            <option value="TWINPACT">ツインパクトのみ</option>
+          </select>
+          <select id="statusFilter" class="filter-select" title="パース状態">
+            <option value="all">全パース状態</option>
+            <option value="complete">完全パース (complete)</option>
+            <option value="partial">部分パース (partial)</option>
+            <option value="unparsed">未パース (unparsed)</option>
+            <option value="has_unparsed">未解釈節あり</option>
+            <option value="has_handler">個別ハンドラあり</option>
+            <option value="unparsed_no_handler">未解釈＆ハンドラ無し</option>
+          </select>
+          <select id="deckFilter" class="filter-select" title="収録デッキ">
+            <option value="all">全デッキ（指定なし）</option>
+            <option value="__area26__">環境デッキ採用 (area26_*)</option>
+          </select>
+          <select id="sortSelect" class="filter-select" title="並び替え">
+            <option value="cost_asc">コスト昇順</option>
+            <option value="cost_desc">コスト降順</option>
+            <option value="unparsed_desc">未解釈節が多い順</option>
+            <option value="power_desc">パワー降順</option>
+            <option value="name_asc">名前順</option>
+            <option value="id_asc">カードID順</option>
+          </select>
+        </div>
+      </div>
+      <div class="list-meta-bar">
+        <span id="resultCountLabel">0 件表示</span>
+        <span>カード選択で右ペインに実装詳細 / 右端の +/- で40枚デッキへ追加</span>
+      </div>
+      <div class="card-list" id="cardList">
+        <div class="empty-state">カードデータを読み込み中です...</div>
+      </div>
+    </section>
+    <aside class="right-pane">
+      <div class="pane-tabs">
+        <button id="tabBtnInspector" class="pane-tab active" data-tab="inspector">🔍 カード実装インスペクタ</button>
+        <button id="tabBtnDeck" class="pane-tab" data-tab="deck">🃏 40枚デッキビルダー <span class="badge badge-blue" id="deckTabCount">0/40</span></button>
+      </div>
+      <div id="tabInspector" class="tab-panel active">
+        <div id="inspectorContent" class="empty-state">
+          左の一覧からカードをクリックすると、公式テキスト・CardEffectSpec・EffectAction・BattleEngine個別ハンドラ・未解釈節の詳細が表示されます。
+        </div>
+      </div>
+      <div id="tabDeck" class="tab-panel">
+        <div class="deck-progress-wrap">
+          <div class="filter-row" style="justify-content:space-between;">
+            <strong style="font-size:13px;">デッキ枚数: <span id="deckTotalNum" style="color:#fde047;">0</span> / 40 枚</strong>
+            <span id="deckStatusHint" style="font-size:11px;color:var(--muted);">同名最大4枚・合計40枚で対戦可能</span>
+          </div>
+          <div class="progress-track"><div id="deckProgressFill" class="progress-fill"></div></div>
+          <div class="filter-row">
+            <input id="deckNameInput" type="text" placeholder="デッキ名（例: マイ2ブロック調整デッキ）" style="flex:1;" />
+            <input id="deckArchetypeInput" type="text" placeholder="archetype" style="width:120px;" />
+          </div>
+          <div class="filter-row">
+            <select id="presetDeckSelect" style="flex:1;">
+              <option value="">-- 既存プリセット (data/decks.json) を読込 --</option>
+            </select>
+            <button id="btnLoadPreset" class="btn-sm">読込</button>
+            <button id="btnClearDeck" class="btn-sm btn-danger">クリア</button>
+          </div>
+        </div>
+        <div class="charts-grid">
+          <div class="section-box">
+            <div class="section-title">
+              <span>マナカーブ</span>
+              <span id="avgCostLabel" style="color:var(--muted);font-weight:600;">平均コスト: -</span>
+            </div>
+            <div class="mana-curve" id="manaCurve"></div>
+          </div>
+          <div class="section-box">
+            <div class="section-title">
+              <span>文明比率</span>
+              <span id="multiCountLabel" style="color:var(--muted);font-weight:600;">多色: 0枚</span>
+            </div>
+            <div class="civ-ratio-bar" id="civRatioBar"></div>
+            <div class="civ-legend" id="civLegend"></div>
+          </div>
+        </div>
+        <div class="section-box">
+          <div class="section-title"><span>サンドボックス対戦連携 &amp; エクスポート</span></div>
+          <div class="filter-row">
+            <button id="btnSendP0" class="btn-ok btn-sm" disabled>⚔️ P1(先攻)として保存して対戦</button>
+            <button id="btnSendP1" class="btn-primary btn-sm" disabled>⚔️ P2(後攻)として保存して対戦</button>
+          </div>
+          <div class="filter-row">
+            <button id="btnCopyDeckJson" class="btn-sm">📋 decks.json互換コピー</button>
+            <button id="btnDownloadDeckJson" class="btn-sm">💾 JSONダウンロード</button>
+            <button id="btnCopyDeckText" class="btn-sm">📝 テキスト一覧コピー</button>
+            <button id="btnImportDeckInline" class="btn-sm">📥 インポート</button>
+          </div>
+        </div>
+        <div class="section-box" style="flex:1 1 auto;">
+          <div class="section-title">
+            <span>採用カード一覧（コスト順）</span>
+            <span id="deckUniqueCount" style="color:var(--muted);font-weight:600;">0 種</span>
+          </div>
+          <div class="deck-card-list" id="deckCardList">
+            <div class="empty-state">左のカード一覧で「+」ボタンを押すか、上のプリセットからデッキを読み込んでください。</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+<div id="importModal" class="modal-overlay">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin:0;font-size:14px;">📥 デッキインポート（decks.json 互換 JSON / テキスト形式）</h3>
+      <button id="btnCloseImportModal" class="btn-sm">閉じる</button>
+    </div>
+    <div style="font-size:11.5px;color:var(--muted);">
+      <code>decks.json</code> 形式の JSON（例: <code>{"name":"...","cards":{"card_id":4}}</code>）または「<code>4 カード名</code>」形式のテキストを貼り付けてください。
+    </div>
+    <textarea id="importTextarea" rows="10" placeholder='{"name": "カスタムデッキ", "cards": {"dm26rp3_or001": 4}}'></textarea>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <input id="importFileInput" type="file" accept=".json,.txt" style="max-width:260px;" />
+      <div style="display:flex;gap:6px;">
+        <button id="btnDoImport" class="btn-primary">読み込む</button>
+      </div>
+    </div>
+    <div id="importFeedback" style="font-size:11.5px;color:#fca5a5;"></div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+const CIV_META = {
+  L: { ja: "光", color: "#ffed6a" },
+  W: { ja: "水", color: "#79c3e8" },
+  D: { ja: "闇", color: "#8b8b96" },
+  F: { ja: "火", color: "#e06c75" },
+  N: { ja: "自然", color: "#52c447" },
+  Z: { ja: "無色", color: "#cbd5e1" },
+};
+const STATE = {
+  data: null,
+  cardsById: new Map(),
+  cardsByCatalogId: new Map(),
+  cardsByName: new Map(),
+  filtered: [],
+  selectedCardId: null,
+  selectedCivs: new Set(),
+  deck: new Map(),
+  deckMeta: { name: "カスタム2ブロックデッキ", archetype: "custom" },
+};
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+function esc(str) {
+  return String(str == null ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+function civGradient(civs) {
+  const list = (civs && civs.length) ? civs : ["Z"];
+  const colors = list.map(c => (CIV_META[c] ? CIV_META[c].color : CIV_META.Z.color));
+  if (colors.length === 1) return colors[0];
+  return `linear-gradient(135deg, ${colors.join(", ")})`;
+}
+function formatCivShort(civs) {
+  if (!civs || !civs.length) return "無";
+  return civs.map(c => (CIV_META[c] ? CIV_META[c].ja : c)).join("/");
+}
+function formatStatusBadge(card) {
+  if (card.parse_status === "complete") {
+    return `<span class="badge badge-ok">✅ 完全</span>`;
+  }
+  if (card.parse_status === "partial") {
+    return `<span class="badge badge-warn">⚠️ 部分 (${card.unparsed_count})</span>`;
+  }
+  return `<span class="badge badge-danger">❌ 未パース (${card.unparsed_count})</span>`;
+}
+function switchTab(tabName) {
+  document.querySelectorAll(".pane-tab").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.tab === tabName);
+  });
+  document.getElementById("tabInspector").classList.toggle("active", tabName === "inspector");
+  document.getElementById("tabDeck").classList.toggle("active", tabName === "deck");
+}
+function renderSummary(summary) {
+  const ratePct = (summary.fully_parsed_rate * 100).toFixed(1);
+  const clausePct = (summary.clause_coverage * 100).toFixed(1);
+  document.getElementById("kpiTotal").textContent = `${summary.total_cards} 枚`;
+  document.getElementById("kpiTwinpact").textContent = `ツインパクト: ${summary.twinpact_cards} 枚`;
+  document.getElementById("kpiCompleteRate").textContent = `${ratePct}%`;
+  document.getElementById("kpiCompleteCount").textContent = `${summary.complete_cards} / ${summary.total_cards} 枚`;
+  document.getElementById("kpiClauseCov").textContent = `${clausePct}%`;
+  document.getElementById("kpiUnparsedClauses").textContent = `未解釈節: ${summary.unparsed_clauses_count} / ${summary.total_clauses}`;
+  document.getElementById("kpiPartialUnparsed").textContent = `${summary.partial_cards} / ${summary.unparsed_cards}`;
+  document.getElementById("kpiHandlers").textContent = `${summary.custom_handler_cards} 枚`;
+  document.getElementById("kpiArea26").textContent = `${summary.area26_unparsed_without_handler} 枚`;
+  document.getElementById("kpiArea26Sub").textContent = `未解釈計 ${summary.area26_unparsed_cards} / ${summary.area26_unique_cards} 枚`;
+  document.getElementById("dataMetaLine").textContent =
+    `全 ${summary.total_cards} 枚・収録デッキ ${summary.deck_count} 種・生成日時: ${STATE.data.generated_at}`;
+}
+function populateDeckSelectors(decks) {
+  const deckFilter = document.getElementById("deckFilter");
+  const presetSelect = document.getElementById("presetDeckSelect");
+  for (const d of decks) {
+    const label = `${d.is_area26 ? "[環境] " : ""}${d.name} (${d.deck_id})`;
+    const opt1 = document.createElement("option");
+    opt1.value = d.deck_id;
+    opt1.textContent = label;
+    deckFilter.appendChild(opt1);
+    const opt2 = document.createElement("option");
+    opt2.value = d.deck_id;
+    opt2.textContent = label;
+    presetSelect.appendChild(opt2);
+  }
+}
+function applyFilters() {
+  if (!STATE.data) return;
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  const costMinRaw = document.getElementById("costMin").value.trim();
+  const costMaxRaw = document.getElementById("costMax").value.trim();
+  const costMin = costMinRaw === "" ? null : Number(costMinRaw);
+  const costMax = costMaxRaw === "" ? null : Number(costMaxRaw);
+  const typeVal = document.getElementById("typeFilter").value;
+  const statusVal = document.getElementById("statusFilter").value;
+  const deckVal = document.getElementById("deckFilter").value;
+  const sortVal = document.getElementById("sortSelect").value;
+  const civFilter = Array.from(STATE.selectedCivs);
+  const requireMulti = STATE.selectedCivs.has("MULTI");
+  const requireColorless = STATE.selectedCivs.has("Z");
+  const colorCivs = civFilter.filter(c => c !== "MULTI" && c !== "Z");
+  let list = STATE.data.cards.filter(card => {
+    if (q) {
+      const hay = [
+        card.name,
+        card.card_id,
+        card.official_id || "",
+        card.catalog_card_id || "",
+        card.text || "",
+        (card.races || []).join(" "),
+        (card.dsl && card.dsl.effect_tags ? card.dsl.effect_tags.join(" ") : ""),
+        (card.dsl && card.dsl.keywords ? card.dsl.keywords.join(" ") : ""),
+      ].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (costMin !== null && card.cost < costMin) return false;
+    if (costMax !== null && card.cost > costMax) return false;
+    if (requireMulti && !card.is_multicolor) return false;
+    if (requireColorless && card.civilizations.length > 0) return false;
+    if (colorCivs.length > 0) {
+      const hasAny = colorCivs.some(c => card.civilizations.includes(c));
+      if (!hasAny) return false;
+    }
+    if (typeVal === "TWINPACT") {
+      if (!card.is_twinpact) return false;
+    } else if (typeVal !== "all" && card.card_type !== typeVal) {
+      return false;
+    }
+    if (statusVal === "complete" && card.parse_status !== "complete") return false;
+    if (statusVal === "partial" && card.parse_status !== "partial") return false;
+    if (statusVal === "unparsed" && card.parse_status !== "unparsed") return false;
+    if (statusVal === "has_unparsed" && card.unparsed_count <= 0) return false;
+    if (statusVal === "has_handler" && !card.has_custom_handler) return false;
+    if (statusVal === "unparsed_no_handler" && !(card.unparsed_count > 0 && !card.has_custom_handler)) return false;
+    if (deckVal === "__area26__") {
+      if (!card.area26_decks || card.area26_decks.length === 0) return false;
+    } else if (deckVal !== "all") {
+      if (!card.decks || !card.decks.includes(deckVal)) return false;
+    }
+    return true;
+  });
+  list.sort((a, b) => {
+    if (sortVal === "cost_asc") return (a.cost - b.cost) || a.name.localeCompare(b.name, "ja");
+    if (sortVal === "cost_desc") return (b.cost - a.cost) || a.name.localeCompare(b.name, "ja");
+    if (sortVal === "unparsed_desc") return (b.unparsed_count - a.unparsed_count) || (a.cost - b.cost);
+    if (sortVal === "power_desc") return ((b.power || 0) - (a.power || 0)) || (a.cost - b.cost);
+    if (sortVal === "name_asc") return a.name.localeCompare(b.name, "ja");
+    return a.card_id.localeCompare(b.card_id);
+  });
+  STATE.filtered = list;
+  renderCardList();
+}
+function renderCardList() {
+  const container = document.getElementById("cardList");
+  const total = STATE.data ? STATE.data.cards.length : 0;
+  document.getElementById("resultCountLabel").textContent = `${STATE.filtered.length} / ${total} 件表示`;
+  if (!STATE.filtered.length) {
+    container.innerHTML = `<div class="empty-state">条件に一致するカードがありません。フィルタを緩和してください。</div>`;
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const card of STATE.filtered) {
+    const qty = STATE.deck.get(card.card_id) || 0;
+    const row = document.createElement("div");
+    row.className = "card-row" + (STATE.selectedCardId === card.card_id ? " selected" : "");
+    row.dataset.cardId = card.card_id;
+    const handlerBadge = card.has_custom_handler ? `<span class="badge badge-purple">⚙️ 個別</span>` : "";
+    const areaBadge = card.area26_decks && card.area26_decks.length
+      ? `<span class="badge badge-blue">🏆 環境×${card.area26_decks.length}</span>` : "";
+    const tpBadge = card.is_twinpact ? `<span class="badge badge-muted">ツインパクト</span>` : "";
+    const powerStr = card.card_type === "CREATURE" ? `P:${card.power}` : card.card_type_ja;
+    row.innerHTML = `
+      <div class="civ-bar" style="background:${civGradient(card.civilizations)};"></div>
+      <div class="cost-circle">${card.cost}</div>
+      <div class="card-main">
+        <div class="card-title-line">
+          <span class="card-name" title="${esc(card.name)}">${esc(card.name)}</span>
+          ${formatStatusBadge(card)}
+          ${handlerBadge}
+          ${areaBadge}
+        </div>
+        <div class="card-sub-line">
+          <span>${esc(formatCivShort(card.civilizations))}</span>
+          <span>${esc(powerStr)}</span>
+          <span>${esc((card.races || []).slice(0, 2).join(" / ") || card.card_type_ja)}</span>
+          ${tpBadge}
+        </div>
+      </div>
+      <div class="deck-qty-ctrl">
+        <button type="button" class="qty-btn" data-act="dec" title="デッキから1枚減らす">−</button>
+        <span class="qty-num ${qty > 0 ? "nonzero" : ""}">${qty}</span>
+        <button type="button" class="qty-btn btn-primary" data-act="inc" title="デッキに1枚追加">+</button>
+      </div>
+    `;
+    row.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-act]");
+      if (btn) {
+        ev.stopPropagation();
+        adjustDeckCard(card.card_id, btn.dataset.act === "inc" ? 1 : -1);
+        return;
+      }
+      selectCard(card.card_id);
+    });
+    frag.appendChild(row);
+  }
+  container.innerHTML = "";
+  container.appendChild(frag);
+}
+function selectCard(cardId) {
+  STATE.selectedCardId = cardId;
+  document.querySelectorAll(".card-row.selected").forEach(el => el.classList.remove("selected"));
+  const activeRow = document.querySelector(`.card-row[data-card-id="${CSS.escape(cardId)}"]`);
+  if (activeRow) activeRow.classList.add("selected");
+  renderInspector(STATE.cardsById.get(cardId));
+  switchTab("inspector");
+}
+function buildFeedbackText(card) {
+  const lines = [
+    `### カード実装フィードバック: 《${card.name}》`,
+    `- **card_id**: \`${card.card_id}\`${card.catalog_card_id ? ` (catalog: \`${card.catalog_card_id}\`)` : ""}`,
+    `- **種別 / 文明 / コスト / パワー**: ${card.card_type_ja} (${card.card_type}) / ${card.civilizations_ja.join("・")} / コスト${card.cost} / パワー${card.power}`,
+    `- **パース状態**: \`${card.parse_status}\` (解釈済み ${card.parsed_clauses}/${card.total_clauses} 節, 未解釈 ${card.unparsed_count} 節)`,
+    `- **BattleEngine個別ハンドラ**: ${card.has_custom_handler ? "あり (" + card.custom_handlers.map(h => `${h.file}:${h.function}:L${h.line}`).join(", ") + ")" : "なし"}`,
+    `- **収録デッキ**: ${card.decks.length ? card.decks.join(", ") : "なし"}`,
+    "",
+    "**公式テキスト:**",
+    "```text",
+    card.text || "(テキストなし)",
+    "```",
+  ];
+  if (card.unparsed_clauses.length) {
+    lines.push("", "**未解釈節 (`unparsed_clauses`):**");
+    card.unparsed_clauses.forEach((u, idx) => lines.push(`${idx + 1}. ${u}`));
+  }
+  lines.push(
+    "",
+    `**現在のDSLタグ (${card.dsl.effect_tags.length}):** ` +
+      (card.dsl.effect_tags.length ? card.dsl.effect_tags.map(t => `\`${t}\``).join(", ") : "なし")
+  );
+  if (card.dsl.actions.length) {
+    lines.push("", "**生成済み EffectAction:**");
+    card.dsl.actions.forEach(a => {
+      lines.push(`- [${a.bucket}] \`${a.trigger}\` -> \`${a.op}\` ${Object.keys(a.args).length ? JSON.stringify(a.args) : "{}"}`);
+    });
+  }
+  lines.push("", "**修正してほしい挙動 / 気づいた点:**", "- （ここに実機確認での気づきを記入）");
+  return lines.join("\n");
+}
+function renderInspector(card) {
+  const box = document.getElementById("inspectorContent");
+  if (!card) {
+    box.innerHTML = `<div class="empty-state">カードを選択してください。</div>`;
+    return;
+  }
+  const covPct = card.total_clauses > 0 ? Math.round((card.parsed_clauses / card.total_clauses) * 100) : 100;
+  const specEntries = Object.entries(card.dsl.spec_fields || {});
+  const qty = STATE.deck.get(card.card_id) || 0;
+  let unparsedHtml = "";
+  if (card.unparsed_clauses.length > 0) {
+    unparsedHtml = `
+      <div class="unparsed-box">
+        <div class="section-title" style="color:#fca5a5;">
+          <span>⚠️ 未解釈節 unparsed_clauses (${card.unparsed_clauses.length} 件)</span>
+        </div>
+        ${card.unparsed_clauses.map(u => `<div class="unparsed-item">${esc(u)}</div>`).join("")}
+      </div>
+    `;
+  } else {
+    unparsedHtml = `
+      <div class="section-box" style="border-color:rgba(74,222,128,0.4);background:rgba(34,197,94,0.08);">
+        <span style="color:#86efac;font-weight:700;font-size:12px;">✅ すべての能力節が DSL で解釈済みです（未解釈節 0 件）</span>
+      </div>
+    `;
+  }
+  const handlerHtml = card.has_custom_handler
+    ? card.custom_handlers.map(h =>
+        `<div class="handler-item">${esc(h.file)} :: <b>${esc(h.function)}</b> (L${h.line}) [id: ${esc(h.matched_id)}]</div>`
+      ).join("")
+    : `<div style="font-size:11.5px;color:var(--muted);">個別ハンドラなし（汎用DSL / EffectExecutor のみで実行）</div>`;
+  const actionsHtml = card.dsl.actions.length
+    ? card.dsl.actions.map(a => `
+        <div class="action-card">
+          <div class="action-head">
+            <span class="trig-pill">${esc(a.trigger)}</span>
+            <span class="op-pill">${esc(a.op)}</span>
+            ${a.bucket !== "actions" ? `<span class="bucket-pill">${esc(a.bucket)}</span>` : ""}
+          </div>
+          <div class="args-line">${Object.keys(a.args).length ? esc(JSON.stringify(a.args)) : "(デフォルト引数)"}</div>
+        </div>
+      `).join("")
+    : `<div style="font-size:11.5px;color:var(--muted);">生成された EffectAction なし</div>`;
+  const modesHtml = (card.dsl.modes && card.dsl.modes.length)
+    ? `<div class="section-box">
+         <div class="section-title"><span>モード選択 (${card.dsl.modes.length} 択)</span></div>
+         ${card.dsl.modes.map((m, i) => `
+           <div class="action-card" style="border-left-color:#a855f7;">
+             <div style="font-size:11.5px;font-weight:700;color:#e9d5ff;">モード ${i + 1}: ${esc(m.label)}</div>
+             ${m.actions.map(a => `<div class="args-line">→ ${esc(a.op)} ${esc(JSON.stringify(a.args))}</div>`).join("")}
+           </div>
+         `).join("")}
+       </div>`
+    : "";
+  const spellSideHtml = card.spell_side
+    ? `<div class="section-box">
+         <div class="section-title"><span>ツインパクト呪文面</span><span>コスト ${card.spell_side.cost ?? "-"} / ${esc(formatCivShort(card.spell_side.civilizations))}</span></div>
+         <div style="font-weight:700;font-size:12px;">${esc(card.spell_side.name)}</div>
+         <div class="official-text">${esc(card.spell_side.text)}</div>
+       </div>`
+    : "";
+  box.className = "";
+  box.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <div class="insp-header" style="background:${civGradient(card.civilizations)};">
+        <div class="insp-cost">${card.cost}</div>
+        <div class="insp-title-wrap">
+          <div class="insp-name">${esc(card.name)}</div>
+          <div class="insp-id-line">
+            ID: ${esc(card.card_id)}${card.official_id ? " / " + esc(card.official_id) : ""}${card.catalog_card_id ? " / catalog:" + esc(card.catalog_card_id) : ""}
+          </div>
+        </div>
+      </div>
+      <div class="filter-row" style="justify-content:space-between;">
+        <div class="filter-row">
+          ${formatStatusBadge(card)}
+          <span class="badge badge-muted">節カバレッジ ${card.parsed_clauses}/${card.total_clauses} (${covPct}%)</span>
+          ${card.has_custom_handler ? `<span class="badge badge-purple">⚙️ 個別ハンドラあり</span>` : ""}
+        </div>
+        <div class="filter-row">
+          <button id="btnInspAddDeck" class="btn-sm btn-primary">+ デッキ追加 (現在 ${qty}枚)</button>
+          <button id="btnCopyFeedback" class="btn-sm btn-warn">📋 修正フィードバック用コピー</button>
+        </div>
+      </div>
+      <div class="section-box">
+        <div class="section-title"><span>基本属性</span><span>${esc(card.pack || (card.sets || []).join(", "))} ${esc(card.rarity || "")}</span></div>
+        <div class="meta-grid">
+          <div class="meta-item"><span class="meta-k">タイプ:</span><span class="meta-v">${esc(card.card_type_ja)} (${esc(card.card_type)})</span></div>
+          <div class="meta-item"><span class="meta-k">文明:</span><span class="meta-v">${esc(card.civilizations_ja.join(" / "))}</span></div>
+          <div class="meta-item"><span class="meta-k">パワー:</span><span class="meta-v">${card.power}</span></div>
+          <div class="meta-item"><span class="meta-k">ブレイカー:</span><span class="meta-v">${card.breakers}</span></div>
+          <div class="meta-item" style="grid-column:1 / -1;"><span class="meta-k">種族:</span><span class="meta-v">${esc((card.races || []).join(" / ") || "なし")}</span></div>
+          <div class="meta-item" style="grid-column:1 / -1;">
+            <span class="meta-k">収録デッキ:</span>
+            <span class="meta-v">${card.decks.length ? card.decks.map(d => `<span class="badge badge-blue" style="margin-right:4px;">${esc(d)}</span>`).join("") : "なし"}</span>
+          </div>
+        </div>
+      </div>
+      <div class="section-box">
+        <div class="section-title"><span>公式テキスト</span></div>
+        <div class="official-text">${esc(card.text || "(テキストなし)")}</div>
+      </div>
+      ${spellSideHtml}
+      ${unparsedHtml}
+      <div class="section-box">
+        <div class="section-title"><span>DSL パース済みキーワード &amp; タグ</span><span>${card.dsl.effect_tags.length} タグ</span></div>
+        ${card.dsl.keywords.length
+          ? `<div class="tag-wrap">${card.dsl.keywords.map(k => `<span class="kw-chip">${esc(k)}</span>`).join("")}</div>`
+          : `<div style="font-size:11.5px;color:var(--muted);">キーワード能力なし</div>`}
+        <div class="tag-wrap" style="margin-top:3px;">
+          ${card.dsl.effect_tags.length
+            ? card.dsl.effect_tags.map(t => `<span class="tag-chip">${esc(t)}</span>`).join("")
+            : `<span style="font-size:11px;color:var(--muted);">タグなし</span>`}
+        </div>
+      </div>
+      <div class="section-box">
+        <div class="section-title"><span>CardEffectSpec 非デフォルト項目</span><span>${specEntries.length} 件</span></div>
+        ${specEntries.length
+          ? `<table class="spec-table">${specEntries.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(typeof v === "object" ? JSON.stringify(v) : String(v))}</td></tr>`).join("")}</table>`
+          : `<div style="font-size:11.5px;color:var(--muted);">非デフォルト項目なし</div>`}
+      </div>
+      <div class="section-box">
+        <div class="section-title"><span>生成された EffectAction 一覧</span><span>${card.dsl.actions.length} 件</span></div>
+        ${actionsHtml}
+      </div>
+      ${modesHtml}
+      <div class="section-box">
+        <div class="section-title"><span>BattleEngine 個別ハンドラ</span><span>${card.custom_handlers.length} 箇所</span></div>
+        ${handlerHtml}
+      </div>
+    </div>
+  `;
+  document.getElementById("btnCopyFeedback").onclick = () => {
+    const text = buildFeedbackText(card);
+    copyText(text, `《${card.name}》の修正フィードバック用テキストをコピーしました`);
+  };
+  document.getElementById("btnInspAddDeck").onclick = () => {
+    adjustDeckCard(card.card_id, 1);
+    renderInspector(card);
+  };
+}
+function getDeckTotal() {
+  let sum = 0;
+  for (const cnt of STATE.deck.values()) sum += cnt;
+  return sum;
+}
+function adjustDeckCard(cardId, delta) {
+  const cur = STATE.deck.get(cardId) || 0;
+  const total = getDeckTotal();
+  if (delta > 0) {
+    if (cur >= 4) {
+      showToast("同名カードは最大4枚までです");
+      return;
+    }
+    if (total >= 40) {
+      showToast("デッキは最大40枚までです");
+      return;
+    }
+  }
+  const next = Math.max(0, Math.min(4, cur + delta));
+  if (next === 0) STATE.deck.delete(cardId);
+  else STATE.deck.set(cardId, next);
+  renderDeckPanel();
+  updateListRowQty(cardId);
+}
+function updateListRowQty(cardId) {
+  const row = document.querySelector(`.card-row[data-card-id="${CSS.escape(cardId)}"]`);
+  if (!row) return;
+  const qty = STATE.deck.get(cardId) || 0;
+  const numEl = row.querySelector(".qty-num");
+  if (numEl) {
+    numEl.textContent = String(qty);
+    numEl.classList.toggle("nonzero", qty > 0);
+  }
+}
+function renderDeckPanel() {
+  const total = getDeckTotal();
+  document.getElementById("deckTotalNum").textContent = String(total);
+  document.getElementById("deckTabCount").textContent = `${total}/40`;
+  document.getElementById("deckUniqueCount").textContent = `${STATE.deck.size} 種`;
+  const fill = document.getElementById("deckProgressFill");
+  fill.style.width = `${Math.min(100, (total / 40) * 100)}%`;
+  fill.classList.toggle("exact", total === 40);
+  fill.classList.toggle("over", total > 40);
+  const hint = document.getElementById("deckStatusHint");
+  if (total === 40) {
+    hint.textContent = "✅ 40枚完成！サンドボックス対戦へ送信できます";
+    hint.style.color = "#86efac";
+  } else {
+    hint.textContent = `あと ${40 - total} 枚で40枚デッキが完成します`;
+    hint.style.color = "var(--muted)";
+  }
+  document.getElementById("btnSendP0").disabled = total !== 40;
+  document.getElementById("btnSendP1").disabled = total !== 40;
+  const buckets = [0, 0, 0, 0, 0, 0, 0, 0];
+  const civCounts = { L: 0, W: 0, D: 0, F: 0, N: 0, Z: 0 };
+  let totalCost = 0;
+  let multiCount = 0;
+  const entries = [];
+  for (const [cid, cnt] of STATE.deck.entries()) {
+    const card = STATE.cardsById.get(cid);
+    if (!card) continue;
+    entries.push({ card, cnt });
+    totalCost += card.cost * cnt;
+    if (card.is_multicolor) multiCount += cnt;
+    const bIdx = Math.max(0, Math.min(7, card.cost - 1));
+    buckets[bIdx] += cnt;
+    if (!card.civilizations.length) {
+      civCounts.Z += cnt;
+    } else {
+      for (const c of card.civilizations) {
+        if (civCounts[c] !== undefined) civCounts[c] += cnt;
+      }
+    }
+  }
+  document.getElementById("avgCostLabel").textContent =
+    total > 0 ? `平均コスト: ${(totalCost / total).toFixed(2)}` : "平均コスト: -";
+  document.getElementById("multiCountLabel").textContent = `多色: ${multiCount}枚`;
+  const maxBucket = Math.max(1, ...buckets);
+  const curveEl = document.getElementById("manaCurve");
+  curveEl.innerHTML = buckets.map((cnt, i) => {
+    const pct = Math.round((cnt / maxBucket) * 100);
+    const lbl = i === 7 ? "8+" : String(i + 1);
+    return `
+      <div class="curve-col">
+        <span class="curve-val">${cnt || ""}</span>
+        <div class="curve-bar-wrap"><div class="curve-bar" style="height:${cnt ? Math.max(8, pct) : 2}%;"></div></div>
+        <span class="curve-lbl">${lbl}</span>
+      </div>
+    `;
+  }).join("");
+  const totalCivPips = Object.values(civCounts).reduce((a, b) => a + b, 0);
+  const ratioBar = document.getElementById("civRatioBar");
+  const legendEl = document.getElementById("civLegend");
+  if (totalCivPips === 0) {
+    ratioBar.innerHTML = "";
+    legendEl.innerHTML = `<span style="color:var(--muted);">カード未追加</span>`;
+  } else {
+    ratioBar.innerHTML = Object.entries(civCounts)
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => `<div style="width:${(v / totalCivPips) * 100}%;background:${CIV_META[k].color};" title="${CIV_META[k].ja}: ${v}"></div>`)
+      .join("");
+    legendEl.innerHTML = Object.entries(civCounts)
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => `<span><i class="civ-dot" style="background:${CIV_META[k].color};"></i>${CIV_META[k].ja} ${v}</span>`)
+      .join("");
+  }
+  const listEl = document.getElementById("deckCardList");
+  if (!entries.length) {
+    listEl.innerHTML = `<div class="empty-state">左のカード一覧で「+」ボタンを押すか、上のプリセットからデッキを読み込んでください。</div>`;
+    return;
+  }
+  entries.sort((a, b) => (a.card.cost - b.card.cost) || a.card.name.localeCompare(b.card.name, "ja"));
+  listEl.innerHTML = "";
+  for (const { card, cnt } of entries) {
+    const item = document.createElement("div");
+    item.className = "deck-item";
+    item.innerHTML = `
+      <div class="deck-item-info" title="クリックで実装詳細を表示">
+        <span class="badge badge-muted">${card.cost}</span>
+        <span class="deck-item-name">${esc(card.name)}</span>
+        <span style="font-size:10.5px;color:var(--muted);">(${esc(formatCivShort(card.civilizations))})</span>
+      </div>
+      <div class="deck-qty-ctrl">
+        <button type="button" class="qty-btn" data-d="-1">−</button>
+        <span class="qty-num nonzero">${cnt}</span>
+        <button type="button" class="qty-btn btn-primary" data-d="1">+</button>
+        <button type="button" class="qty-btn btn-danger" data-d="-99" title="削除">×</button>
+      </div>
+    `;
+    item.querySelector(".deck-item-info").onclick = () => selectCard(card.card_id);
+    item.querySelectorAll("button[data-d]").forEach(btn => {
+      btn.onclick = () => adjustDeckCard(card.card_id, parseInt(btn.dataset.d, 10));
+    });
+    listEl.appendChild(item);
+  }
+}
+function buildDecksJsonObject() {
+  const name = document.getElementById("deckNameInput").value.trim() || "カスタム2ブロックデッキ";
+  const archetype = document.getElementById("deckArchetypeInput").value.trim() || "custom";
+  const cardsObj = {};
+  for (const [cid, cnt] of STATE.deck.entries()) {
+    const card = STATE.cardsById.get(cid);
+    const exportId = (card && card.catalog_card_id) ? card.catalog_card_id : cid;
+    cardsObj[exportId] = cnt;
+  }
+  const deckKey = archetype.replace(/[^a-zA-Z0-9_]/g, "_") || "custom_deck";
+  return {
+    decks: {
+      [deckKey]: {
+        name,
+        archetype,
+        max_turns: 5,
+        cards: cardsObj,
+      },
+    },
+  };
+}
+function buildSandboxDeckPayload() {
+  const items = [];
+  for (const [cid, cnt] of STATE.deck.entries()) {
+    const card = STATE.cardsById.get(cid);
+    if (!card) continue;
+    items.push({
+      key: card.sandbox_key,
+      name: card.name,
+      count: cnt,
+      cost: card.cost,
+      civs: formatCivShort(card.civilizations),
+    });
+  }
+  return items;
+}
+function sendDeckToSandbox(playerIndex) {
+  if (getDeckTotal() !== 40) {
+    showToast("40枚ちょうどにしてから送信してください");
+    return;
+  }
+  const payload = buildSandboxDeckPayload();
+  try {
+    localStorage.setItem(`dm_custom_deck_${playerIndex}`, JSON.stringify(payload));
+    showToast(`P${playerIndex + 1} のカスタムデッキとして保存しました。対戦ページへ移動します...`);
+    setTimeout(() => {
+      window.location.href = `./index.html?load_custom=${playerIndex}`;
+    }, 350);
+  } catch (err) {
+    showToast(`localStorage 保存エラー: ${err.message}`);
+  }
+}
+function loadPresetDeck(deckId) {
+  if (!STATE.data || !deckId) return;
+  const deckObj = STATE.data.decks.find(d => d.deck_id === deckId);
+  if (!deckObj) return;
+  STATE.deck.clear();
+  let skipped = 0;
+  for (const entry of deckObj.cards) {
+    if (entry.card_id && STATE.cardsById.has(entry.card_id)) {
+      STATE.deck.set(entry.card_id, Math.min(4, entry.count));
+    } else {
+      skipped += entry.count;
+    }
+  }
+  document.getElementById("deckNameInput").value = deckObj.name;
+  document.getElementById("deckArchetypeInput").value = deckObj.archetype || deckObj.deck_id;
+  renderDeckPanel();
+  renderCardList();
+  switchTab("deck");
+  if (skipped > 0) {
+    showToast(`${deckObj.name} を読み込みました（2ブロック外 ${skipped} 枚は除外）`);
+  } else {
+    showToast(`${deckObj.name} (40枚) を読み込みました`);
+  }
+}
+function importDeckFromText(rawText) {
+  const txt = (rawText || "").trim();
+  const feedback = document.getElementById("importFeedback");
+  feedback.textContent = "";
+  if (!txt) {
+    feedback.textContent = "インポートする内容を入力してください。";
+    return;
+  }
+  const nextDeck = new Map();
+  const unmatched = [];
+  let importedName = "";
+  let importedArchetype = "";
+  const addResolved = (idOrName, cnt) => {
+    const clean = String(idOrName).trim().replace(/^[《「]|[》」]$/g, "");
+    let card = STATE.cardsById.get(clean) || STATE.cardsByCatalogId.get(clean) || STATE.cardsByName.get(clean);
+    if (!card) {
+      for (const [nm, c] of STATE.cardsByName.entries()) {
+        if (nm.includes(clean)) {
+          card = c;
+          break;
+        }
+      }
+    }
+    if (!card) {
+      unmatched.push(clean);
+      return;
+    }
+    const prev = nextDeck.get(card.card_id) || 0;
+    nextDeck.set(card.card_id, Math.min(4, prev + Math.max(1, Math.min(4, cnt))));
+  };
+  if (txt.startsWith("{") || txt.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(txt);
+      if (Array.isArray(parsed)) {
+        for (const row of parsed) {
+          const rawKey = String(row.key || row.card_id || row.name || "").replace(/^(cat:|2b:)/, "");
+          addResolved(rawKey, Number(row.count || 1));
+        }
+      } else if (parsed.decks && typeof parsed.decks === "object") {
+        const firstKey = Object.keys(parsed.decks)[0];
+        const d = parsed.decks[firstKey];
+        importedName = d.name || firstKey;
+        importedArchetype = d.archetype || firstKey;
+        for (const [k, v] of Object.entries(d.cards || {})) {
+          addResolved(k, Number(v));
+        }
+      } else if (parsed.cards && typeof parsed.cards === "object") {
+        importedName = parsed.name || "";
+        importedArchetype = parsed.archetype || "";
+        for (const [k, v] of Object.entries(parsed.cards)) {
+          addResolved(k, Number(v));
+        }
+      } else {
+        for (const [k, v] of Object.entries(parsed)) {
+          addResolved(k, Number(v));
+        }
+      }
+    } catch (err) {
+      feedback.textContent = `JSON パースエラー: ${err.message}`;
+      return;
+    }
+  } else {
+    for (const rawLine of txt.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      let cnt = 1;
+      let namePart = line;
+      const mHead = line.match(/^(\d+)\s*[x×*]?\s+(.+)$/);
+      const mTail = line.match(/^(.+?)\s*[x×*]\s*(\d+)$/);
+      const mTail2 = line.match(/^(.+?)\s+(\d+)枚?$/);
+      if (mHead) {
+        cnt = parseInt(mHead[1], 10);
+        namePart = mHead[2];
+      } else if (mTail) {
+        namePart = mTail[1];
+        cnt = parseInt(mTail[2], 10);
+      } else if (mTail2) {
+        namePart = mTail2[1];
+        cnt = parseInt(mTail2[2], 10);
+      }
+      addResolved(namePart, cnt);
+    }
+  }
+  if (nextDeck.size === 0) {
+    feedback.textContent = "一致する2ブロックカードが見つかりませんでした。";
+    return;
+  }
+  STATE.deck = nextDeck;
+  if (importedName) document.getElementById("deckNameInput").value = importedName;
+  if (importedArchetype) document.getElementById("deckArchetypeInput").value = importedArchetype;
+  renderDeckPanel();
+  renderCardList();
+  switchTab("deck");
+  document.getElementById("importModal").classList.remove("open");
+  showToast(
+    unmatched.length
+      ? `${getDeckTotal()} 枚読み込みました（未一致 ${unmatched.length} 件: ${unmatched.slice(0, 3).join(", ")}）`
+      : `${getDeckTotal()} 枚のデッキを読み込みました`
+  );
+}
+function copyText(text, okMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(() => fallbackCopy(text, okMsg));
+  } else {
+    fallbackCopy(text, okMsg);
+  }
+}
+function fallbackCopy(text, okMsg) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  document.body.removeChild(ta);
+  showToast(okMsg);
+}
+function resetAllFilters() {
+  document.getElementById("searchInput").value = "";
+  document.getElementById("costMin").value = "";
+  document.getElementById("costMax").value = "";
+  document.getElementById("typeFilter").value = "all";
+  document.getElementById("statusFilter").value = "all";
+  document.getElementById("deckFilter").value = "all";
+  document.getElementById("sortSelect").value = "cost_asc";
+  STATE.selectedCivs.clear();
+  document.querySelectorAll(".civ-chip").forEach(el => el.classList.remove("active"));
+  applyFilters();
+}
+function wireEvents() {
+  let searchTimer = null;
+  document.getElementById("searchInput").addEventListener("input", () => {
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyFilters, 110);
+  });
+  ["costMin", "costMax", "typeFilter", "statusFilter", "deckFilter", "sortSelect"].forEach(id => {
+    document.getElementById(id).addEventListener("change", applyFilters);
+    document.getElementById(id).addEventListener("input", applyFilters);
+  });
+  document.getElementById("btnResetFilters").onclick = resetAllFilters;
+  document.querySelectorAll(".civ-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const civ = btn.dataset.civ;
+      if (STATE.selectedCivs.has(civ)) {
+        STATE.selectedCivs.delete(civ);
+        btn.classList.remove("active");
+      } else {
+        STATE.selectedCivs.add(civ);
+        btn.classList.add("active");
+      }
+      applyFilters();
+    });
+  });
+  document.querySelectorAll(".kpi-card").forEach(card => {
+    card.addEventListener("click", () => {
+      resetAllFilters();
+      const mode = card.dataset.kpiFilter;
+      if (mode === "complete" || mode === "unparsed" || mode === "has_unparsed" || mode === "has_handler") {
+        document.getElementById("statusFilter").value = mode;
+      } else if (mode === "area26_unparsed_no_handler") {
+        document.getElementById("deckFilter").value = "__area26__";
+        document.getElementById("statusFilter").value = "unparsed_no_handler";
+        document.getElementById("sortSelect").value = "unparsed_desc";
+      }
+      applyFilters();
+    });
+  });
+  document.getElementById("tabBtnInspector").onclick = () => switchTab("inspector");
+  document.getElementById("tabBtnDeck").onclick = () => switchTab("deck");
+  document.getElementById("btnLoadPreset").onclick = () => {
+    loadPresetDeck(document.getElementById("presetDeckSelect").value);
+  };
+  document.getElementById("btnClearDeck").onclick = () => {
+    STATE.deck.clear();
+    renderDeckPanel();
+    renderCardList();
+    showToast("デッキをクリアしました");
+  };
+  document.getElementById("btnSendP0").onclick = () => sendDeckToSandbox(0);
+  document.getElementById("btnSendP1").onclick = () => sendDeckToSandbox(1);
+  document.getElementById("btnCopyDeckJson").onclick = () => {
+    const json = JSON.stringify(buildDecksJsonObject(), null, 2);
+    copyText(json, "decks.json 互換 JSON をクリップボードにコピーしました");
+  };
+  document.getElementById("btnDownloadDeckJson").onclick = () => {
+    const json = JSON.stringify(buildDecksJsonObject(), null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "dm_2block_deck.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("JSON ファイルをダウンロードしました");
+  };
+  document.getElementById("btnCopyDeckText").onclick = () => {
+    const lines = [];
+    const entries = [];
+    for (const [cid, cnt] of STATE.deck.entries()) {
+      const c = STATE.cardsById.get(cid);
+      if (c) entries.push({ c, cnt });
+    }
+    entries.sort((a, b) => (a.c.cost - b.c.cost) || a.c.name.localeCompare(b.c.name, "ja"));
+    for (const e of entries) lines.push(`${e.cnt} ${e.c.name}`);
+    copyText(lines.join("\n"), "テキスト形式のデッキリストをコピーしました");
+  };
+  const openImport = () => {
+    document.getElementById("importFeedback").textContent = "";
+    document.getElementById("importModal").classList.add("open");
+  };
+  document.getElementById("btnOpenImportModal").onclick = openImport;
+  document.getElementById("btnImportDeckInline").onclick = openImport;
+  document.getElementById("btnCloseImportModal").onclick = () => {
+    document.getElementById("importModal").classList.remove("open");
+  };
+  document.getElementById("btnDoImport").onclick = () => {
+    importDeckFromText(document.getElementById("importTextarea").value);
+  };
+  document.getElementById("importFileInput").addEventListener("change", (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      document.getElementById("importTextarea").value = String(reader.result || "");
+    };
+    reader.readAsText(file, "utf-8");
+  });
+}
+async function init() {
+  wireEvents();
+  try {
+    const resp = await fetch("./data/card_inspector_data.json");
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    STATE.data = data;
+    for (const card of data.cards) {
+      STATE.cardsById.set(card.card_id, card);
+      if (card.catalog_card_id) STATE.cardsByCatalogId.set(card.catalog_card_id, card);
+      STATE.cardsByName.set(card.name, card);
+    }
+    renderSummary(data.summary);
+    populateDeckSelectors(data.decks);
+    applyFilters();
+    renderDeckPanel();
+    if (STATE.filtered.length > 0) {
+      selectCard(STATE.filtered[0].card_id);
+    }
+  } catch (err) {
+    document.getElementById("cardList").innerHTML =
+      `<div class="empty-state" style="color:#fca5a5;">データ (<code>./data/card_inspector_data.json</code>) の読み込みに失敗しました: ${esc(err.message)}</div>`;
+    document.getElementById("dataMetaLine").textContent = "読み込みエラー";
+  }
+}
+init();
+</script>
+</body>
+</html>

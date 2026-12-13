@@ -21,8 +21,19 @@
       "2027": 6
     },
     "total_ids_found": 659,
-    "total_cards": 659,
-    "errors": []
+    "total_cards": 754,
+    "errors": [],
+    "provisional_sets": [
+      {
+        "set_code": "DM26RP4",
+        "source": "gachi-matome-prerelease",
+        "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+        "imported_at": "2026-12-12T03:19:18.065071+00:00",
+        "new_cards": 95,
+        "reprint_sets_merged": 8,
+        "replacement_command": "python3 -m src.scraper.scrape_2block_pool --output data/cards_2block.json"
+      }
+    ]
   },
   "cards": [
     {
@@ -20395,7 +20406,8 @@
       "text": "■自分のマナゾーンに光、水、自然の各文明があれば、このクリーチャーを[cc02]支払って召喚してもよい。\n■NEO進化：光、水、または自然のクリーチャー１体の上に置いてもよい。（カードが下にあれば、これをNEO進化クリーチャーとして扱う）\n■このクリーチャーが出た時、自分の山札の上から２枚を見る。その中から１枚を手札に加えるかマナゾーンに置き、残りの１枚を山札の下に置く。",
       "rarity": "U",
       "sets": [
-        "DM25RP4"
+        "DM25RP4",
+        "DM26RP4"
       ],
       "pack_info": "DM25RP4 50/78",
       "block_marks": [
@@ -22108,7 +22120,8 @@
       "text": "■自分のマナゾーンに光、火、自然の各文明があれば、このカードに「D・D・D[cc08]」を与え、そのコストを攻撃中のクリーチャーのコストの数少なくする。ただし、コストは０以下にはならない。\n■G-NEO進化：光、火、または自然のクリーチャー１体の上に置いてもよい。\n■T・ブレイカー\n■このクリーチャーが出た時または攻撃する時、コスト７以下の多色クリーチャーを１体、自分の、手札またはマナゾーンから出してもよい。\n■自分の他の多色クリーチャーすべてに「スピードアタッカー」と「マッハファイター」と「エスケープ」を与える。",
       "rarity": "DMR",
       "sets": [
-        "DM25RP4"
+        "DM25RP4",
+        "DM26RP4"
       ],
       "pack_info": "DM25RP4 DM1/DM1",
       "block_marks": [
@@ -22860,7 +22873,8 @@
       "text": "■D・D・D [dfn04]\n■G-NEO進化：闇、火、または自然のクリーチャー１体の上に置いてもよい。\n■マッハファイター\n■W・ブレイカー\n■このクリーチャーの攻撃の終わりに、コスト５以下のクリーチャーを１体、自分の墓地またはマナゾーンから出す。このターン、そのクリーチャーに「スピードアタッカー」を与える。",
       "rarity": "SR",
       "sets": [
-        "DM25RP3"
+        "DM25RP3",
+        "DM26RP4"
       ],
       "pack_info": "DM25RP3 S11/S11",
       "block_marks": [
@@ -27558,7 +27572,8 @@
       "text": "■NEO進化：光、水、または自然のクリーチャー１体の上に置いてもよい。\n■超魂レイド（このクリーチャーが出た時、山札の上から３枚を表向きにする。その中からこのクリーチャーの進化元になれるカードを１枚、この下に置いてもよい。残りを好きな順序で山札の下に置く）\nブロッカー\n■このクリーチャーが出た時、相手のエレメントを1つ選び、シールド化してもよい。\n■このクリーチャーが破壊された時、下にあったカードをすべて墓地から、自分のNEOクリーチャーまたは進化クリーチャー１体の下に置くか、表向きの１つのシールドとしてシールド化する。",
       "rarity": "SR",
       "sets": [
-        "DM25RP2"
+        "DM25RP2",
+        "DM26RP4"
       ],
       "pack_info": "DM25RP2 S1/S11",
       "block_marks": [
@@ -27677,7 +27692,8 @@
       "text": "■このクリーチャーが出た時、相手の手札を１枚見ないで選び、捨てさせる。その後、その捨てたカードのコストと同じ枚数、自分の山札の上から墓地に置いてもよい。\n■超魂X（これがクリーチャーの下にあれば、そのクリーチャーにも以下の能力を与える）\n■このクリーチャーが攻撃する時、このクリーチャーよりコストが小さいクリーチャーを１体、自分の墓地から出してもよい。このターン、そのクリーチャーは相手プレイヤーを攻撃でき、このターンの終わりに山札の下に置かれる。",
       "rarity": "SR",
       "sets": [
-        "DM25RP2"
+        "DM25RP2",
+        "DM26RP4"
       ],
       "pack_info": "DM25RP2 S3/S11",
       "block_marks": [
@@ -27927,7 +27943,8 @@
       "text": "■このクリーチャーの召喚コストを、進化元に含まれるカード１枚につき２少なくする。ただしコストは２以下にはならない。\n■G-NEO進化：光、水、または自然のクリーチャー１体の上に置いてもよい。\nブロッカー\n■マッハファイター\n■T・ブレイカー\n■このクリーチャーが出た時、このクリーチャーに含まれるカードの枚数まで、自分の山札の上からマナゾーンに置く。その後、カードを３枚まで自分のマナゾーンから手札に戻す。\n■このクリーチャーが攻撃する時、このクリーチャーに含まれるカードが10枚以上あれば、自分はゲームに勝つ。",
       "rarity": "SR",
       "sets": [
-        "DM25RP2"
+        "DM25RP2",
+        "DM26RP4"
       ],
       "pack_info": "DM25RP2 S7/S11",
       "block_marks": [
@@ -32976,7 +32993,8 @@
       "text": "■エスケープ（このクリーチャーが破壊される時、墓地に置くかわりに自分のシールドを１つ手札に加えてもよい。ただし、その「S・トリガー」は使えない）\n■超魂X（これがクリーチャーの下にあれば、そのクリーチャーにも以下の能力を与える）\n■このクリーチャーが攻撃する時、このクリーチャー以下のコストのクリーチャーを１体、自分の手札から出してもよい。",
       "rarity": "SR",
       "sets": [
-        "DM25RP1"
+        "DM25RP1",
+        "DM26RP4"
       ],
       "pack_info": "DM25RP1 S1/S11",
       "block_marks": [
@@ -37977,7 +37995,8 @@
       "text": "■W・ブレイカー（このクリーチャーはシールドを２つブレイクする）\n■このクリーチャーが出た時、自分の他のドラゴンがなければ、このクリーチャーをマナゾーンに置く。",
       "rarity": "C",
       "sets": [
-        "DM25RP1"
+        "DM25RP1",
+        "DM26RP4"
       ],
       "pack_info": "DM25RP1 75/77",
       "block_marks": [
@@ -39934,6 +39953,6249 @@
       "source_url": "https://dm.takaratomy.co.jp/card/",
       "image_url": "https://dm.takaratomy.co.jp/wp-content/card/cardimage/promoy24-113.jpg",
       "scraped_at": "2026-12-10T05:12:26.948328+00:00"
+    },
+    {
+      "card_id": "dm26rp4_dm001",
+      "official_id": "dm26rp4-DM001",
+      "name": "アビスガルド＝ジャシン帝",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 7,
+      "power": 7,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "ドリーム・クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■ナイトラッシュ[闇(4)]\n■ブロッカー\n■W・ブレイカー\n■このクリーチャーが出た時、相手のクリーチャーを1体選び、深淵送りにする。\n■このクリーチャーが相手のクリーチャーとバトルする時、かわりにそれを深淵送りにする。\n■自分のアビスが離れる時、かわりに自分の手札を2枚捨ててもよい。\n■このクリーチャーがシールドをブレイクした時、コスト5以下のアビスを1つ、自分の墓地から出してもよい。このターン、それは相手プレイヤーを攻撃でき、このターンの終わりに山札の下に置かれる。",
+      "rarity": "DMR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 DM1/DM1",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "アビスガルド＝ジャシン帝",
+          "card_type": "CREATURE",
+          "card_type_ja": "ドリーム・クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 7,
+          "power": 7,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■ナイトラッシュ[闇(4)]\n■ブロッカー\n■W・ブレイカー\n■このクリーチャーが出た時、相手のクリーチャーを1体選び、深淵送りにする。\n■このクリーチャーが相手のクリーチャーとバトルする時、かわりにそれを深淵送りにする。\n■自分のアビスが離れる時、かわりに自分の手札を2枚捨ててもよい。\n■このクリーチャーがシールドをブレイクした時、コスト5以下のアビスを1つ、自分の墓地から出してもよい。このターン、それは相手プレイヤーを攻撃でき、このターンの終わりに山札の下に置かれる。",
+          "rarity": "DMR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-DM001",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/05-5.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_or001",
+      "official_id": "dm26rp4-OR001",
+      "name": "秘王邪伏 メモッタ",
+      "civs": [
+        "L"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 5,
+      "power": 5500,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "???"
+      ],
+      "text": "■このクリーチャーを出す時、自分の山札の上から1枚を表向きでシールド化する。こうして進化ではないクリーチャーをシールド化したら、このクリーチャーはそのクリーチャーになり、さらに下の3つの能力を持った状態で出る。\n■ブロッカー\n■自分のターンの終わりに、このクリーチャーをアンタップする。\n■これを出す時にシールド化したシールドが離れた時、このクリーチャーを手札に戻す。",
+      "rarity": "OR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 OR1/OR1",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "秘王邪伏 メモッタ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 5,
+          "power": 5500,
+          "mana": 1,
+          "races": [
+            "???"
+          ],
+          "text": "■このクリーチャーを出す時、自分の山札の上から1枚を表向きでシールド化する。こうして進化ではないクリーチャーをシールド化したら、このクリーチャーはそのクリーチャーになり、さらに下の3つの能力を持った状態で出る。\n■ブロッカー\n■自分のターンの終わりに、このクリーチャーをアンタップする。\n■これを出す時にシールド化したシールドが離れた時、このクリーチャーを手札に戻す。",
+          "rarity": "OR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-OR001",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/06-113.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s001",
+      "official_id": "dm26rp4-S001",
+      "name": "「　」の頂天 クリス＝タブラ＝デウス",
+      "civs": [
+        "C"
+      ],
+      "civilizations_ja": [
+        "ゼロ"
+      ],
+      "cost": 15,
+      "power": 24842,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ゼニス・セレス"
+      ],
+      "text": "■水晶ソウル3（このカードを実行する時、自分のマナゾーンにある裏向きのカードのマナの数字は3になる）\n■ブロッカー\n■ワールド・ブレイカー\n■自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーは、自分または自分のクリーチャーを攻撃できない。\n■エターナル・Κ（このクリーチャーが離れる時、かわりに自分のマナゾーンにある裏向きのカードを3枚、表向きにしてもよい）",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S1/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "「　」の頂天 クリス＝タブラ＝デウス",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "C"
+          ],
+          "civilizations_ja": [
+            "ゼロ"
+          ],
+          "cost": 15,
+          "power": 24842,
+          "mana": 1,
+          "races": [
+            "ゼニス・セレス"
+          ],
+          "text": "■水晶ソウル3（このカードを実行する時、自分のマナゾーンにある裏向きのカードのマナの数字は3になる）\n■ブロッカー\n■ワールド・ブレイカー\n■自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーは、自分または自分のクリーチャーを攻撃できない。\n■エターナル・Κ（このクリーチャーが離れる時、かわりに自分のマナゾーンにある裏向きのカードを3枚、表向きにしてもよい）",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S001",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612071805072e9s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s002",
+      "official_id": "dm26rp4-S002",
+      "name": "深淵天使 ゴルド＝ゴルドラン",
+      "civs": [
+        "L"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 11,
+      "power": 11000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・エンジェル・コマンド",
+        "ブランアビス"
+      ],
+      "text": "■このクリーチャーの召喚コストを、自分の墓地にあるコストが異なるクリーチャー1体につき2少なくする。ただしコストは0以下にならない。\n■W・ブレイカー\n■このクリーチャーが出た時、相手は自分のシールドを2つ選ぶ。それらを墓地に置き、こうして墓地に置いたクリーチャーをすべて出す。\n■自分のターンの終わりに、自分の山札の上から2枚をシールド化してもよい。",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S2/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "深淵天使 ゴルド＝ゴルドラン",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 11,
+          "power": 11000,
+          "mana": 1,
+          "races": [
+            "メカ・エンジェル・コマンド",
+            "ブランアビス"
+          ],
+          "text": "■このクリーチャーの召喚コストを、自分の墓地にあるコストが異なるクリーチャー1体につき2少なくする。ただしコストは0以下にならない。\n■W・ブレイカー\n■このクリーチャーが出た時、相手は自分のシールドを2つ選ぶ。それらを墓地に置き、こうして墓地に置いたクリーチャーをすべて出す。\n■自分のターンの終わりに、自分の山札の上から2枚をシールド化してもよい。",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S002",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/08-116.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s003",
+      "official_id": "dm26rp4-S003",
+      "name": "深淵俳聖 コトダマ＝ダーゼン",
+      "civs": [
+        "W"
+      ],
+      "civilizations_ja": [
+        "水"
+      ],
+      "cost": 3,
+      "power": 11000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "タマシード/クリーチャー",
+      "races": [
+        "マジック・コマンド・ドラゴン",
+        "アズールアビス",
+        "ACE"
+      ],
+      "text": "■ブロッカー\n■W・ブレイカー\n■このタマシードが出た時、カードを3枚引いてもよい。そうしたら、自分の手札を2枚捨てる。\n■自分の墓地にカードが10枚以上なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない。\n■このクリーチャーが攻撃する時、自分の山札の上から1枚を墓地に置く。その後、コスト6以下の、クリーチャーではないカードを1枚、自分の墓地からコストを支払わずに実行してもよい。こうして呪文を唱えたなら、それを唱えた後、墓地のかわりに山札の下に置く。",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S3/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "深淵俳聖 コトダマ＝ダーゼン",
+          "card_type": "CREATURE",
+          "card_type_ja": "タマシード/クリーチャー",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 3,
+          "power": 11000,
+          "mana": 1,
+          "races": [
+            "マジック・コマンド・ドラゴン",
+            "アズールアビス",
+            "ACE"
+          ],
+          "text": "■ブロッカー\n■W・ブレイカー\n■このタマシードが出た時、カードを3枚引いてもよい。そうしたら、自分の手札を2枚捨てる。\n■自分の墓地にカードが10枚以上なければ、バトルゾーンにあるこのタマシードはクリーチャーとして扱わない。\n■このクリーチャーが攻撃する時、自分の山札の上から1枚を墓地に置く。その後、コスト6以下の、クリーチャーではないカードを1枚、自分の墓地からコストを支払わずに実行してもよい。こうして呪文を唱えたなら、それを唱えた後、墓地のかわりに山札の下に置く。",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S003",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/039-6.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s004",
+      "official_id": "dm26rp4-S004",
+      "name": "邪龍 ジャデンカ",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 4,
+      "power": 5000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスドラゴン"
+      ],
+      "text": "■G・ストライク\n■ナイトラッシュ[闇(4)]\n■パワード・ブレイカー\n■このクリーチャーが出た時または攻撃する時、各プレイヤーは自身の手札を1枚選び、捨てる。\n■手札がないプレイヤー1人につき、このクリーチャーのパワーを+5000する。\n■相手のエレメントが破壊された時または相手が自身の手札を1枚捨てた時、自分はカードを1枚引いてもよい。",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S4/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪龍 ジャデンカ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 4,
+          "power": 5000,
+          "mana": 1,
+          "races": [
+            "アビスドラゴン"
+          ],
+          "text": "■G・ストライク\n■ナイトラッシュ[闇(4)]\n■パワード・ブレイカー\n■このクリーチャーが出た時または攻撃する時、各プレイヤーは自身の手札を1枚選び、捨てる。\n■手札がないプレイヤー1人につき、このクリーチャーのパワーを+5000する。\n■相手のエレメントが破壊された時または相手が自身の手札を1枚捨てた時、自分はカードを1枚引いてもよい。",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S004",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261201180518ed1s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s005",
+      "official_id": "dm26rp4-S005",
+      "name": "深淵竜爵 ボルカ＝ボルシャック",
+      "civs": [
+        "F"
+      ],
+      "civilizations_ja": [
+        "火"
+      ],
+      "cost": 7,
+      "power": 6000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ドラゴン",
+        "ルージュアビス"
+      ],
+      "text": "■スピードアタッカー\n■パワード・ブレイカー\n■このクリーチャーのパワーを、自分の墓地にあるクリーチャー1体につき+1000する。\n■このクリーチャーが攻撃する時、アーマード+アビス・W・メクレイド8してもよい。（自分の山札の上から6枚を見る。その中から指定の種族で指定のコスト以下のカードを2枚まで、コストを支払わずに実行してもよい。残りを好きな順序で山札の下に置く）",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S5/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "深淵竜爵 ボルカ＝ボルシャック",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 7,
+          "power": 6000,
+          "mana": 1,
+          "races": [
+            "アーマード・ドラゴン",
+            "ルージュアビス"
+          ],
+          "text": "■スピードアタッカー\n■パワード・ブレイカー\n■このクリーチャーのパワーを、自分の墓地にあるクリーチャー1体につき+1000する。\n■このクリーチャーが攻撃する時、アーマード+アビス・W・メクレイド8してもよい。（自分の山札の上から6枚を見る。その中から指定の種族で指定のコスト以下のカードを2枚まで、コストを支払わずに実行してもよい。残りを好きな順序で山札の下に置く）",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S005",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/07-124.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s006",
+      "official_id": "dm26rp4-S006",
+      "name": "深淵首領 ゴルフ＝ゴルファンタジスタ",
+      "civs": [
+        "N"
+      ],
+      "civilizations_ja": [
+        "自然"
+      ],
+      "cost": 8,
+      "power": 17000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・ドラゴン",
+        "ヴェールアビス"
+      ],
+      "text": "■自分の墓地にカードが5枚以上あれば、このクリーチャーを[自然(6)]支払って自分のマナゾーンから召喚してもよい。\n■スーパーガードマン\n■T・ブレイカー\n■このクリーチャーが出た時、自分の墓地にあるカードを好きな枚数、タップしてマナゾーンに置いてもよい。\n■各ターンに1度、クリーチャーを自分のマナゾーンから召喚してもよい。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分のマナゾーンにあるカードを5枚、墓地に置いてもよい。",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S6/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "深淵首領 ゴルフ＝ゴルファンタジスタ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 8,
+          "power": 17000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・ドラゴン",
+            "ヴェールアビス"
+          ],
+          "text": "■自分の墓地にカードが5枚以上あれば、このクリーチャーを[自然(6)]支払って自分のマナゾーンから召喚してもよい。\n■スーパーガードマン\n■T・ブレイカー\n■このクリーチャーが出た時、自分の墓地にあるカードを好きな枚数、タップしてマナゾーンに置いてもよい。\n■各ターンに1度、クリーチャーを自分のマナゾーンから召喚してもよい。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分のマナゾーンにあるカードを5枚、墓地に置いてもよい。",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S006",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/042-5.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s007",
+      "official_id": "dm26rp4-S007",
+      "name": "深淵隠密 ニンジャ＝マントラ",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光",
+        "闇"
+      ],
+      "cost": 7,
+      "power": 8500,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ステラ",
+        "シノビ",
+        "ブランアビス"
+      ],
+      "text": "■ニンジャ・チェンジ5\n■W・ブレイカー\n■このクリーチャーが出た時、自分の山札の上から2枚を墓地に置く。その後、相手のアンタップしているクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを、自分の墓地にあるカード1枚につき-1000する。\n■各ターンに1度、自分のシールドが離れた時、メカ+アビス・メクレイド5してもよい。",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S7/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "深淵隠密 ニンジャ＝マントラ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L",
+            "D"
+          ],
+          "civilizations_ja": [
+            "光",
+            "闇"
+          ],
+          "cost": 7,
+          "power": 8500,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ステラ",
+            "シノビ",
+            "ブランアビス"
+          ],
+          "text": "■ニンジャ・チェンジ5\n■W・ブレイカー\n■このクリーチャーが出た時、自分の山札の上から2枚を墓地に置く。その後、相手のアンタップしているクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを、自分の墓地にあるカード1枚につき-1000する。\n■各ターンに1度、自分のシールドが離れた時、メカ+アビス・メクレイド5してもよい。",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S007",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYrvxX8bIAEev3Y.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s008",
+      "official_id": "dm26rp4-S008",
+      "name": "深淵歌姫 ウタゴエ＝クライネ",
+      "civs": [
+        "W",
+        "D"
+      ],
+      "civilizations_ja": [
+        "水",
+        "闇"
+      ],
+      "cost": 5,
+      "power": 7000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・スプラッシュ・クイーン",
+        "アズールアビス"
+      ],
+      "text": "■ナイトラッシュ[水/闇(4)]\n■ジャストダイバー\n■スレイヤー\n■W・ブレイカー\n■このクリーチャーが出た時または攻撃する時、カードの名前を1つ選び、自分の山札の上から4枚を表向きにしてもよい。その中から選んだ名前を持つカードをすべて手札に加え、残りを墓地に置く。",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S8/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "深淵歌姫 ウタゴエ＝クライネ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W",
+            "D"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇"
+          ],
+          "cost": 5,
+          "power": 7000,
+          "mana": 1,
+          "races": [
+            "マジック・スプラッシュ・クイーン",
+            "アズールアビス"
+          ],
+          "text": "■ナイトラッシュ[水/闇(4)]\n■ジャストダイバー\n■スレイヤー\n■W・ブレイカー\n■このクリーチャーが出た時または攻撃する時、カードの名前を1つ選び、自分の山札の上から4枚を表向きにしてもよい。その中から選んだ名前を持つカードをすべて手札に加え、残りを墓地に置く。",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S008",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/044-3.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s009",
+      "official_id": "dm26rp4-S009",
+      "name": "深淵鎧竜 ワイルド＝ガラワルド",
+      "civs": [
+        "D",
+        "F"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "火"
+      ],
+      "cost": 8,
+      "power": 9000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ドラゴン",
+        "ルージュアビス"
+      ],
+      "text": "■このクリーチャーの召喚コストを、クリーチャー1体につき1少なくする。ただしコストは1以下にならない。\n■スピードアタッカー\n■W・ブレイカー\n■自分のターンに他のエレメントが離れた時、このクリーチャーをアンタップし、相手は自身の手札を1枚選んで捨てる。その後、自分はカードを1枚引いてもよい。\n■各ターンに1度、このクリーチャーが攻撃する時、相手のクリーチャーを1体選んでもよい。その選んだクリーチャーとこのクリーチャーをバトルさせる。",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S9/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "深淵鎧竜 ワイルド＝ガラワルド",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "F"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "火"
+          ],
+          "cost": 8,
+          "power": 9000,
+          "mana": 1,
+          "races": [
+            "アーマード・ドラゴン",
+            "ルージュアビス"
+          ],
+          "text": "■このクリーチャーの召喚コストを、クリーチャー1体につき1少なくする。ただしコストは1以下にならない。\n■スピードアタッカー\n■W・ブレイカー\n■自分のターンに他のエレメントが離れた時、このクリーチャーをアンタップし、相手は自身の手札を1枚選んで捨てる。その後、自分はカードを1枚引いてもよい。\n■各ターンに1度、このクリーチャーが攻撃する時、相手のクリーチャーを1体選んでもよい。その選んだクリーチャーとこのクリーチャーをバトルさせる。",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S009",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/045-2.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s010",
+      "official_id": "dm26rp4-S010",
+      "name": "深淵番龍 ダイダラ＝メイカー",
+      "civs": [
+        "D",
+        "N"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "自然"
+      ],
+      "cost": 21,
+      "power": 25000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・ドラゴン",
+        "ヴェールアビス"
+      ],
+      "text": "■シンパシー：自分の墓地またはマナゾーンにあるカード\n■ワールド・ブレイカー\n■このクリーチャーが出た時、相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを-25000する。\n■カードは相手の墓地またはマナゾーンを離れず、呪文は相手の墓地またはマナゾーンから唱えられない。\n■このクリーチャーが攻撃する時または破壊された時、コストの合計が20以下になるように、クリーチャーを3体まで、自分の墓地またはバトルゾーンから出す。",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S10/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "深淵番龍 ダイダラ＝メイカー",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "N"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "自然"
+          ],
+          "cost": 21,
+          "power": 25000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・ドラゴン",
+            "ヴェールアビス"
+          ],
+          "text": "■シンパシー：自分の墓地またはマナゾーンにあるカード\n■ワールド・ブレイカー\n■このクリーチャーが出た時、相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを-25000する。\n■カードは相手の墓地またはマナゾーンを離れず、呪文は相手の墓地またはマナゾーンから唱えられない。\n■このクリーチャーが攻撃する時または破壊された時、コストの合計が20以下になるように、クリーチャーを3体まで、自分の墓地またはバトルゾーンから出す。",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S010",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYhdTL3akAAljrd.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_s011",
+      "official_id": "dm26rp4-S011",
+      "name": "原死殻と宙星始の決断",
+      "civs": [
+        "W",
+        "D",
+        "N"
+      ],
+      "civilizations_ja": [
+        "水",
+        "闇",
+        "自然"
+      ],
+      "cost": 6,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "呪文",
+      "races": [],
+      "text": "■このターン、相手のクリーチャーが相手のマナゾーンのカードをタップせずに出ていたら、自分のシールドゾーンにあるこの呪文に「S・トリガー」を与える。\n■次の中から2回選ぶ。同じものを選んでもよい。\n▶自分の山札の上から4枚を見る。その中から1枚をマナゾーンに、残りを墓地に置く。\n▶このターン、相手のクリーチャーすべてのパワーを、自分の墓地にあるカード1枚につき-1000する。\n▶自分のマナゾーンにあるカードの枚数以下のコストのクリーチャーを1体、自分の墓地から出す。",
+      "rarity": "SR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 S11/S11",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "原死殻と宙星始の決断",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "W",
+            "D",
+            "N"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇",
+            "自然"
+          ],
+          "cost": 6,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■このターン、相手のクリーチャーが相手のマナゾーンのカードをタップせずに出ていたら、自分のシールドゾーンにあるこの呪文に「S・トリガー」を与える。\n■次の中から2回選ぶ。同じものを選んでもよい。\n▶自分の山札の上から4枚を見る。その中から1枚をマナゾーンに、残りを墓地に置く。\n▶このターン、相手のクリーチャーすべてのパワーを、自分の墓地にあるカード1枚につき-1000する。\n▶自分のマナゾーンにあるカードの枚数以下のコストのクリーチャーを1体、自分の墓地から出す。",
+          "rarity": "SR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-S011",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612101820038f3s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_001",
+      "official_id": "dm26rp4-001",
+      "name": "「水晶」の頂天 スタルフェシー",
+      "civs": [
+        "C"
+      ],
+      "civilizations_ja": [
+        "ゼロ"
+      ],
+      "cost": 10,
+      "power": 12321,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ゼニス・セレス"
+      ],
+      "text": "■D・D・D：自分のマナゾーンにある裏向きのカードを3枚タップする（自分のクリーチャーが攻撃する時、このカードを、自分のマナゾーンにある裏向きのカードを3枚タップして、自分の手札から実行してもよい）\n■T・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが出た時、自分のマナゾーンにあるカードを3枚まで裏向きにする。\n■このクリーチャーが攻撃する時、自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーをすべて、持ち主のマナゾーンに裏向きで置く。",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 1/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "「水晶」の頂天 スタルフェシー",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "C"
+          ],
+          "civilizations_ja": [
+            "ゼロ"
+          ],
+          "cost": 10,
+          "power": 12321,
+          "mana": 1,
+          "races": [
+            "ゼニス・セレス"
+          ],
+          "text": "■D・D・D：自分のマナゾーンにある裏向きのカードを3枚タップする（自分のクリーチャーが攻撃する時、このカードを、自分のマナゾーンにある裏向きのカードを3枚タップして、自分の手札から実行してもよい）\n■T・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが出た時、自分のマナゾーンにあるカードを3枚まで裏向きにする。\n■このクリーチャーが攻撃する時、自分のマナゾーンにある裏向きのカードの枚数以下のコストを持つ相手のクリーチャーをすべて、持ち主のマナゾーンに裏向きで置く。",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-001",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261208184258c7as.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_002",
+      "official_id": "dm26rp4-002",
+      "name": "邪富 ヨンク＝ドラン",
+      "civs": [
+        "L"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 5,
+      "power": 7500,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ディネロ",
+        "ブランアビス"
+      ],
+      "text": "■ブロッカー\n■W・ブレイカー\n■このクリーチャーが出た時または攻撃する時、自分の山札の上から2枚を見てもよい。その中から1枚をシールド化し、もう1枚を手札に加える。\n■自分が「S・トリガー」を持つカードを実行した時、このクリーチャーをアンタップし、次の自分のターンのはじめまで、このクリーチャーは離れない。",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 2/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪富 ヨンク＝ドラン",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 5,
+          "power": 7500,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ディネロ",
+            "ブランアビス"
+          ],
+          "text": "■ブロッカー\n■W・ブレイカー\n■このクリーチャーが出た時または攻撃する時、自分の山札の上から2枚を見てもよい。その中から1枚をシールド化し、もう1枚を手札に加える。\n■自分が「S・トリガー」を持つカードを実行した時、このクリーチャーをアンタップし、次の自分のターンのはじめまで、このクリーチャーは離れない。",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-002",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261130180259f8fs.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_003",
+      "official_id": "dm26rp4-003",
+      "name": "邪楽 ツワモノ＝モンド/♪マタカナラズ アエルハズガ ユメノアトカ",
+      "civs": [
+        "W"
+      ],
+      "civilizations_ja": [
+        "水"
+      ],
+      "cost": 5,
+      "power": 5000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・コマンド",
+        "アズールアビス"
+      ],
+      "text": "■ブロッカー\n■ジャストダイバー\n■このクリーチャーが出た時、相手のエレメントを1つ選ぶ。相手はそれを山札の上か下に置く。\n\n[♪マタカナラズ アエルハズガ ユメノアトカ]\n■S・トリガー\n■相手のコスト3以下のクリーチャーをすべて、持ち主の手札に戻す。\n■このカードを出す。",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 3/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪楽 ツワモノ＝モンド",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 5,
+          "power": 5000,
+          "mana": 1,
+          "races": [
+            "マジック・コマンド",
+            "アズールアビス"
+          ],
+          "text": "■ブロッカー\n■ジャストダイバー\n■このクリーチャーが出た時、相手のエレメントを1つ選ぶ。相手はそれを山札の上か下に置く。",
+          "rarity": "VR"
+        },
+        {
+          "name": "♪マタカナラズ アエルハズガ ユメノアトカ",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 6,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "マジック・アビス・ソング"
+          ],
+          "text": "■S・トリガー\n■相手のコスト3以下のクリーチャーをすべて、持ち主の手札に戻す。\n■このカードを出す。",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-003",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/050-2.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_004",
+      "official_id": "dm26rp4-004",
+      "name": "深淵女帝 アビスヘル＝ナーヴィ",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 5,
+      "power": 7000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル",
+        "アビス・コマンド"
+      ],
+      "text": "■ブロッカー\n■W・ブレイカー\n■このクリーチャーが出た時、自分の手札を1枚捨ててもよい。そうしたら、相手のクリーチャーを1体選び、破壊する。\n■自分のターンに1度、名前に《ジャシン》とあるカードを自分の手札から捨ててた時、コスト7以下のアビスを1つ、自分の墓地から出してもよい。このターン、それは相手プレイヤーを攻撃でき、このターンの終わりに山札の下に置かれる。\n■このクリーチャーが離れる時、かわりに他のアビスを1つ破壊してもよい。",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 4/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "深淵女帝 アビスヘル＝ナーヴィ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 5,
+          "power": 7000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル",
+            "アビス・コマンド"
+          ],
+          "text": "■ブロッカー\n■W・ブレイカー\n■このクリーチャーが出た時、自分の手札を1枚捨ててもよい。そうしたら、相手のクリーチャーを1体選び、破壊する。\n■自分のターンに1度、名前に《ジャシン》とあるカードを自分の手札から捨ててた時、コスト7以下のアビスを1つ、自分の墓地から出してもよい。このターン、それは相手プレイヤーを攻撃でき、このターンの終わりに山札の下に置かれる。\n■このクリーチャーが離れる時、かわりに他のアビスを1つ破壊してもよい。",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-004",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/051-2.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_005",
+      "official_id": "dm26rp4-005",
+      "name": "邪炎 バーン＝レスク",
+      "civs": [
+        "F"
+      ],
+      "civilizations_ja": [
+        "火"
+      ],
+      "cost": 5,
+      "power": 6000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ファイアー・バード",
+        "アーマード・ワイバーン",
+        "ルージュアビス"
+      ],
+      "text": "■ナイトラッシュ[闇/火(3)]\n■スピードアタッカー\n■W・ブレイカー\n■このクリーチャーの攻撃の終わりに、自分の他のエレメントを4つ破壊してもよい。そうしたら、次の相手のターン中、相手はクリーチャーを1体までしか出せない。",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 5/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪炎 バーン＝レスク",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 5,
+          "power": 6000,
+          "mana": 1,
+          "races": [
+            "アーマード・ファイアー・バード",
+            "アーマード・ワイバーン",
+            "ルージュアビス"
+          ],
+          "text": "■ナイトラッシュ[闇/火(3)]\n■スピードアタッカー\n■W・ブレイカー\n■このクリーチャーの攻撃の終わりに、自分の他のエレメントを4つ破壊してもよい。そうしたら、次の相手のターン中、相手はクリーチャーを1体までしか出せない。",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-005",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYhcjPjbAAAlPFG.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_006",
+      "official_id": "dm26rp4-006",
+      "name": "邪精 チョウチン＝アカネ",
+      "civs": [
+        "N"
+      ],
+      "civilizations_ja": [
+        "自然"
+      ],
+      "cost": 5,
+      "power": 7000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・スノーフェアリー",
+        "ヴェールアビス"
+      ],
+      "text": "■マッハファイター\n■W・ブレイカー\n■このクリーチャーが出た時、自分の山札の上から2枚をタップしてマナゾーンに置く。\n■このクリーチャーが攻撃する時、カードを1枚、自分のマナゾーンから墓地に置いてもよい。そうしたら、ジャイアント+アビス・メクレイド8する。(自分の山札の上から3枚を見る。その中から、指定の種族で指定のコスト以下のカードを1枚、コストを支払わずに実行してもよい。残りを好きな順序で山札の下に置く)",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 6/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪精 チョウチン＝アカネ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 5,
+          "power": 7000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・スノーフェアリー",
+            "ヴェールアビス"
+          ],
+          "text": "■マッハファイター\n■W・ブレイカー\n■このクリーチャーが出た時、自分の山札の上から2枚をタップしてマナゾーンに置く。\n■このクリーチャーが攻撃する時、カードを1枚、自分のマナゾーンから墓地に置いてもよい。そうしたら、ジャイアント+アビス・メクレイド8する。(自分の山札の上から3枚を見る。その中から、指定の種族で指定のコスト以下のカードを1枚、コストを支払わずに実行してもよい。残りを好きな順序で山札の下に置く)",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-006",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/01-191.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_007",
+      "official_id": "dm26rp4-007",
+      "name": "邪輪 ヨンク＝ドメチアーレ",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光",
+        "闇"
+      ],
+      "cost": 5,
+      "power": 6000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ディネロ",
+        "ブランアビス"
+      ],
+      "text": "■W・ブレイカー\n■このクリーチャーが出た時または攻撃する時、次の中から1回選ぶ。\n▶自分の山札の上から1枚をシールド化する。\n▶相手のクリーチャーを1体選び、シールド化する。\n■シビルカウント3：自分のシールドが離れた時、自分の闇の、クリーチャーまたはタマシードが3つ以上あれば、このクリーチャーは相手のシールドを1つブレイクしてもよい。\n■エスケープ（このクリーチャーが破壊される時、かわりに自分のシールドを1つ手札に加えてもよい。その「S・トリガー」は使えない）",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 7/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪輪 ヨンク＝ドメチアーレ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L",
+            "D"
+          ],
+          "civilizations_ja": [
+            "光",
+            "闇"
+          ],
+          "cost": 5,
+          "power": 6000,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ディネロ",
+            "ブランアビス"
+          ],
+          "text": "■W・ブレイカー\n■このクリーチャーが出た時または攻撃する時、次の中から1回選ぶ。\n▶自分の山札の上から1枚をシールド化する。\n▶相手のクリーチャーを1体選び、シールド化する。\n■シビルカウント3：自分のシールドが離れた時、自分の闇の、クリーチャーまたはタマシードが3つ以上あれば、このクリーチャーは相手のシールドを1つブレイクしてもよい。\n■エスケープ（このクリーチャーが破壊される時、かわりに自分のシールドを1つ手札に加えてもよい。その「S・トリガー」は使えない）",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-007",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612051805105d1s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_008",
+      "official_id": "dm26rp4-008",
+      "name": "支配の逆転撃",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光",
+        "闇"
+      ],
+      "cost": 5,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "呪文",
+      "races": [],
+      "text": "■逆転撃[光/闇(4)]\n■自分の山札の上から4枚を墓地に置いてもよい。その後、コスト3以下のクリーチャーを2体まで、自分の墓地から出す。次の自分のターンのはじめまで、それらに「ブロッカー」を与える。",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 8/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "支配の逆転撃",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "L",
+            "D"
+          ],
+          "civilizations_ja": [
+            "光",
+            "闇"
+          ],
+          "cost": 5,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■逆転撃[光/闇(4)]\n■自分の山札の上から4枚を墓地に置いてもよい。その後、コスト3以下のクリーチャーを2体まで、自分の墓地から出す。次の自分のターンのはじめまで、それらに「ブロッカー」を与える。",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-008",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612081804519c0s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_009",
+      "official_id": "dm26rp4-009",
+      "name": "邪句 コトダマ＝バンデ",
+      "civs": [
+        "W",
+        "D"
+      ],
+      "civilizations_ja": [
+        "水",
+        "闇"
+      ],
+      "cost": 5,
+      "power": 7000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・コマンド・ドラゴン",
+        "アズールアビス"
+      ],
+      "text": "■G・ストライク（このカードを自分のシールドゾーンから手札に加える時、表向きにし、相手のクリーチャーを1体選んでもよい。このターン、そのクリーチャーは攻撃できない）\n■W・ブレイカー\n■自分のターンの終わりに、カードを2枚引いてもよい。そうしたら、自分の手札を1枚捨てる。\n■シビルカウント3：自分がカードを引いた時、自分の闇の、クリーチャーまたはタマシードが合計3つ以上あれば、相手は自身の手札を1枚選び、捨てる。",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 9/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪句 コトダマ＝バンデ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W",
+            "D"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇"
+          ],
+          "cost": 5,
+          "power": 7000,
+          "mana": 1,
+          "races": [
+            "マジック・コマンド・ドラゴン",
+            "アズールアビス"
+          ],
+          "text": "■G・ストライク（このカードを自分のシールドゾーンから手札に加える時、表向きにし、相手のクリーチャーを1体選んでもよい。このターン、そのクリーチャーは攻撃できない）\n■W・ブレイカー\n■自分のターンの終わりに、カードを2枚引いてもよい。そうしたら、自分の手札を1枚捨てる。\n■シビルカウント3：自分がカードを引いた時、自分の闇の、クリーチャーまたはタマシードが合計3つ以上あれば、相手は自身の手札を1枚選び、捨てる。",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-009",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612051810244a8s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_010",
+      "official_id": "dm26rp4-010",
+      "name": "邪翔 ブラスター＝ブルッチ",
+      "civs": [
+        "D",
+        "F"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "火"
+      ],
+      "cost": 4,
+      "power": 6000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ファイアー・バード",
+        "ルージュアビス"
+      ],
+      "text": "■W・ブレイカー\n■自分のクリーチャーすべてに「スピードアタッカー」を与える。\n■シビルカウント3：自分の闇の、クリーチャーまたはタマシードが合計3つ以上あれば、相手のクリーチャーはタップして出る。",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 10/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪翔 ブラスター＝ブルッチ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "F"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "火"
+          ],
+          "cost": 4,
+          "power": 6000,
+          "mana": 1,
+          "races": [
+            "アーマード・ファイアー・バード",
+            "ルージュアビス"
+          ],
+          "text": "■W・ブレイカー\n■自分のクリーチャーすべてに「スピードアタッカー」を与える。\n■シビルカウント3：自分の闇の、クリーチャーまたはタマシードが合計3つ以上あれば、相手のクリーチャーはタップして出る。",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-010",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYrvN3casAANxkV.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_011",
+      "official_id": "dm26rp4-011",
+      "name": "邪嵐 ワニュウ＝インワン",
+      "civs": [
+        "D",
+        "N"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "自然"
+      ],
+      "cost": 8,
+      "power": 12000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・インセクト",
+        "ヴェールアビス"
+      ],
+      "text": "■マッハファイター（このクリーチャーは、出たターンの間、タップまたはアンタップしているクリーチャーを攻撃できる）\n■T・ブレイカー\n■自分の他のクリーチャーすべてのパワーを+5000し、「パワード・ブレイカー」を与える。\n■シビルカウント3：自分の闇の、クリーチャーまたはタマシードが合計3つ以上あれば、相手のタップされているクリーチャーのパワーを-5000し、それらはシールドを1つ少なくブレイクする。（パワー0以下のクリーチャーは破壊される）",
+      "rarity": "VR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 11/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪嵐 ワニュウ＝インワン",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "N"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "自然"
+          ],
+          "cost": 8,
+          "power": 12000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・インセクト",
+            "ヴェールアビス"
+          ],
+          "text": "■マッハファイター（このクリーチャーは、出たターンの間、タップまたはアンタップしているクリーチャーを攻撃できる）\n■T・ブレイカー\n■自分の他のクリーチャーすべてのパワーを+5000し、「パワード・ブレイカー」を与える。\n■シビルカウント3：自分の闇の、クリーチャーまたはタマシードが合計3つ以上あれば、相手のタップされているクリーチャーのパワーを-5000し、それらはシールドを1つ少なくブレイクする。（パワー0以下のクリーチャーは破壊される）",
+          "rarity": "VR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-011",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612051809559bbs.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_012",
+      "official_id": "dm26rp4-012",
+      "name": "邪忍 シキガミ＝ゼーシキ/邪沌忍法 メカ巻きの術",
+      "civs": [
+        "L"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 4,
+      "power": 4500,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ステラ",
+        "シノビ",
+        "ブランアビス"
+      ],
+      "text": "■このクリーチャーが出た時、自分の山札の上から1枚をシールド化する。\n■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）\n\n[邪沌忍法 メカ巻きの術]\n■S・トリガー\n■次の自分のターンのはじめまで、自分のシールドゾーンにあるカードすべてに「S・トリガー」を与える。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 12/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪忍 シキガミ＝ゼーシキ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 4,
+          "power": 4500,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ステラ",
+            "シノビ",
+            "ブランアビス"
+          ],
+          "text": "■このクリーチャーが出た時、自分の山札の上から1枚をシールド化する。\n■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）",
+          "rarity": "R"
+        },
+        {
+          "name": "邪沌忍法 メカ巻きの術",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 3,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "メカ・アビス・テック"
+          ],
+          "text": "■S・トリガー\n■次の自分のターンのはじめまで、自分のシールドゾーンにあるカードすべてに「S・トリガー」を与える。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-012",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261206201616cdcs.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_013",
+      "official_id": "dm26rp4-013",
+      "name": "邪韻 スズリ＝ステディ/♪イキルスミモ シンダスミモ スミズミスル",
+      "civs": [
+        "W"
+      ],
+      "civilizations_ja": [
+        "水"
+      ],
+      "cost": 4,
+      "power": 3000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・ポセイディア・ドラゴン",
+        "アズールアビス"
+      ],
+      "text": "■このクリーチャーは攻撃されない。\n■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）\n\n[♪イキルスミモ シンダスミモ スミズミスル]\n■マジック+アビス・メクレイド5する。（自分の山札の上から3枚を見る。その中から、指定の種族で指定のコスト以下のカードを1枚、コストを支払わずに実行してもよい。残りを好きな順序で山札の下に置く）",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 13/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪韻 スズリ＝ステディ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 4,
+          "power": 3000,
+          "mana": 1,
+          "races": [
+            "マジック・ポセイディア・ドラゴン",
+            "アズールアビス"
+          ],
+          "text": "■このクリーチャーは攻撃されない。\n■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）",
+          "rarity": "R"
+        },
+        {
+          "name": "♪イキルスミモ シンダスミモ スミズミスル",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 5,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "マジック・アビス・ソング"
+          ],
+          "text": "■マジック+アビス・メクレイド5する。（自分の山札の上から3枚を見る。その中から、指定の種族で指定のコスト以下のカードを1枚、コストを支払わずに実行してもよい。残りを好きな順序で山札の下に置く）",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-013",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612062016172e2s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_014",
+      "official_id": "dm26rp4-014",
+      "name": "ハネ＝バーシー",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 7,
+      "power": 9000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■W・ブレイカー\n■このクリーチャーが出た時、または自分の手札から捨てられた時、このターン、相手のクリーチャーすべてのパワーを-2000する。\n■自分の墓地にあるアビス・クリーチャーすべてに「ナイトラッシュ[闇(4)]」を与える。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 14/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "ハネ＝バーシー",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 7,
+          "power": 9000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■W・ブレイカー\n■このクリーチャーが出た時、または自分の手札から捨てられた時、このターン、相手のクリーチャーすべてのパワーを-2000する。\n■自分の墓地にあるアビス・クリーチャーすべてに「ナイトラッシュ[闇(4)]」を与える。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-014",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/061-2.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_015",
+      "official_id": "dm26rp4-015",
+      "name": "ワキュー＝ワーキュ",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 5,
+      "power": 7000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■W・ブレイカー\n■自分のアビスが出た時、そのアビス以下のコストの相手のクリーチャーを1体選び、破壊してもよい。\n■自分のアビスが攻撃する時、自分の山札の上から2枚を墓地に置いてもよい。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 15/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "ワキュー＝ワーキュ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 5,
+          "power": 7000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■W・ブレイカー\n■自分のアビスが出た時、そのアビス以下のコストの相手のクリーチャーを1体選び、破壊してもよい。\n■自分のアビスが攻撃する時、自分の山札の上から2枚を墓地に置いてもよい。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-015",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/062-6.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_016",
+      "official_id": "dm26rp4-016",
+      "name": "ヤー＝グラー",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 5,
+      "power": 5000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■このクリーチャーを召喚する時、自分の手札を1枚捨ててもよい。そうしたら、このクリーチャーの召喚コストを2少なくする。\n■ブロッカー\n■このクリーチャーが出た時、相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを-12000する。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 16/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "ヤー＝グラー",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 5,
+          "power": 5000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■このクリーチャーを召喚する時、自分の手札を1枚捨ててもよい。そうしたら、このクリーチャーの召喚コストを2少なくする。\n■ブロッカー\n■このクリーチャーが出た時、相手のクリーチャーを1体選ぶ。このターン、そのクリーチャーのパワーを-12000する。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-016",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/063-3.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_017",
+      "official_id": "dm26rp4-017",
+      "name": "シシオドシ＝オドローシ/「驚いたか？」",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 4,
+      "power": 3000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■スレイヤー\n■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）\n\n[「驚いたか？」]\n■S・トリガー\n■相手のクリーチャーを1体選び、破壊する。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 17/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "シシオドシ＝オドローシ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 4,
+          "power": 3000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■スレイヤー\n■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）",
+          "rarity": "R"
+        },
+        {
+          "name": "「驚いたか？」",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 5,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "アビスへの誘い"
+          ],
+          "text": "■S・トリガー\n■相手のクリーチャーを1体選び、破壊する。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-017",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612062016181a1s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_018",
+      "official_id": "dm26rp4-018",
+      "name": "邪竜 アーク＝ボルシャック/「詰めが甘いわ！」",
+      "civs": [
+        "F"
+      ],
+      "civilizations_ja": [
+        "火"
+      ],
+      "cost": 3,
+      "power": 3000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ドラゴン",
+        "ルージュアビス"
+      ],
+      "text": "■バトル中、このクリーチャーのパワーを+3000する。\n■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）\n\n[「詰めが甘いわ！」]\n■S・トリガー\n■クリーチャーを2体選ぶ。その2体をバトルさせる。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 18/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪竜 アーク＝ボルシャック",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 3,
+          "power": 3000,
+          "mana": 1,
+          "races": [
+            "アーマード・ドラゴン",
+            "ルージュアビス"
+          ],
+          "text": "■バトル中、このクリーチャーのパワーを+3000する。\n■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）",
+          "rarity": "R"
+        },
+        {
+          "name": "「詰めが甘いわ！」",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 4,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "アーマード・アビス・アーツ"
+          ],
+          "text": "■S・トリガー\n■クリーチャーを2体選ぶ。その2体をバトルさせる。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-018",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261206201620e44s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_019",
+      "official_id": "dm26rp4-019",
+      "name": "邪精 チョウチン＝アサギ/キユリのDSGラジオ",
+      "civs": [
+        "N"
+      ],
+      "civilizations_ja": [
+        "自然"
+      ],
+      "cost": 5,
+      "power": 12000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・スノーフェアリー"
+      ],
+      "text": "■このクリーチャーは、相手プレイヤーを攻撃できない。\n■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）\n\n[キユリのDSGラジオ]\n■コスト6以下の、アビス・クリーチャーまたはジャイアント・クリーチャーを1体、自分のマナゾーンから出す。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 19/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪精 チョウチン＝アサギ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 5,
+          "power": 12000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・スノーフェアリー"
+          ],
+          "text": "■このクリーチャーは、相手プレイヤーを攻撃できない。\n■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）",
+          "rarity": "R"
+        },
+        {
+          "name": "キユリのDSGラジオ",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 5,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "ジャイアント・アビス・スキル"
+          ],
+          "text": "■コスト6以下の、アビス・クリーチャーまたはジャイアント・クリーチャーを1体、自分のマナゾーンから出す。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-019",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/2026120620161469es.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_020",
+      "official_id": "dm26rp4-020",
+      "name": "邪天 エンヤス＝ゴルギーニ",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光",
+        "闇"
+      ],
+      "cost": 5,
+      "power": 5000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・エンジェル・コマンド",
+        "ブランアビス"
+      ],
+      "text": "■このクリーチャーを[光(4)]支払って召喚してもよい。そうしたら、このクリーチャーが出た時、自分のシールドを1つ手札に加える。その「S・トリガー」は使えない。\n■ブロッカー\n■自分のターンの終わりに、このターン、シールドが離れていれば、このクリーチャーをアンタップし、次の自分のターンのはじめまで、このクリーチャーは破壊されない。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 20/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪天 エンヤス＝ゴルギーニ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L",
+            "D"
+          ],
+          "civilizations_ja": [
+            "光",
+            "闇"
+          ],
+          "cost": 5,
+          "power": 5000,
+          "mana": 1,
+          "races": [
+            "メカ・エンジェル・コマンド",
+            "ブランアビス"
+          ],
+          "text": "■このクリーチャーを[光(4)]支払って召喚してもよい。そうしたら、このクリーチャーが出た時、自分のシールドを1つ手札に加える。その「S・トリガー」は使えない。\n■ブロッカー\n■自分のターンの終わりに、このターン、シールドが離れていれば、このクリーチャーをアンタップし、次の自分のターンのはじめまで、このクリーチャーは破壊されない。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-020",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/067-7.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_021",
+      "official_id": "dm26rp4-021",
+      "name": "邪忍 シキガミ＝コブラ",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光",
+        "闇"
+      ],
+      "cost": 4,
+      "power": 4000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ステラ",
+        "シノビ",
+        "ブランアビス"
+      ],
+      "text": "■S・トリガー・プラス\n■P-このクリーチャーが出た時、相手のクリーチャーをすべてタップする。\n■各ターンに1度、クリーチャーを自分の墓地から召喚してもよい。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 21/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪忍 シキガミ＝コブラ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L",
+            "D"
+          ],
+          "civilizations_ja": [
+            "光",
+            "闇"
+          ],
+          "cost": 4,
+          "power": 4000,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ステラ",
+            "シノビ",
+            "ブランアビス"
+          ],
+          "text": "■S・トリガー・プラス\n■P-このクリーチャーが出た時、相手のクリーチャーをすべてタップする。\n■各ターンに1度、クリーチャーを自分の墓地から召喚してもよい。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-021",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYrvf9oa8AAeO5l.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_022",
+      "official_id": "dm26rp4-022",
+      "name": "邪旋 ブラシ＝イッピツ",
+      "civs": [
+        "W",
+        "D"
+      ],
+      "civilizations_ja": [
+        "水",
+        "闇"
+      ],
+      "cost": 4,
+      "power": 4000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・ボルケーノ・ドラゴン",
+        "アズールアビス"
+      ],
+      "text": "■S・トリガー・プラス\n■ブロッカー\n■このクリーチャーが出た時、カードを2枚引く。\n■P-このクリーチャーが出た時、相手は自身の手札を2枚選び、捨てる。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 22/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪旋 ブラシ＝イッピツ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W",
+            "D"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇"
+          ],
+          "cost": 4,
+          "power": 4000,
+          "mana": 1,
+          "races": [
+            "マジック・ボルケーノ・ドラゴン",
+            "アズールアビス"
+          ],
+          "text": "■S・トリガー・プラス\n■ブロッカー\n■このクリーチャーが出た時、カードを2枚引く。\n■P-このクリーチャーが出た時、相手は自身の手札を2枚選び、捨てる。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-022",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/069-5.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_023",
+      "official_id": "dm26rp4-023",
+      "name": "邪粋 ナグリアイ＝バイブス",
+      "civs": [
+        "W",
+        "D"
+      ],
+      "civilizations_ja": [
+        "水",
+        "闇"
+      ],
+      "cost": 3,
+      "power": 5000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・ニトロ・ドラゴン",
+        "アズールアビス"
+      ],
+      "text": "■ブロッカー\n■カードを1枚以上自分の山札の上から墓地に置いた時、その中から1枚を墓地から手札に戻してもよい。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 23/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪粋 ナグリアイ＝バイブス",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W",
+            "D"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇"
+          ],
+          "cost": 3,
+          "power": 5000,
+          "mana": 1,
+          "races": [
+            "マジック・ニトロ・ドラゴン",
+            "アズールアビス"
+          ],
+          "text": "■ブロッカー\n■カードを1枚以上自分の山札の上から墓地に置いた時、その中から1枚を墓地から手札に戻してもよい。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-023",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261206180233b38s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_024",
+      "official_id": "dm26rp4-024",
+      "name": "邪竜 バラ＝ボルシャック",
+      "civs": [
+        "D",
+        "F"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "火"
+      ],
+      "cost": 5,
+      "power": 5000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ドラゴン",
+        "ルージュアビス"
+      ],
+      "text": "■ブロッカー\n■スピードアタッカー\n■このクリーチャーが出た時、クリーチャーを2体選んでもよい。その2体をバトルさせる。\n■自分のターンの終わりに、このターン、エレメントが2つ以上破壊されていれば、アーマード+アビス・メクレイド8してもよい。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 24/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪竜 フレイム＝グレイス",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "F"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "火"
+          ],
+          "cost": 5,
+          "power": 5000,
+          "mana": 1,
+          "races": [
+            "アーマード・ドラゴン",
+            "ルージュアビス"
+          ],
+          "text": "■ブロッカー\n■スピードアタッカー\n■このクリーチャーが出た時、クリーチャーを2体選んでもよい。その2体をバトルさせる。\n■自分のターンの終わりに、このターン、エレメントが2つ以上破壊されていれば、アーマード+アビス・メクレイド8してもよい。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-024",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/071-9.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_025",
+      "official_id": "dm26rp4-025",
+      "name": "邪竜 フレイム＝グレイス",
+      "civs": [
+        "D",
+        "F"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "火"
+      ],
+      "cost": 5,
+      "power": 4000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ドラゴン",
+        "ルージュアビス"
+      ],
+      "text": "■S・トリガー・プラス\n■P-このクリーチャーが出た時、このターン、相手のクリーチャーは可能なら攻撃する。このターン、相手のクリーチャーが攻撃する時、相手は自身のアンタップしているクリーチャーを1体選んで破壊する。\n■このクリーチャーが攻撃する時、このターン、自分のクリーチャー1体に「スピードアタッカー」を与え、そのクリーチャーの最初の攻撃の終わりにアンタップする。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 25/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪竜 フレイム＝グレイス",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "F"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "火"
+          ],
+          "cost": 5,
+          "power": 4000,
+          "mana": 1,
+          "races": [
+            "アーマード・ドラゴン",
+            "ルージュアビス"
+          ],
+          "text": "■S・トリガー・プラス\n■P-このクリーチャーが出た時、このターン、相手のクリーチャーは可能なら攻撃する。このターン、相手のクリーチャーが攻撃する時、相手は自身のアンタップしているクリーチャーを1体選んで破壊する。\n■このクリーチャーが攻撃する時、このターン、自分のクリーチャー1体に「スピードアタッカー」を与え、そのクリーチャーの最初の攻撃の終わりにアンタップする。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-025",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/072-7.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_026",
+      "official_id": "dm26rp4-026",
+      "name": "邪打 スクナ＝クラブ",
+      "civs": [
+        "D",
+        "N"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "自然"
+      ],
+      "cost": 5,
+      "power": 5000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・ポセイディア・ドラゴン",
+        "ヴェールアビス"
+      ],
+      "text": "■S・トリガー・プラス\n■相手のクリーチャーの「ブレイカー」能力を無視する。\n■P-このクリーチャーが出た時、相手のクリーチャーを3体まで選ぶ。このターン、それらのクリーチャーは自分を攻撃できない。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 26/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪打 スクナ＝クラブ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "N"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "自然"
+          ],
+          "cost": 5,
+          "power": 5000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・ポセイディア・ドラゴン",
+            "ヴェールアビス"
+          ],
+          "text": "■S・トリガー・プラス\n■相手のクリーチャーの「ブレイカー」能力を無視する。\n■P-このクリーチャーが出た時、相手のクリーチャーを3体まで選ぶ。このターン、それらのクリーチャーは自分を攻撃できない。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-026",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/073-11.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_027",
+      "official_id": "dm26rp4-027",
+      "name": "邪廻 ナマハゲ＝スラム",
+      "civs": [
+        "D",
+        "N"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "自然"
+      ],
+      "cost": 4,
+      "power": 3000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・インセクト",
+        "ヴェールアビス"
+      ],
+      "text": "■このクリーチャーが出た時、自分のマナゾーンにあるカードを3枚アンタップする。\n■相手のカードはマナゾーンにタップして置かれる。",
+      "rarity": "R",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 27/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪廻 ナマハゲ＝スラム",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "N"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "自然"
+          ],
+          "cost": 4,
+          "power": 3000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・インセクト",
+            "ヴェールアビス"
+          ],
+          "text": "■このクリーチャーが出た時、自分のマナゾーンにあるカードを3枚アンタップする。\n■相手のカードはマナゾーンにタップして置かれる。",
+          "rarity": "R"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-027",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYhb_lXaAAEu2Di.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_028",
+      "official_id": "dm26rp4-028",
+      "name": "邪具 ナルコ＝ナルコ",
+      "civs": [
+        "L"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 3,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ステラ",
+        "シノビ",
+        "ブランアビス"
+      ],
+      "text": "■S・トリガー\n■自分のターンのはじめに、このクリーチャーを破壊してもよい。そうしたら、自分の山札の上から3枚を見る。その中から1枚をシールド化し、1枚を手札に加え、残りの1枚を墓地に置く。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 28/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪具 ナルコ＝ナルコ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 3,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ステラ",
+            "シノビ",
+            "ブランアビス"
+          ],
+          "text": "■S・トリガー\n■自分のターンのはじめに、このクリーチャーを破壊してもよい。そうしたら、自分の山札の上から3枚を見る。その中から1枚をシールド化し、1枚を手札に加え、残りの1枚を墓地に置く。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-028",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/075-9.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_029",
+      "official_id": "dm26rp4-029",
+      "name": "邪輪 ハック＝ロコモクサス/スチーム・スピア",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 2,
+      "power": 2500,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ディネロ",
+        "ブランアビス"
+      ],
+      "text": "■相手の、クリーチャーの能力または呪文によって、自分の手札は捨てられない。\n\n[スチーム・スピア]\n■相手の手札を見る。その中から1枚選び、シールド化してもよい。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 29/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪輪 ハック＝ロコモクサス",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 2,
+          "power": 2500,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ディネロ",
+            "ブランアビス"
+          ],
+          "text": "■相手の、クリーチャーの能力または呪文によって、自分の手札は捨てられない。",
+          "rarity": "U"
+        },
+        {
+          "name": "スチーム・スピア",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "L",
+            "D"
+          ],
+          "civilizations_ja": [
+            "光",
+            "闇"
+          ],
+          "cost": 3,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "メカ・アビス・テック"
+          ],
+          "text": "■相手の手札を見る。その中から1枚選び、シールド化してもよい。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-029",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/2026120818022142ds.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_030",
+      "official_id": "dm26rp4-030",
+      "name": "響唱呪文「「ゴルギーニ・ピットサイン!」」",
+      "civs": [
+        "L"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 3,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "呪文",
+      "races": [],
+      "text": "■S・トリガー・プラス\n■コスト3以下のクリーチャーを1体、自分の手札から出してもよい。次の自分のターンのはじめまで、そのクリーチャーに「ブロッカー」を与える。\n■P-自分のクリーチャー1体につき、カードを1枚引く。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 30/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "響唱呪文「「ゴルギーニ・ピットサイン!」」",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 3,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■S・トリガー・プラス\n■コスト3以下のクリーチャーを1体、自分の手札から出してもよい。次の自分のターンのはじめまで、そのクリーチャーに「ブロッカー」を与える。\n■P-自分のクリーチャー1体につき、カードを1枚引く。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-030",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYmmIgeaQAARgCD.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_031",
+      "official_id": "dm26rp4-031",
+      "name": "邪蛙 タンサン＝ケローラ",
+      "civs": [
+        "W"
+      ],
+      "civilizations_ja": [
+        "水"
+      ],
+      "cost": 3,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・アウトレイジ",
+        "アズールアビス"
+      ],
+      "text": "■S・トリガー\n■自分のターンのはじめに、このクリーチャーを破壊してもよい。そうしたら、カードを3枚引く。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 31/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪蛙 タンサン＝ケローラ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 3,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "マジック・アウトレイジ",
+            "アズールアビス"
+          ],
+          "text": "■S・トリガー\n■自分のターンのはじめに、このクリーチャーを破壊してもよい。そうしたら、カードを3枚引く。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-031",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/078-4.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_032",
+      "official_id": "dm26rp4-032",
+      "name": "邪創 カワズ＝ヒメカット/♪カエルカエル スガタカエル ワタシワカル？",
+      "civs": [
+        "W",
+        "D"
+      ],
+      "civilizations_ja": [
+        "水"
+      ],
+      "cost": 2,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・マーメイド",
+        "アズールアビス"
+      ],
+      "text": "■相手のクリーチャーがコストを支払わずに出た時、それを持ち主の手札に戻す。\n\n[♪カエルカエル スガタカエル ワタシワカル？]\n■自分の山札の上から3枚を見る。その中から1枚を手札に加え、残りを墓地に置く。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 32/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪創 カワズ＝ヒメカット",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 2,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "マジック・マーメイド",
+            "アズールアビス"
+          ],
+          "text": "■相手のクリーチャーがコストを支払わずに出た時、それを持ち主の手札に戻す。",
+          "rarity": "U"
+        },
+        {
+          "name": "♪カエルカエル スガタカエル ワタシワカル？",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "W",
+            "D"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "マジック・アビス・ソング"
+          ],
+          "text": "■自分の山札の上から3枚を見る。その中から1枚を手札に加え、残りを墓地に置く。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-032",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261211172034377s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_033",
+      "official_id": "dm26rp4-033",
+      "name": "響唱呪文「「バンキシーズ・タイフーン!」」",
+      "civs": [
+        "W"
+      ],
+      "civilizations_ja": [
+        "水"
+      ],
+      "cost": 2,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "呪文",
+      "races": [],
+      "text": "■S・トリガー・プラス\n■カードを2枚引き、自分の手札を1枚捨てる。\n■P-コスト4以下の呪文を1枚、自分の墓地からコストを支払わずに唱えてもよい。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 33/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "響唱呪文「「バンキシーズ・タイフーン!」」",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■S・トリガー・プラス\n■カードを2枚引き、自分の手札を1枚捨てる。\n■P-コスト4以下の呪文を1枚、自分の墓地からコストを支払わずに唱えてもよい。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-033",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYmm4ptaAAAPPBW.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_034",
+      "official_id": "dm26rp4-034",
+      "name": "コバーン＝バーンヘイン",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 5,
+      "power": 3000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■ブロッカー\n■シビルカウント2：このクリーチャーが自分の山札から墓地に置かれた時、自分の闇の、クリーチャーまたはタマシードが合計2つ以上あれば、このクリーチャーを自分の墓地から出してもよい。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 34/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "コバーン＝バーンヘイン",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 5,
+          "power": 3000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■ブロッカー\n■シビルカウント2：このクリーチャーが自分の山札から墓地に置かれた時、自分の闇の、クリーチャーまたはタマシードが合計2つ以上あれば、このクリーチャーを自分の墓地から出してもよい。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-034",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/081-5.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_035",
+      "official_id": "dm26rp4-035",
+      "name": "シェル＝フイテル",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 4,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■ナイトラッシュ[闇(4)]\n■このクリーチャーが出た時、コスト3以下のクリーチャーを1体、自分の墓地から出してもよい。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 35/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "シェル＝フイテル",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 4,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■ナイトラッシュ[闇(4)]\n■このクリーチャーが出た時、コスト3以下のクリーチャーを1体、自分の墓地から出してもよい。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-035",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/082-3.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_036",
+      "official_id": "dm26rp4-036",
+      "name": "ナギナタ＝ギナタ",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 3,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■S・トリガー\n■自分のターンのはじめに、このクリーチャーを破壊してもよい。そうしたら、相手の手札を2枚見ないで選び、捨てさせる。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 36/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "ナギナタ＝ギナタ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 3,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■S・トリガー\n■自分のターンのはじめに、このクリーチャーを破壊してもよい。そうしたら、相手の手札を2枚見ないで選び、捨てさせる。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-036",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612011803216das.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_037",
+      "official_id": "dm26rp4-037",
+      "name": "ツルベオ＝ソルベ/ 「いくらでも汲めるぞ？」",
+      "civs": [
+        "D",
+        "W"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■相手のクリーチャーが攻撃する時、そのクリーチャーとこのクリーチャーを破壊する。\n\n[「いくらでも汲めるぞ？」]\n■自分の墓地にあるカードをすべて手札に戻す。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 37/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "ツルベオ＝ソルベ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 2,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■相手のクリーチャーが攻撃する時、そのクリーチャーとこのクリーチャーを破壊する。",
+          "rarity": "U"
+        },
+        {
+          "name": "「いくらでも汲めるぞ？」",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "W",
+            "D"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇"
+          ],
+          "cost": 5,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "アビスへの誘い"
+          ],
+          "text": "■自分の墓地にあるカードをすべて手札に戻す。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-037",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/084-4.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_038",
+      "official_id": "dm26rp4-038",
+      "name": "響唱呪文「「XENARCH・スクリーム!」」",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 3,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "呪文",
+      "races": [],
+      "text": "■S・トリガー・プラス\n■自分の山札の上から3枚を墓地に置く。その後、クリーチャーを1体、自分の墓地から手札に戻す。\n■P-相手は自身のアンタップしているクリーチャーを2体選び、破壊する。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 38/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "響唱呪文「「XENARCH・スクリーム!」」",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 3,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■S・トリガー・プラス\n■自分の山札の上から3枚を墓地に置く。その後、クリーチャーを1体、自分の墓地から手札に戻す。\n■P-相手は自身のアンタップしているクリーチャーを2体選び、破壊する。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-038",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYmnHlXaoAA8Cz9.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_039",
+      "official_id": "dm26rp4-039",
+      "name": "邪速 トッシン＝ハイク / ♪ヒョウリュウモノ エイゴナラバ キャストアウェイ",
+      "civs": [
+        "F",
+        "D"
+      ],
+      "civilizations_ja": [
+        "火"
+      ],
+      "cost": 4,
+      "power": 4000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・ソニック・コマンド",
+        "ルージュアビス"
+      ],
+      "text": "■ナイトラッシュ[闇/火(3)]\n■スピードアタッカー\n■W・ブレイカー\n\n[♪ヒョウリュウモノ エイゴナラバ キャストアウェイ]\n■自分のシールドを1つ墓地に置き、カードを2枚引く。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 39/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪速 トッシン＝ハイク",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 4,
+          "power": 4000,
+          "mana": 1,
+          "races": [
+            "マジック・ソニック・コマンド",
+            "ルージュアビス"
+          ],
+          "text": "■ナイトラッシュ[闇/火(3)]\n■スピードアタッカー\n■W・ブレイカー",
+          "rarity": "U"
+        },
+        {
+          "name": "♪ヒョウリュウモノ エイゴナラバ キャストアウェイ",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "F",
+            "D"
+          ],
+          "civilizations_ja": [
+            "火",
+            "闇"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "マジック・アビス・ソング"
+          ],
+          "text": "■自分のシールドを1つ墓地に置き、カードを2枚引く。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-039",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612071801567f8s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_040",
+      "official_id": "dm26rp4-040",
+      "name": "邪翔 スコーチ＝ストライク",
+      "civs": [
+        "F"
+      ],
+      "civilizations_ja": [
+        "火"
+      ],
+      "cost": 3,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ファイアー・バード",
+        "ルージュアビス"
+      ],
+      "text": "■S・トリガー\n■自分のターンのはじめに、このクリーチャーを破壊してもよい。そうしたら、自分の山札の上から1枚を見る。それがコスト5以下のクリーチャーなら出してもよい。こうして出さなければ、それを手札に加える。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 40/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪翔 スコーチ＝ストライク",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 3,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "アーマード・ファイアー・バード",
+            "ルージュアビス"
+          ],
+          "text": "■S・トリガー\n■自分のターンのはじめに、このクリーチャーを破壊してもよい。そうしたら、自分の山札の上から1枚を見る。それがコスト5以下のクリーチャーなら出してもよい。こうして出さなければ、それを手札に加える。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-040",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/087-4.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_041",
+      "official_id": "dm26rp4-041",
+      "name": "響唱呪文「「竜炎の拳!」」",
+      "civs": [
+        "F"
+      ],
+      "civilizations_ja": [
+        "火"
+      ],
+      "cost": 3,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "呪文",
+      "races": [],
+      "text": "■S・トリガー・プラス\n■相手のパワー4000以下のクリーチャーを1体選び、破壊する。\n■P-このターン、クリーチャーが攻撃する時、その攻撃の終わりにそのクリーチャーを破壊する。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 41/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "響唱呪文「「竜炎の拳!」」",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 3,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■S・トリガー・プラス\n■相手のパワー4000以下のクリーチャーを1体選び、破壊する。\n■P-このターン、クリーチャーが攻撃する時、その攻撃の終わりにそのクリーチャーを破壊する。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-041",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYmnUuJawAA9zsr.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_042",
+      "official_id": "dm26rp4-042",
+      "name": "邪撲 カッパ＝オシカツ",
+      "civs": [
+        "N"
+      ],
+      "civilizations_ja": [
+        "自然"
+      ],
+      "cost": 3,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント",
+        "ヴェールアビス"
+      ],
+      "text": "■S・トリガー\n■自分のターンのはじめに、このクリーチャーを破壊してもよい。そうしたら、自分の山札の上から2枚をタップしてマナゾーンに置く。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 42/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪撲 カッパ＝オシカツ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 3,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "ジャイアント",
+            "ヴェールアビス"
+          ],
+          "text": "■S・トリガー\n■自分のターンのはじめに、このクリーチャーを破壊してもよい。そうしたら、自分の山札の上から2枚をタップしてマナゾーンに置く。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-042",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/089-3.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_043",
+      "official_id": "dm26rp4-043",
+      "name": "邪精 カラカサ＝スイング/巨打傘打",
+      "civs": [
+        "N",
+        "D"
+      ],
+      "civilizations_ja": [
+        "自然"
+      ],
+      "cost": 2,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・スノーフェアリー",
+        "ヴェールアビス"
+      ],
+      "text": "■相手のクリーチャーが手札以外から出た時、それを持ち主のマナゾーンに置く。\n\n[巨打傘打]\n■自分の墓地またはマナゾーンにあるクリーチャーを1体選ぶ。このターン、そのクリーチャーをそのゾーンから召喚してもよい。\n■このターン、次に召喚する自分のクリーチャーのコストを2少なくする。ただしコストは0以下にならない。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 43/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪精 カラカサ＝スイング",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 2,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・スノーフェアリー",
+            "ヴェールアビス"
+          ],
+          "text": "■相手のクリーチャーが手札以外から出た時、それを持ち主のマナゾーンに置く。",
+          "rarity": "U"
+        },
+        {
+          "name": "巨打傘打",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "D",
+            "N"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "自然"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "ジャイアント・アビス・スキル"
+          ],
+          "text": "■自分の墓地またはマナゾーンにあるクリーチャーを1体選ぶ。このターン、そのクリーチャーをそのゾーンから召喚してもよい。\n■このターン、次に召喚する自分のクリーチャーのコストを2少なくする。ただしコストは0以下にならない。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-043",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261209180315fd5s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_044",
+      "official_id": "dm26rp4-044",
+      "name": "響唱呪文「「方舟設計図!」」",
+      "civs": [
+        "N"
+      ],
+      "civilizations_ja": [
+        "自然"
+      ],
+      "cost": 2,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "呪文",
+      "races": [],
+      "text": "■S・トリガー・プラス\n■自分の山札の上から5枚を見る。その中からクリーチャーを1体表向きにし、手札に加えてもよい。残りを好きな順序で山札の下に置く。\n■P-相手のクリーチャーを1体選び、持ち主のマナゾーンに置いてもよい。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 44/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "響唱呪文「「方舟設計図!」」",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■S・トリガー・プラス\n■自分の山札の上から5枚を見る。その中からクリーチャーを1体表向きにし、手札に加えてもよい。残りを好きな順序で山札の下に置く。\n■P-相手のクリーチャーを1体選び、持ち主のマナゾーンに置いてもよい。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-044",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYmnk2SacAATxkk.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_045",
+      "official_id": "dm26rp4-045",
+      "name": "マタン＝ピカドール&ガ：ナテハ",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光",
+        "闇"
+      ],
+      "cost": 3,
+      "power": 300,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・スプラッシュ・クイーン",
+        "ノワールアビス"
+      ],
+      "text": "■このクリーチャーが出た時、自分のシールドゾーンにあるカードを1枚見る。それがコスト3以下のクリーチャーなら出してもよい。こうして出さなければ、手札に加える。その「S・トリガー」は使えない。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 45/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "マタン＝ピカドール&ガ：ナテハ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L",
+            "D"
+          ],
+          "civilizations_ja": [
+            "光",
+            "闇"
+          ],
+          "cost": 3,
+          "power": 300,
+          "mana": 1,
+          "races": [
+            "マジック・スプラッシュ・クイーン",
+            "ノワールアビス"
+          ],
+          "text": "■このクリーチャーが出た時、自分のシールドゾーンにあるカードを1枚見る。それがコスト3以下のクリーチャーなら出してもよい。こうして出さなければ、手札に加える。その「S・トリガー」は使えない。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-045",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261206110735be6s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_046",
+      "official_id": "dm26rp4-046",
+      "name": "邪具 ガンマ＝ガンマ",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光",
+        "闇"
+      ],
+      "cost": 2,
+      "power": 1500,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ステラ",
+        "シノビ",
+        "ブランアビス"
+      ],
+      "text": "■各ターンに1度、自分のクリーチャーを召喚する時、自分のシールドを1つ墓地に置いてもよい。そうしたら、そのクリーチャーの召喚コストを2少なくする。ただしコストは0以下にならない。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 46/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪具 ガンマ＝ガンマ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L",
+            "D"
+          ],
+          "civilizations_ja": [
+            "光",
+            "闇"
+          ],
+          "cost": 2,
+          "power": 1500,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ステラ",
+            "シノビ",
+            "ブランアビス"
+          ],
+          "text": "■各ターンに1度、自分のクリーチャーを召喚する時、自分のシールドを1つ墓地に置いてもよい。そうしたら、そのクリーチャーの召喚コストを2少なくする。ただしコストは0以下にならない。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-046",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/HYrwUf0aIAATdal.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_047",
+      "official_id": "dm26rp4-047",
+      "name": "邪楽 センリツ＝チューネ",
+      "civs": [
+        "W",
+        "D"
+      ],
+      "civilizations_ja": [
+        "水",
+        "闇"
+      ],
+      "cost": 5,
+      "power": 7000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・コマンド・ドラゴン",
+        "アズールアビス"
+      ],
+      "text": "■コストを支払う代わりに、呪文を6枚、自分の墓地から好きな順序で山札の下に置いて、このクリーチャーを召喚してもよい。\n■ブロッカー\n■W・ブレイカー\n■自分が呪文を唱えた時、カードを1枚引いてもよい。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 47/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪楽 センリツ＝チューネ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W",
+            "D"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇"
+          ],
+          "cost": 5,
+          "power": 7000,
+          "mana": 1,
+          "races": [
+            "マジック・コマンド・ドラゴン",
+            "アズールアビス"
+          ],
+          "text": "■コストを支払う代わりに、呪文を6枚、自分の墓地から好きな順序で山札の下に置いて、このクリーチャーを召喚してもよい。\n■ブロッカー\n■W・ブレイカー\n■自分が呪文を唱えた時、カードを1枚引いてもよい。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-047",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612031802132d7s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_048",
+      "official_id": "dm26rp4-048",
+      "name": "マタン＝ランラン&ガ：ナテハ",
+      "civs": [
+        "W",
+        "D"
+      ],
+      "civilizations_ja": [
+        "水",
+        "闇"
+      ],
+      "cost": 3,
+      "power": 3000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・デスパペット",
+        "ノワールアビス"
+      ],
+      "text": "■このクリーチャーが出た時、相手の手札を見て1枚選び、捨てさせる。その後、各プレイヤーはカードを1枚引く。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 48/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "マタン＝ランラン&ガ：ナテハ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W",
+            "D"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇"
+          ],
+          "cost": 3,
+          "power": 3000,
+          "mana": 1,
+          "races": [
+            "マジック・デスパペット",
+            "ノワールアビス"
+          ],
+          "text": "■このクリーチャーが出た時、相手の手札を見て1枚選び、捨てさせる。その後、各プレイヤーはカードを1枚引く。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-048",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261206142659747s.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_049",
+      "official_id": "dm26rp4-049",
+      "name": "邪竜 ロースト＝フォース",
+      "civs": [
+        "D",
+        "F"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "火"
+      ],
+      "cost": 5,
+      "power": 7000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ドラゴン",
+        "ルージュアビス"
+      ],
+      "text": "■W・ブレイカー\n■このクリーチャーが攻撃する時、他のエレメントを1つ選び、破壊する。こうして自分のエレメントを破壊したら、このクリーチャーをアンタップする。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 49/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪竜 ロースト＝フォース",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "F"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "火"
+          ],
+          "cost": 5,
+          "power": 7000,
+          "mana": 1,
+          "races": [
+            "アーマード・ドラゴン",
+            "ルージュアビス"
+          ],
+          "text": "■W・ブレイカー\n■このクリーチャーが攻撃する時、他のエレメントを1つ選び、破壊する。こうして自分のエレメントを破壊したら、このクリーチャーをアンタップする。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-049",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/096-2.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_050",
+      "official_id": "dm26rp4-050",
+      "name": "マタン＝マルピア&ガ：ナテハ",
+      "civs": [
+        "D",
+        "F"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "火"
+      ],
+      "cost": 3,
+      "power": 12000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ファイアー・バード",
+        "ノワールアビス"
+      ],
+      "text": "■スピードアタッカー（このクリーチャーは召喚酔いしない）\n■T・ブレイカー（このクリーチャーはシールドを3つブレイクする）\n■このターンにエレメントが破壊されていなければ、このクリーチャーは攻撃できない。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 50/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "マタン＝マルピア&ガ：ナテハ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "F"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "火"
+          ],
+          "cost": 3,
+          "power": 12000,
+          "mana": 1,
+          "races": [
+            "アーマード・ファイアー・バード",
+            "ノワールアビス"
+          ],
+          "text": "■スピードアタッカー（このクリーチャーは召喚酔いしない）\n■T・ブレイカー（このクリーチャーはシールドを3つブレイクする）\n■このターンにエレメントが破壊されていなければ、このクリーチャーは攻撃できない。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-050",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261206153306fb1s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_051",
+      "official_id": "dm26rp4-051",
+      "name": "邪柔 ゴクソツ＝トモエ",
+      "civs": [
+        "D",
+        "N"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "自然"
+      ],
+      "cost": 6,
+      "power": 12000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント",
+        "ヴェールアビス"
+      ],
+      "text": "■ナイトラッシュ[闇/自然(3)]\n■T・ブレイカー\n■このクリーチャーが自分の墓地から出た時、自分のクリーチャーを1体マナゾーンに置く。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 51/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪柔 ゴクソツ＝トモエ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "N"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "自然"
+          ],
+          "cost": 6,
+          "power": 12000,
+          "mana": 1,
+          "races": [
+            "ジャイアント",
+            "ヴェールアビス"
+          ],
+          "text": "■ナイトラッシュ[闇/自然(3)]\n■T・ブレイカー\n■このクリーチャーが自分の墓地から出た時、自分のクリーチャーを1体マナゾーンに置く。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-051",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/098-4.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_052",
+      "official_id": "dm26rp4-052",
+      "name": "マタン＝スイセン&ガ：ナテハ",
+      "civs": [
+        "D",
+        "N"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "自然"
+      ],
+      "cost": 2,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・スノーフェアリー",
+        "ノワールアビス"
+      ],
+      "text": "■このクリーチャーが出た時、自分の山札の上から1枚を墓地に置く。\n■自分は、マナチャージステップのマナチャージを墓地から行ってもよい。",
+      "rarity": "U",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 52/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "マタン＝スイセン&ガ：ナテハ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "N"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "自然"
+          ],
+          "cost": 2,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・スノーフェアリー",
+            "ノワールアビス"
+          ],
+          "text": "■このクリーチャーが出た時、自分の山札の上から1枚を墓地に置く。\n■自分は、マナチャージステップのマナチャージを墓地から行ってもよい。",
+          "rarity": "U"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-052",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/2026120617102563cs.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_053",
+      "official_id": "dm26rp4-053",
+      "name": "水晶のサトリ アマラシキ",
+      "civs": [
+        "C"
+      ],
+      "civilizations_ja": [
+        "ゼロ"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "オラクル・セレス"
+      ],
+      "text": "■このクリーチャーが出た時、自分のマナゾーンにあるカードを1枚裏向きにし、その後、自分の山札の上から1枚を表向きにする。それがゼニス・カードまたは無色カードなら手札に加える。それ以外なら山札の下に置く。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 53/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "水晶のサトリ アマラシキ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "C"
+          ],
+          "civilizations_ja": [
+            "ゼロ"
+          ],
+          "cost": 2,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "オラクル・セレス"
+          ],
+          "text": "■このクリーチャーが出た時、自分のマナゾーンにあるカードを1枚裏向きにし、その後、自分の山札の上から1枚を表向きにする。それがゼニス・カードまたは無色カードなら手札に加える。それ以外なら山札の下に置く。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-053",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/2026120718073800cs.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_054",
+      "official_id": "dm26rp4-054",
+      "name": "邪輪 ヨンク＝ウィリデ",
+      "civs": [
+        "L"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 6,
+      "power": 8500,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ディネロ",
+        "ブランアビス"
+      ],
+      "text": "■シンパシー：自分のクリーチャー\n■ブロッカー\n■W・ブレイカー",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 54/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪輪 ヨンク＝ウィリデ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 6,
+          "power": 8500,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ディネロ",
+            "ブランアビス"
+          ],
+          "text": "■シンパシー：自分のクリーチャー\n■ブロッカー\n■W・ブレイカー",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-054",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/101-20.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_055",
+      "official_id": "dm26rp4-055",
+      "name": "邪星 ラウラ＝アルデ",
+      "civs": [
+        "L"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 3,
+      "power": 4500,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ステラ",
+        "ブランアビス"
+      ],
+      "text": "■ナイトラッシュ[光/闇(2)]\n■ブロッカー",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 55/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪星 ラウラ＝アルデ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 3,
+          "power": 4500,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ステラ",
+            "ブランアビス"
+          ],
+          "text": "■ナイトラッシュ[光/闇(2)]\n■ブロッカー",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-055",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/102-18.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_056",
+      "official_id": "dm26rp4-056",
+      "name": "邪星 マドンナ＝エルナ/パーフェクト・アイ",
+      "civs": [
+        "L"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ステラ",
+        "ブランアビス"
+      ],
+      "text": "■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）\n\n[パーフェクト・アイ]\n■自分の山札の上から1枚目をシールド化する。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 56/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪星 マドンナ＝エルナ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 2,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ステラ",
+            "ブランアビス"
+          ],
+          "text": "■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）",
+          "rarity": "C"
+        },
+        {
+          "name": "パーフェクト・アイ",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "メカ・アビス・テック"
+          ],
+          "text": "■自分の山札の上から1枚目をシールド化する。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-056",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202611301832139b3s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_057",
+      "official_id": "dm26rp4-057",
+      "name": "邪影 シンゴン＝リンゴ/♪コウフクロン サガシタトキ ワカレガール",
+      "civs": [
+        "W"
+      ],
+      "civilizations_ja": [
+        "水"
+      ],
+      "cost": 3,
+      "power": 4000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・マーフォーク",
+        "アズールアビス"
+      ],
+      "text": "■ナイトラッシュ[水/闇(2)]\n\n[♪コウフクロン サガシタトキ ワカレガール]\n■相手のコスト3以下のクリーチャーを1体選び、持ち主の手札に戻す。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 57/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪影 シンゴン＝リンゴ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 3,
+          "power": 4000,
+          "mana": 1,
+          "races": [
+            "マジック・マーフォーク",
+            "アズールアビス"
+          ],
+          "text": "■ナイトラッシュ[水/闇(2)]",
+          "rarity": "C"
+        },
+        {
+          "name": "♪コウフクロン サガシタトキ ワカレガール",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 1,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "マジック・アビス・ソング"
+          ],
+          "text": "■相手のコスト3以下のクリーチャーを1体選び、持ち主の手札に戻す。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-057",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/104-21.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_058",
+      "official_id": "dm26rp4-058",
+      "name": "邪形 ウミ＝アリミ",
+      "civs": [
+        "W"
+      ],
+      "civilizations_ja": [
+        "水"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・デスパペット",
+        "アズールアビス"
+      ],
+      "text": "■このクリーチャーが出た時、カードを2枚引き、自分の手札を2枚捨てる。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 58/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪形 ウミ＝アリミ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 2,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "マジック・デスパペット",
+            "アズールアビス"
+          ],
+          "text": "■このクリーチャーが出た時、カードを2枚引き、自分の手札を2枚捨てる。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-058",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612051802044f5s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_059",
+      "official_id": "dm26rp4-059",
+      "name": "邪魚 ナナメ＝アイドル/♪ココヲサルト カタルキミニ ムーンサルト",
+      "civs": [
+        "W"
+      ],
+      "civilizations_ja": [
+        "水"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [],
+      "text": "■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）\n\n[♪ココヲサルト カタルキミニ ムーンサルト]\n■相手のクリーチャーを1体選ぶ。次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない。\n■カードを1枚引く。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 59/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪魚 ナナメ＝アイドル",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 2,
+          "power": 1000,
+          "mana": 1,
+          "races": [],
+          "text": "■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）",
+          "rarity": "C"
+        },
+        {
+          "name": "♪ココヲサルト カタルキミニ ムーンサルト",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "マジック・アビス・ソング"
+          ],
+          "text": "■相手のクリーチャーを1体選ぶ。次の自分のターンのはじめまで、そのクリーチャーは攻撃もブロックもできない。\n■カードを1枚引く。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-059",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202611301832194b0s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_060",
+      "official_id": "dm26rp4-060",
+      "name": "ワヤー＝ワーヤ",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 5,
+      "power": 7000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■ナイトラッシュ[闇/(3)]\n■W・ブレイカー",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 60/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "ワヤー＝ワーヤ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 5,
+          "power": 7000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■ナイトラッシュ[闇/(3)]\n■W・ブレイカー",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-060",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/107-19.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_061",
+      "official_id": "dm26rp4-061",
+      "name": "ヒョウタン＝ヒョウサン",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 2,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■G・ストライク（このカードを自分のシールドゾーンから手札に加える時、表向きにし、相手のクリーチャーを1体選んでもよい。このターン、そのクリーチャーは攻撃できない）\n■このクリーチャーが出た時、自分の山札の上から3枚を表向きにする。その中からアビス・カードをすべて墓地に置き、残りを好きな順序で山札の下に置く。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 61/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "ヒョウタン＝ヒョウサン",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 2,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■G・ストライク（このカードを自分のシールドゾーンから手札に加える時、表向きにし、相手のクリーチャーを1体選んでもよい。このターン、そのクリーチャーは攻撃できない）\n■このクリーチャーが出た時、自分の山札の上から3枚を表向きにする。その中からアビス・カードをすべて墓地に置き、残りを好きな順序で山札の下に置く。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-061",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/02-185.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_062",
+      "official_id": "dm26rp4-062",
+      "name": "インロー＝ゼッテルロー",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 2,
+      "power": 2000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■自分のアビス・クリーチャーを召喚する時、コストを2少なくしてもよい。そうしたら、このクリーチャーを破壊する。そのアビスのコストは0以下にならない。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 62/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "インロー＝ゼッテルロー",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 2,
+          "power": 2000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■自分のアビス・クリーチャーを召喚する時、コストを2少なくしてもよい。そうしたら、このクリーチャーを破壊する。そのアビスのコストは0以下にならない。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-062",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/2026120118075139b.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_063",
+      "official_id": "dm26rp4-063",
+      "name": "ヒタネ＝ガーシマ/「百発百中だぞ」",
+      "civs": [
+        "D"
+      ],
+      "civilizations_ja": [
+        "闇"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）\n\n[「百発百中だぞ」]\n■相手の手札を1枚見ないで選び、捨てさせる。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 63/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "ヒタネ＝ガーシマ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 2,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）",
+          "rarity": "C"
+        },
+        {
+          "name": "「百発百中だぞ」",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "呪文"
+          ],
+          "text": "■相手の手札を1枚見ないで選び、捨てさせる。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-063",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261130183217363s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_064",
+      "official_id": "dm26rp4-064",
+      "name": "邪兵 エンエン＝ケンスケ",
+      "civs": [
+        "F"
+      ],
+      "civilizations_ja": [
+        "火"
+      ],
+      "cost": 3,
+      "power": 4000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ヒューマノイド",
+        "ルージュアビス"
+      ],
+      "text": "■このクリーチャーが出た時、自分の手札をすべて捨ててもよい。そうしたら、カードを3枚引く。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 64/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪兵 エンエン＝ケンスケ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 3,
+          "power": 4000,
+          "mana": 1,
+          "races": [
+            "アーマード・ヒューマノイド",
+            "ルージュアビス"
+          ],
+          "text": "■このクリーチャーが出た時、自分の手札をすべて捨ててもよい。そうしたら、カードを3枚引く。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-064",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261211180223069s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_065",
+      "official_id": "dm26rp4-065",
+      "name": "邪翔 カジー＝アニー/「下は大火事だッピ！」",
+      "civs": [
+        "F"
+      ],
+      "civilizations_ja": [
+        "火"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ファイアー・バード",
+        "ルージュアビス"
+      ],
+      "text": "■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）\n\n[「下は大火事だッピ！」]\n■このターン、自分のクリーチャー1体に「スピードアタッカー」を与える。（「スピードアタッカー」を持つクリーチャーは召喚酔いしない）",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 65/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪翔 カジー＝アニー",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 2,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "アーマード・ファイアー・バード",
+            "ルージュアビス"
+          ],
+          "text": "■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）",
+          "rarity": "C"
+        },
+        {
+          "name": "「下は大火事だッピ！」",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 1,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "アーマード・アビス・アーツ"
+          ],
+          "text": "■このターン、自分のクリーチャー1体に「スピードアタッカー」を与える。（「スピードアタッカー」を持つクリーチャーは召喚酔いしない）",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-065",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261130183216bdcs.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_066",
+      "official_id": "dm26rp4-066",
+      "name": "邪翔 ヒッピ＝コッピ",
+      "civs": [
+        "F"
+      ],
+      "civilizations_ja": [
+        "火"
+      ],
+      "cost": 1,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ファイアー・バード",
+        "ルージュアビス"
+      ],
+      "text": "■ナイトラッシュ[闇/火(2)]\n■このクリーチャーは、可能なら毎ターン攻撃する。\n■このクリーチャーの攻撃の終わりに、このクリーチャーを破壊する。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 66/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪翔 ヒッピ＝コッピ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 1,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "アーマード・ファイアー・バード",
+            "ルージュアビス"
+          ],
+          "text": "■ナイトラッシュ[闇/火(2)]\n■このクリーチャーは、可能なら毎ターン攻撃する。\n■このクリーチャーの攻撃の終わりに、このクリーチャーを破壊する。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-066",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/113-5.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_067",
+      "official_id": "dm26rp4-067",
+      "name": "邪番龍 スナカケ＝バンカー",
+      "civs": [
+        "N"
+      ],
+      "civilizations_ja": [
+        "自然"
+      ],
+      "cost": 6,
+      "power": 9000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・ドラゴン",
+        "ヴェールアビス"
+      ],
+      "text": "■シンパシー：自分の墓地にあるクリーチャー\n■W・ブレイカー",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 67/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪番龍 スナカケ＝バンカー",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 6,
+          "power": 9000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・ドラゴン",
+            "ヴェールアビス"
+          ],
+          "text": "■シンパシー：自分の墓地にあるクリーチャー\n■W・ブレイカー",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-067",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/114-10.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_068",
+      "official_id": "dm26rp4-068",
+      "name": "邪精 ネコマタ＝サイネリア",
+      "civs": [
+        "N"
+      ],
+      "civilizations_ja": [
+        "自然"
+      ],
+      "cost": 3,
+      "power": 4000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・スノーフェアリー",
+        "ヴェールアビス"
+      ],
+      "text": "■ナイトラッシュ[闇/自然(2)]\n■このクリーチャーが出た時、自分と相手のクリーチャーを1体ずつ選んでもよい。その2体をバトルさせる。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 68/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪精 ネコマタ＝サイネリア",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 3,
+          "power": 4000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・スノーフェアリー",
+            "ヴェールアビス"
+          ],
+          "text": "■ナイトラッシュ[闇/自然(2)]\n■このクリーチャーが出た時、自分と相手のクリーチャーを1体ずつ選んでもよい。その2体をバトルさせる。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-068",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/115-7.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_069",
+      "official_id": "dm26rp4-069",
+      "name": "邪精 アズキ＝ラクロス/ラックある楽球",
+      "civs": [
+        "N"
+      ],
+      "civilizations_ja": [
+        "自然"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・スノーフェアリー",
+        "ヴェールアビス"
+      ],
+      "text": "■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）\n\n[ラックある楽球]\n■自分の山札の上から1枚をタップしてマナゾーンに置く。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 69/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": true,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "邪精 アズキ＝ラクロス",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 2,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・スノーフェアリー",
+            "ヴェールアビス"
+          ],
+          "text": "■ステイ・バースト（自分のメインステップ中、このクリーチャーをタップし、自分の手札を1枚捨てることで、このカードの呪文側をバトルゾーンに置いたままコストを支払わずに唱えてもよい）",
+          "rarity": "C"
+        },
+        {
+          "name": "ラックある楽球",
+          "card_type": "SPELL",
+          "card_type_ja": "呪文",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "ジャイアント・アビス・スキル"
+          ],
+          "text": "■自分の山札の上から1枚をタップしてマナゾーンに置く。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-069",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261130183215338s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_070",
+      "official_id": "dm26rp4-070",
+      "name": "邪輪 イック＝ブルトゥーラ",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光",
+        "闇"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "メカ・デル・ディネロ",
+        "ブランアビス"
+      ],
+      "text": "■ブロッカー\n■スレイヤー",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 70/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪輪 イック＝ブルトゥーラ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "L",
+            "D"
+          ],
+          "civilizations_ja": [
+            "光",
+            "闇"
+          ],
+          "cost": 2,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "メカ・デル・ディネロ",
+            "ブランアビス"
+          ],
+          "text": "■ブロッカー\n■スレイヤー",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-070",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/117-3.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_071",
+      "official_id": "dm26rp4-071",
+      "name": "フォックの深像",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光",
+        "闇"
+      ],
+      "cost": 4,
+      "power": null,
+      "mana": 1,
+      "card_type": "TAMASEED",
+      "card_type_ja": "タマシード",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■S・トリガー\n■このタマシードが出た時または離れた時、相手のクリーチャーを1体選びタップしてもよい。その後、相手は自身のアンタップしているクリーチャーを1体選び、破壊する。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 71/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "フォックの深像",
+          "card_type": "TAMASEED",
+          "card_type_ja": "タマシード",
+          "civs": [
+            "L",
+            "D"
+          ],
+          "civilizations_ja": [
+            "光",
+            "闇"
+          ],
+          "cost": 4,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■S・トリガー\n■このタマシードが出た時または離れた時、相手のクリーチャーを1体選びタップしてもよい。その後、相手は自身のアンタップしているクリーチャーを1体選び、破壊する。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-071",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261209180832518s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_072",
+      "official_id": "dm26rp4-072",
+      "name": "邪句 マジソン＝コレクター",
+      "civs": [
+        "W",
+        "D"
+      ],
+      "civilizations_ja": [
+        "水",
+        "闇"
+      ],
+      "cost": 3,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "マジック・コマンド",
+        "アズールアビス"
+      ],
+      "text": "■ブロッカー\n■このクリーチャーが破壊された時、そのターンの終わりに、このクリーチャーを自分の墓地から出す。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 72/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪句 マジソン＝コレクター",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "W",
+            "D"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇"
+          ],
+          "cost": 3,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "マジック・コマンド",
+            "アズールアビス"
+          ],
+          "text": "■ブロッカー\n■このクリーチャーが破壊された時、そのターンの終わりに、このクリーチャーを自分の墓地から出す。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-072",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/119-9.jpg",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_073",
+      "official_id": "dm26rp4-073",
+      "name": "トートロットの深像",
+      "civs": [
+        "W",
+        "D"
+      ],
+      "civilizations_ja": [
+        "水",
+        "闇"
+      ],
+      "cost": 4,
+      "power": null,
+      "mana": 1,
+      "card_type": "TAMASEED",
+      "card_type_ja": "タマシード",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■S・トリガー\n■このタマシードが出た時または離れた時、相手のクリーチャーを2体選ぶ。相手はその中から1体を破壊し、もう1体を手札に戻す。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 73/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "トートロットの深像",
+          "card_type": "TAMASEED",
+          "card_type_ja": "タマシード",
+          "civs": [
+            "W",
+            "D"
+          ],
+          "civilizations_ja": [
+            "水",
+            "闇"
+          ],
+          "cost": 4,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■S・トリガー\n■このタマシードが出た時または離れた時、相手のクリーチャーを2体選ぶ。相手はその中から1体を破壊し、もう1体を手札に戻す。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-073",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/202612091809090cds.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_074",
+      "official_id": "dm26rp4-074",
+      "name": "邪翔 アツアツ＝アーム",
+      "civs": [
+        "D",
+        "F"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "火"
+      ],
+      "cost": 3,
+      "power": 3000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "アーマード・ファイアー・バード",
+        "ルージュアビス"
+      ],
+      "text": "■このクリーチャーが出た時、自分の山札の上から2枚を墓地に置いてもよい。その後、自分の墓地にあるカードの枚数以下のコストを持つ相手のエレメントを1つ選び、破壊する。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 74/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪翔 アツアツ＝アーム",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "F"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "火"
+          ],
+          "cost": 3,
+          "power": 3000,
+          "mana": 1,
+          "races": [
+            "アーマード・ファイアー・バード",
+            "ルージュアビス"
+          ],
+          "text": "■このクリーチャーが出た時、自分の山札の上から2枚を墓地に置いてもよい。その後、自分の墓地にあるカードの枚数以下のコストを持つ相手のエレメントを1つ選び、破壊する。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-074",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/121-3.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_075",
+      "official_id": "dm26rp4-075",
+      "name": "ダンマの深像",
+      "civs": [
+        "D",
+        "F"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "火"
+      ],
+      "cost": 2,
+      "power": null,
+      "mana": 1,
+      "card_type": "TAMASEED",
+      "card_type_ja": "タマシード",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■S・トリガー\n■このタマシードが出た時または離れた時、相手のコスト4以下のエレメントを1つ選び、破壊する。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 75/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "ダンマの深像",
+          "card_type": "TAMASEED",
+          "card_type_ja": "タマシード",
+          "civs": [
+            "D",
+            "F"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "火"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■S・トリガー\n■このタマシードが出た時または離れた時、相手のコスト4以下のエレメントを1つ選び、破壊する。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-075",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261209181023223s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_076",
+      "official_id": "dm26rp4-076",
+      "name": "邪球 ヒトダマ＝コゾウ",
+      "civs": [
+        "D",
+        "N"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "自然"
+      ],
+      "cost": 2,
+      "power": 1000,
+      "mana": 1,
+      "card_type": "CREATURE",
+      "card_type_ja": "クリーチャー",
+      "races": [
+        "ジャイアント・ドリームメイト",
+        "ヴェールアビス"
+      ],
+      "text": "■スレイヤー\n■このクリーチャーが破壊される時、かわりにマナゾーンに置く。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 76/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "邪球 ヒトダマ＝コゾウ",
+          "card_type": "CREATURE",
+          "card_type_ja": "クリーチャー",
+          "civs": [
+            "D",
+            "N"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "自然"
+          ],
+          "cost": 2,
+          "power": 1000,
+          "mana": 1,
+          "races": [
+            "ジャイアント・ドリームメイト",
+            "ヴェールアビス"
+          ],
+          "text": "■スレイヤー\n■このクリーチャーが破壊される時、かわりにマナゾーンに置く。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-076",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/123-2.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_077",
+      "official_id": "dm26rp4-077",
+      "name": "ロウの深像",
+      "civs": [
+        "D",
+        "N"
+      ],
+      "civilizations_ja": [
+        "闇",
+        "自然"
+      ],
+      "cost": 2,
+      "power": null,
+      "mana": 1,
+      "card_type": "TAMASEED",
+      "card_type_ja": "タマシード",
+      "races": [
+        "アビスロイヤル"
+      ],
+      "text": "■S・トリガー\n■このタマシードが出た時または離れた時、自分のクリーチャーを1体選び、このターン、そのクリーチャーに「スレイヤー」を与える。",
+      "rarity": "C",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 77/77",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "ロウの深像",
+          "card_type": "TAMASEED",
+          "card_type_ja": "タマシード",
+          "civs": [
+            "D",
+            "N"
+          ],
+          "civilizations_ja": [
+            "闇",
+            "自然"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [
+            "アビスロイヤル"
+          ],
+          "text": "■S・トリガー\n■このタマシードが出た時または離れた時、自分のクリーチャーを1体選び、このターン、そのクリーチャーに「スレイヤー」を与える。",
+          "rarity": "C"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-077",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/20261209181126947s.png",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_sp001",
+      "official_id": "dm26rp4-SP001",
+      "name": "久遠の本質の月面",
+      "civs": [
+        "C"
+      ],
+      "civilizations_ja": [
+        "ゼロ"
+      ],
+      "cost": 2,
+      "power": null,
+      "mana": 1,
+      "card_type": "FIELD",
+      "card_type_ja": "ディメンジョン・フィールド",
+      "races": [],
+      "text": "■このフィールドが出た時、自分の手札を2枚まで捨て、その後、こうして捨てたセル1つにつき、カードを1枚引く。\n■自分のマナゾーンにあるツインパクトカードは、すべての文明を持つ。",
+      "rarity": "SPR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 SP1/SP5",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": false,
+      "sides": [
+        {
+          "name": "久遠の本質の月面",
+          "card_type": "FIELD",
+          "card_type_ja": "ディメンジョン・フィールド",
+          "civs": [
+            "C"
+          ],
+          "civilizations_ja": [
+            "ゼロ"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■このフィールドが出た時、自分の手札を2枚まで捨て、その後、こうして捨てたセル1つにつき、カードを1枚引く。\n■自分のマナゾーンにあるツインパクトカードは、すべての文明を持つ。",
+          "rarity": "SPR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-SP001",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/008-10.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_sp002",
+      "official_id": "dm26rp4-SP002",
+      "name": "久遠の本質の光芒",
+      "civs": [
+        "L",
+        "D"
+      ],
+      "civilizations_ja": [
+        "光"
+      ],
+      "cost": 5,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "ディメンジョン呪文",
+      "races": [],
+      "text": "■S・トリガー\n■相手のクリーチャーをすべてタップする。\n\n[境界主クゥオーン・ゲルド]\n■自分の墓地に《久遠の本質の光芒》《久遠の本質の湧水》《久遠の本質の燎火》《久遠の本質の例脈》が揃っていれば、合体させ、[闇(1)]支払って《境界主クゥオーン・ゲルド》を召喚してもよい。\n■ワールド・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが攻撃する時、相手は、自身のエレメントを1つと、手札とマナゾーンにある自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚、シャッフルして山札の下に置いてもよい。",
+      "rarity": "SPR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 SP2/SP5",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "久遠の本質の光芒",
+          "card_type": "SPELL",
+          "card_type_ja": "ディメンジョン呪文",
+          "civs": [
+            "L"
+          ],
+          "civilizations_ja": [
+            "光"
+          ],
+          "cost": 5,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■S・トリガー\n■相手のクリーチャーをすべてタップする。",
+          "rarity": "SPR"
+        },
+        {
+          "name": "境界主クゥオーン・ゲルド",
+          "card_type": "CREATURE",
+          "card_type_ja": "ディメンジョン・スーパー・クリーチャー(ディメンジョン・セル)",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 666,
+          "power": 666666,
+          "mana": 1,
+          "races": [
+            "???"
+          ],
+          "text": "■自分の墓地に《久遠の本質の光芒》《久遠の本質の湧水》《久遠の本質の燎火》《久遠の本質の例脈》が揃っていれば、合体させ、[闇(1)]支払って《境界主クゥオーン・ゲルド》を召喚してもよい。\n■ワールド・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが攻撃する時、相手は、自身のエレメントを1つと、手札とマナゾーンにある自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚、シャッフルして山札の下に置いてもよい。",
+          "rarity": "SPR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-SP002",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/009-6.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_sp003",
+      "official_id": "dm26rp4-SP003",
+      "name": "久遠の本質の湧水",
+      "civs": [
+        "W",
+        "D"
+      ],
+      "civilizations_ja": [
+        "水"
+      ],
+      "cost": 2,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "ディメンジョン呪文",
+      "races": [],
+      "text": "■S・トリガー\n■カードを2枚引き、自分の手札を1枚捨てる。\n\n[境界主クゥオーン・ゲルド]\n■自分の墓地に《久遠の本質の光芒》《久遠の本質の湧水》《久遠の本質の燎火》《久遠の本質の例脈》が揃っていれば、合体させ、[闇(1)]支払って《境界主クゥオーン・ゲルド》を召喚してもよい。\n■ワールド・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが攻撃する時、相手は、自身のエレメントを1つと、手札とマナゾーンにある自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚、シャッフルして山札の下に置いてもよい。",
+      "rarity": "SPR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 SP3/SP5",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "久遠の本質の湧水",
+          "card_type": "SPELL",
+          "card_type_ja": "ディメンジョン呪文",
+          "civs": [
+            "W"
+          ],
+          "civilizations_ja": [
+            "水"
+          ],
+          "cost": 2,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■S・トリガー\n■カードを2枚引き、自分の手札を1枚捨てる。",
+          "rarity": "SPR"
+        },
+        {
+          "name": "境界主クゥオーン・ゲルド",
+          "card_type": "CREATURE",
+          "card_type_ja": "ディメンジョン・スーパー・クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 666,
+          "power": 666666,
+          "mana": 1,
+          "races": [
+            "???"
+          ],
+          "text": "■自分の墓地に《久遠の本質の光芒》《久遠の本質の湧水》《久遠の本質の燎火》《久遠の本質の例脈》が揃っていれば、合体させ、[闇(1)]支払って《境界主クゥオーン・ゲルド》を召喚してもよい。\n■ワールド・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが攻撃する時、相手は、自身のエレメントを1つと、手札とマナゾーンにある自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚、シャッフルして山札の下に置いてもよい。",
+          "rarity": "SPR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-SP003",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/010-2.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_sp004",
+      "official_id": "dm26rp4-SP004",
+      "name": "久遠の本質の燎火",
+      "civs": [
+        "F",
+        "D"
+      ],
+      "civilizations_ja": [
+        "火"
+      ],
+      "cost": 4,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "ディメンジョン呪文",
+      "races": [],
+      "text": "■S・トリガー\n■コストの合計が5以下になるように、相手のクリーチャーを2体まで選び、破壊する。\n\n[境界主クゥオーン・ゲルド]\n■自分の墓地に《久遠の本質の光芒》《久遠の本質の湧水》《久遠の本質の燎火》《久遠の本質の例脈》が揃っていれば、合体させ、[闇(1)]支払って《境界主クゥオーン・ゲルド》を召喚してもよい。\n■ワールド・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが攻撃する時、相手は、自身のエレメントを1つと、手札とマナゾーンにある自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚、シャッフルして山札の下に置いてもよい。",
+      "rarity": "SPR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 SP4/SP5",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "久遠の本質の燎火",
+          "card_type": "SPELL",
+          "card_type_ja": "ディメンジョン呪文",
+          "civs": [
+            "F"
+          ],
+          "civilizations_ja": [
+            "火"
+          ],
+          "cost": 4,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■S・トリガー\n■コストの合計が5以下になるように、相手のクリーチャーを2体まで選び、破壊する。",
+          "rarity": "SPR"
+        },
+        {
+          "name": "境界主クゥオーン・ゲルド",
+          "card_type": "CREATURE",
+          "card_type_ja": "ディメンジョン・スーパー・クリーチャー",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 666,
+          "power": 666666,
+          "mana": 1,
+          "races": [
+            "???"
+          ],
+          "text": "■自分の墓地に《久遠の本質の光芒》《久遠の本質の湧水》《久遠の本質の燎火》《久遠の本質の例脈》が揃っていれば、合体させ、[闇(1)]支払って《境界主クゥオーン・ゲルド》を召喚してもよい。\n■ワールド・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが攻撃する時、相手は、自身のエレメントを1つと、手札とマナゾーンにある自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚、シャッフルして山札の下に置いてもよい。",
+          "rarity": "SPR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-SP004",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/011-4.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
+    },
+    {
+      "card_id": "dm26rp4_sp005",
+      "official_id": "dm26rp4-SP005",
+      "name": "久遠の本質の霊脈",
+      "civs": [
+        "N",
+        "D"
+      ],
+      "civilizations_ja": [
+        "自然"
+      ],
+      "cost": 3,
+      "power": null,
+      "mana": 1,
+      "card_type": "SPELL",
+      "card_type_ja": "ディメンジョン呪文",
+      "races": [],
+      "text": "■S・トリガー\n■自分の山札の上から2枚をタップしてマナゾーンに置く。その後、カードを1枚、自分のマナゾーンから墓地に置く。\n\n[境界主クゥオーン・ゲルド]\n■自分の墓地に《久遠の本質の光芒》《久遠の本質の湧水》《久遠の本質の燎火》《久遠の本質の例脈》が揃っていれば、合体させ、[闇(1)]支払って《境界主クゥオーン・ゲルド》を召喚してもよい。\n■ワールド・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが攻撃する時、相手は、自身のエレメントを1つと、手札とマナゾーンにある自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚、シャッフルして山札の下に置いてもよい。",
+      "rarity": "SPR",
+      "sets": [
+        "DM26RP4"
+      ],
+      "pack_info": "DM26RP4 SP5/SP5",
+      "block_marks": [
+        "逆札"
+      ],
+      "is_2block_legal": true,
+      "format_filter": "current",
+      "is_twinpact": false,
+      "is_multiside": true,
+      "sides": [
+        {
+          "name": "久遠の本質の霊脈",
+          "card_type": "SPELL",
+          "card_type_ja": "ディメンジョン呪文",
+          "civs": [
+            "N"
+          ],
+          "civilizations_ja": [
+            "自然"
+          ],
+          "cost": 3,
+          "power": null,
+          "mana": 1,
+          "races": [],
+          "text": "■S・トリガー\n■自分の山札の上から2枚をタップしてマナゾーンに置く。その後、カードを1枚、自分のマナゾーンから墓地に置く。",
+          "rarity": "SPR"
+        },
+        {
+          "name": "境界主クゥオーン・ゲルド",
+          "card_type": "CREATURE",
+          "card_type_ja": "ディメンジョン・スーパー・クリーチャー(ディメンジョン・セル)",
+          "civs": [
+            "D"
+          ],
+          "civilizations_ja": [
+            "闇"
+          ],
+          "cost": 666,
+          "power": 666666,
+          "mana": 1,
+          "races": [
+            "???"
+          ],
+          "text": "■自分の墓地に《久遠の本質の光芒》《久遠の本質の湧水》《久遠の本質の燎火》《久遠の本質の例脈》が揃っていれば、合体させ、[闇(1)]支払って《境界主クゥオーン・ゲルド》を召喚してもよい。\n■ワールド・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが攻撃する時、相手は、自身のエレメントを1つと、手札とマナゾーンにある自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚、シャッフルして山札の下に置いてもよい。",
+          "rarity": "SPR"
+        }
+      ],
+      "official_url": "https://dm.takaratomy.co.jp/card/detail/?id=dm26rp4-SP005",
+      "source_url": "https://gachi-matome.com/p-dm-product-dm26-rp4/",
+      "image_url": "https://images.gachi-matome.com/1/012-4.webp",
+      "scraped_at": "2026-12-12T03:19:17.947935+00:00",
+      "source": "gachi-matome-prerelease",
+      "provisional": true
     }
   ]
 }

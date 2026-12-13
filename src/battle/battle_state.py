@@ -57,14 +57,37 @@ class PlayerZoneState:
     broke_shield_this_turn: bool = False
     used_ssx_turn: dict[tuple[int, str], int] = field(default_factory=dict)
     face_up_shield_uids: set[int] = field(default_factory=set)
+    face_down_mana_uids: set[int] = field(default_factory=set)
     drache_mana_tamaseed_used_turn: int = -1
     mana_summon_used_turn: int = -1
+    temp_summonable_uids: set[int] = field(default_factory=set)
+    next_creature_cost_discount: int = 0
+    gamma_discount_used_turn: int = -1
     final_rev_used_turn: int = -1
     extreme_final_rev_used: bool = False
+
+    def is_mana_face_down(self, card: CardInstance) -> bool:
+        return card.uid in self.face_down_mana_uids
+
+    def face_down_mana_count(self) -> int:
+        return sum((1 for c in self.mana_zone if c.uid in self.face_down_mana_uids))
+
+    def untapped_face_down_mana_count(self) -> int:
+        return sum((1 for c in self.mana_zone if not c.tapped and c.uid in self.face_down_mana_uids))
+
+    def civil_count(self, civ: Civ) -> int:
+        if civ == Civ.NONE:
+            return 0
+        return sum((1 for s in self.battle_zone if not s.is_sealed and (s.is_creature or s.is_tamaseed) and bool(s.top_card.card_def.civs & civ)))
+
+    def darkness_civil_count(self) -> int:
+        return self.civil_count(Civ.DARKNESS)
 
     def mana_civs(self) -> Civ:
         civs = Civ.NONE
         for c in self.mana_zone:
+            if c.uid in self.face_down_mana_uids:
+                continue
             civs |= c.card_def.civs
         return civs
 
@@ -105,7 +128,9 @@ class BattleState:
     event_log: list[str] = field(default_factory=list)
     creatures_entered_this_turn: int = 0
     elements_entered_this_turn: list[int] = field(default_factory=lambda: [0, 0])
+    elements_destroyed_this_turn: int = 0
     ninja_strike_used_this_attack: bool = False
+    counterattack_used_this_turn: bool = False
     final_revolution_used_this_turn: bool = False
     pending_triggers: list[TriggerEvent] = field(default_factory=list)
     next_trigger_id: int = 1
@@ -113,11 +138,14 @@ class BattleState:
     resolving_zone: list[CardInstance] = field(default_factory=list)
 
     @classmethod
-    def create(cls, human_deck_id: str='deari_ddd_v1', ai_deck_id: str='golgy_oger_v1', seed: int=42, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH) -> BattleState:
+    def create(cls, human_deck_id: str='deari_ddd_v1', ai_deck_id: str='golgy_oger_v1', seed: int=42, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH, first_player: int=0) -> BattleState:
         catalog = load_card_catalog(cards_path)
         decks = load_deck_configs(decks_path)
+        fp = 1 if int(first_player) == 1 else 0
+        p0_label = 'あなた (先攻)' if fp == 0 else 'あなた (後攻)'
+        p1_label = 'AI (後攻)' if fp == 0 else 'AI (先攻)'
         players: list[PlayerZoneState] = []
-        for pid, (label, deck_id) in enumerate([('あなた (先攻)', human_deck_id), ('重みづけAI (後攻)', ai_deck_id)]):
+        for pid, (label, deck_id) in enumerate([(p0_label, human_deck_id), (p1_label, ai_deck_id)]):
             if deck_id not in decks:
                 raise ValueError(f'Unknown deck_id: {deck_id}')
             deck_defs: list[CardDef] = []
@@ -127,7 +155,8 @@ class BattleState:
             rng = random.Random(seed + pid * 10007)
             instances = [CardInstance(uid=pid * 100 + i, card_def=cd) for i, cd in enumerate(deck_defs)]
             rng.shuffle(instances)
-            players.append(PlayerZoneState(player_id=pid, name=label, deck_id=deck_id, mana_table=ManaProfileTable.from_deck_defs(deck_defs), shields=instances[:5], hand=instances[5:10], deck=instances[10:], turn_count=1 if pid == 0 else 0))
-        st = cls(players=players, turn_player=0, decision_player=0, global_turn=1, phase='MANA_CHARGE', seed=seed)
-        st.event_log.append(f'[Turn 1] 対戦開始 (あなた: {human_deck_id} vs AI: {ai_deck_id} / Seed={seed})')
+            players.append(PlayerZoneState(player_id=pid, name=label, deck_id=deck_id, mana_table=ManaProfileTable.from_deck_defs(deck_defs), shields=instances[:5], hand=instances[5:10], deck=instances[10:], turn_count=1 if pid == fp else 0))
+        st = cls(players=players, turn_player=fp, decision_player=fp, global_turn=1, phase='MANA_CHARGE', seed=seed)
+        first_str = 'あなた先攻' if fp == 0 else 'AI先攻'
+        st.event_log.append(f'[Turn 1] 対戦開始 ({first_str} / あなた: {human_deck_id} vs AI: {ai_deck_id} / Seed={seed})')
         return st

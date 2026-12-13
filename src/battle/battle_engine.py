@@ -3,7 +3,7 @@ import random
 from pathlib import Path
 from typing import Any
 from src.battle.battle_state import BattleState, PendingChoice, PlayerZoneState, TriggerEvent
-from src.battle.effect_executor import execute_triggered_effects, get_compiled_spec, resolve_dsl_effect_choice
+from src.battle.effect_executor import execute_st_plus_actions, execute_triggered_effects, get_compiled_spec, resolve_dsl_effect_choice
 from src.engine.cost_solver import ManaProfileTable, can_pay_cost, get_valid_next_taps
 from src.engine.models import CIV_LABEL_SHORT, CIV_ORDER, CardDef, CardInstance, CardType, Civ, ElementStack, civ_count, format_civs
 from src.engine.state import DEFAULT_CARDS_PATH, DEFAULT_DECKS_PATH, MAX_BZ_SLOTS
@@ -12,14 +12,19 @@ _HANDCRAFTED_ON_ATTACK_END_IDS: frozenset[str] = frozenset({'dias_z'})
 _HANDCRAFTED_ON_DESTROY_IDS: frozenset[str] = frozenset({'top_gija', 'time_changer'})
 _HANDCRAFTED_ON_TURN_END_IDS: frozenset[str] = frozenset({'time_changer'})
 _HANDCRAFTED_ON_OPP_TURN_END_IDS: frozenset[str] = frozenset({'pp_p'})
+DIMENSION_CELL_IDS: tuple[str, ...] = ('dm26rp4_sp002', 'dm26rp4_sp003', 'dm26rp4_sp004', 'dm26rp4_sp005')
+DIMENSION_CELL_NAME_SETS: tuple[tuple[str, ...], ...] = (('久遠の本質の光芒',), ('久遠の本質の湧水',), ('久遠の本質の燎火',), ('久遠の本質の霊脈', '久遠の本質の例脈'))
+
+def make_kuon_geldo_card_def() -> CardDef:
+    return CardDef(card_id='dm26rp4_kuon_geldo', numeric_id=9901, name='境界主クゥオーン・ゲルド', card_type=CardType.CREATURE, civs=Civ.LIGHT | Civ.WATER | Civ.DARKNESS | Civ.FIRE | Civ.NATURE, cost=14, power=25000, breakers=5, races=('ディメンジョン・セル',), text='■ワールド・ブレイカー\n■このクリーチャーは、出たターンに相手プレイヤーを攻撃できる。\n■このクリーチャーが攻撃する時、相手は、自身のエレメントを1つと、手札とマナゾーンにある自身のカードを1枚ずつ選び、それらを好きな順序で山札の下に置く。\n■このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚、シャッフルして山札の下に置いてもよい。')
 
 def _civ_codes(civs: Civ) -> list[str]:
     return [CIV_LABEL_SHORT[c] for c in CIV_ORDER if civs & c]
 
 class BattleEngine:
 
-    def __init__(self, human_deck_id: str='deari_ddd_v1', ai_deck_id: str='golgy_oger_v1', seed: int=42, *, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH) -> None:
-        self.state = BattleState.create(human_deck_id=human_deck_id, ai_deck_id=ai_deck_id, seed=seed, cards_path=cards_path, decks_path=decks_path)
+    def __init__(self, human_deck_id: str='deari_ddd_v1', ai_deck_id: str='golgy_oger_v1', seed: int=42, *, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH, first_player: int=0) -> None:
+        self.state = BattleState.create(human_deck_id=human_deck_id, ai_deck_id=ai_deck_id, seed=seed, cards_path=cards_path, decks_path=decks_path, first_player=first_player)
 
     @classmethod
     def from_card_defs(cls, p0_deck: list[CardDef], p1_deck: list[CardDef], *, seed: int=42, p0_name: str='あなた (先攻)', p1_name: str='AI (後攻)', p0_deck_id: str='custom_2block_p0', p1_deck_id: str='custom_2block_p1') -> BattleEngine:
@@ -65,12 +70,110 @@ class BattleEngine:
             return True
         return 'スレイヤー' in s.top_card.card_def.text or get_compiled_spec(s.top_card.card_def).slayer
 
+    def _is_stack_creature(self, owner: PlayerZoneState, s: ElementStack) -> bool:
+        if not s.is_creature or s.is_sealed:
+            return False
+        spec = get_compiled_spec(s.top_card.card_def)
+        return not (spec.grave_threshold_creature > 0 and len(owner.graveyard) < spec.grave_threshold_creature)
+
+    @staticmethod
+    def _restore_copied_card(s: ElementStack) -> None:
+        if s.original_card_def is not None:
+            s.top_card = CardInstance(uid=s.top_card.uid, card_def=s.original_card_def)
+            s.original_card_def = None
+            s.memotta_linked_shield_uid = None
+            s.granted_blocker = False
+            s.granted_untap_eot = False
+
+    def _stack_raw_power(self, owner: PlayerZoneState, s: ElementStack) -> int:
+        if s.is_sealed:
+            return 0
+        spec = get_compiled_spec(s.top_card.card_def)
+        base_pw = s.top_card.card_def.hyper_power if s.is_hyper_active(owner.turn_count) and s.top_card.card_def.hyper_power is not None else s.top_card.card_def.power
+        bonus = s.power_mod_turn
+        if spec.power_bonus_per_empty_hand_player > 0:
+            empty_players = sum((1 for pl in self.state.players if not pl.hand))
+            bonus += spec.power_bonus_per_empty_hand_player * empty_players
+        if spec.power_bonus_per_grave_creature > 0:
+            grave_cr = sum((1 for gc in owner.graveyard if gc.card_def.card_type == CardType.CREATURE))
+            bonus += spec.power_bonus_per_grave_creature * grave_cr
+        if spec.power_bonus_per_under_card > 0:
+            bonus += spec.power_bonus_per_under_card * len(s.under_cards)
+        if spec.static_power_bonus > 0:
+            bonus += spec.static_power_bonus
+        if spec.opp_turn_power_bonus > 0 and self.state.turn_player != owner.player_id:
+            bonus += spec.opp_turn_power_bonus
+        if spec.power_mod_dynamic == 'MANA_1000':
+            bonus += 1000 * len(owner.mana_zone)
+        elif spec.power_mod_dynamic == 'SHIELD_MINUS_2000':
+            bonus -= 2000 * len(owner.shields)
+        elif spec.power_mod_dynamic == 'STACK_2000':
+            bonus += 2000 * s.total_cards
+        elif spec.power_mod_dynamic == 'GRAVE_ABYSS_2000':
+            bonus += 2000 * sum((1 for gc in owner.graveyard if self._is_abyss_card(gc.card_def)))
+        elif spec.power_mod_dynamic == 'GRAVE_FIRE_1000':
+            bonus += 1000 * sum((1 for gc in owner.graveyard if gc.card_def.civs & Civ.FIRE))
+        elif spec.power_mod_dynamic == 'GRAVE_ALL_1000':
+            bonus += 1000 * len(owner.graveyard)
+        elif spec.power_mod_dynamic == 'HAND_1000' and s.is_evolution:
+            bonus += 1000 * len(owner.hand)
+        elif spec.power_mod_dynamic == 'ALLIES3_6000' and sum((1 for al in owner.battle_zone if al.is_creature and (not al.is_sealed))) >= 3:
+            bonus += 6000
+        elif spec.power_mod_dynamic == 'STACK3_10000' and s.total_cards >= 3:
+            bonus += 10000
+        for uc in s.under_cards:
+            uc_sp = get_compiled_spec(uc.card_def)
+            if uc_sp.ssx_power_bonus > 0:
+                bonus += uc_sp.ssx_power_bonus
+        if self._is_stack_creature(owner, s):
+            for other in owner.battle_zone:
+                if other is not s and (not other.is_sealed) and self._is_stack_creature(owner, other):
+                    o_spec = get_compiled_spec(other.top_card.card_def)
+                    if o_spec.other_creatures_power_plus > 0:
+                        bonus += o_spec.other_creatures_power_plus
+            if s.tapped:
+                opp = self.state.players[1 - owner.player_id]
+                for opp_s in opp.battle_zone:
+                    if opp_s.is_sealed:
+                        continue
+                    osp = get_compiled_spec(opp_s.top_card.card_def)
+                    if osp.cc_opp_tapped_power_minus > 0 and opp.civil_count(osp.civil_count_civ) >= osp.civil_count_threshold:
+                        bonus -= osp.cc_opp_tapped_power_minus
+        return base_pw + bonus
+
     def _stack_effective_power(self, owner: PlayerZoneState, s: ElementStack) -> int:
         if s.is_sealed:
             return 0
-        if s.is_hyper_active(owner.turn_count) and s.top_card.card_def.hyper_power is not None:
-            return max(0, s.top_card.card_def.hyper_power + s.power_mod_turn)
-        return s.effective_power()
+        return max(0, self._stack_raw_power(owner, s))
+
+    def _stack_breakers_for(self, owner: PlayerZoneState, s: ElementStack) -> int:
+        if s.is_sealed:
+            return 0
+        st = self.state
+        spec = get_compiled_spec(s.top_card.card_def)
+        if owner.turn_count > 0 and s.is_hyper_active(owner.turn_count) and (spec.hyper_breakers > 0):
+            base = spec.hyper_breakers
+        elif spec.null_breaker:
+            return 0
+        elif spec.world_breaker:
+            base = 99
+        else:
+            base = s.top_card.card_def.breakers if s.top_card.card_def.breakers > 0 else max(1, spec.breakers)
+        if st.global_turn > 0 and s.extra_breakers_until_turn >= st.global_turn:
+            base = max(base, s.extra_breakers_value)
+        has_other_pb = any((other is not s and (not other.is_sealed) and self._is_stack_creature(owner, other) and get_compiled_spec(other.top_card.card_def).other_creatures_powered_breaker for other in owner.battle_zone))
+        if spec.powered_breaker or has_other_pb or (st.global_turn > 0 and s.powered_breaker_until_turn >= st.global_turn):
+            eff_pw = self._stack_effective_power(owner, s)
+            base = max(base, 1 + max(0, eff_pw // 6000))
+        if s.tapped:
+            opp = st.players[1 - owner.player_id]
+            for opp_s in opp.battle_zone:
+                if opp_s.is_sealed:
+                    continue
+                osp = get_compiled_spec(opp_s.top_card.card_def)
+                if osp.cc_opp_tapped_breakers_minus > 0 and opp.civil_count(osp.civil_count_civ) >= osp.civil_count_threshold:
+                    base = max(0, base - osp.cc_opp_tapped_breakers_minus)
+        return max(0, base)
 
     def _player_ignores_cannot_attack(self, player: PlayerZoneState) -> bool:
         for s in player.battle_zone:
@@ -82,21 +185,37 @@ class BattleEngine:
 
     def _stack_has_crossed_sa(self, player: PlayerZoneState, s: ElementStack) -> bool:
         for g in player.battle_zone:
-            if g.is_cross_gear and (not g.is_sealed) and (g.crossed_to_id == s.instance_id):
-                if get_compiled_spec(g.top_card.card_def).cross_gear_grant_sa:
-                    return True
+            if g.is_cross_gear and (not g.is_sealed) and (g.crossed_to_id == s.instance_id) and get_compiled_spec(g.top_card.card_def).cross_gear_grant_sa:
+                return True
+        return False
+
+    def _is_attack_locked_by_face_down_mana(self, attacker_player: PlayerZoneState, s: ElementStack) -> bool:
+        opp = self.state.players[1 - attacker_player.player_id]
+        fd_cnt = opp.face_down_mana_count()
+        if fd_cnt <= 0:
+            return False
+        for opp_s in opp.battle_zone:
+            if opp_s.is_sealed or not self._is_stack_creature(opp, opp_s):
+                continue
+            if get_compiled_spec(opp_s.top_card.card_def).opp_low_cost_cant_attack_by_face_down_mana and s.top_card.card_def.cost <= fd_cnt:
+                return True
         return False
 
     def _can_stack_attack_normal(self, player: PlayerZoneState, s: ElementStack) -> bool:
         st = self.state
-        if st.global_turn <= 1 or not s.is_creature or s.is_sealed or s.tapped:
+        if st.global_turn <= 1 or not self._is_stack_creature(player, s) or s.tapped:
             return False
         ignore_ca = self._player_ignores_cannot_attack(player)
         if not ignore_ca and st.global_turn <= max(s.cannot_attack_until_global_turn, s.freeze_until_global_turn):
             return False
+        if not ignore_ca and self._is_attack_locked_by_face_down_mana(player, s):
+            return False
         spec = get_compiled_spec(s.top_card.card_def)
+        if spec.cant_attack and (not ignore_ca):
+            return False
         has_ssx_sa = 'ssx_speed_attacker' in s.effective_super_soul_x()
-        return s.can_attack(player.turn_count, allow_first_turn_attack=True, global_turn=st.global_turn, ignore_cannot_attack=ignore_ca) or s.instance_id in player.sa_granted_ids or spec.speed_attacker or has_ssx_sa or self._stack_has_crossed_sa(player, s)
+        has_aura_sa = any((self._is_stack_creature(player, other) and get_compiled_spec(other.top_card.card_def).grant_all_creatures_sa for other in player.battle_zone))
+        return s.can_attack(player.turn_count, allow_first_turn_attack=True, global_turn=st.global_turn, ignore_cannot_attack=ignore_ca) or s.instance_id in player.sa_granted_ids or spec.speed_attacker or spec.can_attack_player_on_enter or has_ssx_sa or has_aura_sa or self._stack_has_crossed_sa(player, s)
 
     def _can_player_play_creature(self, player: PlayerZoneState) -> bool:
         opp = self.state.players[1 - player.player_id]
@@ -125,6 +244,8 @@ class BattleEngine:
                 limit = 1 if limit is None else min(limit, 1)
             elif sp.opp_max_spells_per_turn is not None:
                 limit = sp.opp_max_spells_per_turn if limit is None else min(limit, sp.opp_max_spells_per_turn)
+            if sp.meta_spell_lock_max_cost is not None and sp.meta_spell_lock_max_cost >= 99:
+                return False
         if limit is None:
             return True
         return player.spells_cast_this_turn < limit
@@ -156,6 +277,48 @@ class BattleEngine:
                 loser.graveyard.append(c)
                 self.state.event_log.append(f'  -> S-MAX進化敗北置換: 手札の《{c.name}》を捨てて敗北を回避')
                 return True
+        for s in list(loser.battle_zone):
+            if s.is_sealed:
+                continue
+            sp = get_compiled_spec(s.top_card.card_def)
+            if sp.leave_or_lose_replace_mana_to_grave > 0 and len(loser.mana_zone) >= sp.leave_or_lose_replace_mana_to_grave:
+                n = sp.leave_or_lose_replace_mana_to_grave
+                for _ in range(n):
+                    mc = loser.mana_zone.pop()
+                    loser.face_down_mana_uids.discard(mc.uid)
+                    mc.tapped = False
+                    loser.graveyard.append(mc)
+                self.state.event_log.append(f'  -> 《{s.top_card.name}》敗北置換: マナを{n}枚墓地に置いて敗北を回避')
+                return True
+            if sp.leave_or_lose_replace_grave_to_deck_bottom > 0 and len(loser.graveyard) >= sp.leave_or_lose_replace_grave_to_deck_bottom:
+                n = sp.leave_or_lose_replace_grave_to_deck_bottom
+                moved = [loser.graveyard.pop() for _ in range(n)]
+                random.Random(self.state.seed + self.state.global_turn).shuffle(moved)
+                for gc in moved:
+                    gc.tapped = False
+                    loser.deck.append(gc)
+                self.state.event_log.append(f'  -> 《{s.top_card.name}》敗北置換: 墓地{n}枚を山札の下に置いて敗北を回避')
+                return True
+            if sp.lose_replacement:
+                txt = s.top_card.card_def.text
+                if '墓地から' in txt and len(loser.graveyard) >= 5:
+                    moved = [loser.graveyard.pop() for _ in range(5)]
+                    for gc in moved:
+                        gc.tapped = False
+                        loser.deck.append(gc)
+                    self.state.event_log.append(f'  -> 《{s.top_card.name}》敗北置換: 墓地5枚を山札の下に置いて敗北を回避')
+                    return True
+                if 'マナゾーンに置く' in txt and s in loser.battle_zone:
+                    loser.battle_zone.remove(s)
+                    loser.cannot_leave_until.pop(s.instance_id, None)
+                    for c in s.all_cards():
+                        self._put_to_mana(loser, c)
+                    self.state.event_log.append(f'  -> 《{s.top_card.name}》敗北置換: マナゾーンに置いて敗北を回避')
+                    return True
+                if s in loser.battle_zone:
+                    self._destroy_stack(loser, s)
+                    self.state.event_log.append(f'  -> 《{s.top_card.name}》敗北置換: 自身を破壊して敗北を回避')
+                    return True
         return False
 
     def _add_seals(self, owner: PlayerZoneState, stack: ElementStack, count: int, *, reason: str='') -> int:
@@ -203,10 +366,9 @@ class BattleEngine:
 
     def _unlock_z_rush_on_shield_leave(self, owner: PlayerZoneState) -> None:
         for s in owner.battle_zone:
-            if s.is_creature and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).z_rush:
-                if s.hyper_mode_until_turn < owner.turn_count + 1:
-                    s.hyper_mode_until_turn = owner.turn_count + 1
-                    self.state.event_log.append(f'  -> Zラッシュ解放: 《{s.top_card.name}》がハイパーモード化')
+            if s.is_creature and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).z_rush and (s.hyper_mode_until_turn < owner.turn_count + 1):
+                s.hyper_mode_until_turn = owner.turn_count + 1
+                self.state.event_log.append(f'  -> Zラッシュ解放: 《{s.top_card.name}》がハイパーモード化')
 
     def _pop_shield_card(self, owner: PlayerZoneState, index: int=0, *, to_hand: bool=True, allow_st: bool=False) -> CardInstance | None:
         if not owner.shields or index < 0 or index >= len(owner.shields):
@@ -222,6 +384,32 @@ class BattleEngine:
             if draw_n > 0:
                 self._draw(opp, draw_n)
                 self.state.event_log.append(f'  -> 熱き邪道 レッドゾーンZ効果: {draw_n}枚ドロー')
+        for s in list(owner.battle_zone):
+            if s.memotta_linked_shield_uid == card.uid:
+                owner.battle_zone.remove(s)
+                owner.cannot_leave_until.pop(s.instance_id, None)
+                self._restore_copied_card(s)
+                for mc in s.all_cards():
+                    mc.tapped = False
+                    owner.hand.append(mc)
+                self.state.event_log.append(f'  -> 秘王邪伏 メモッタ効果: 表向きシールドが離れたため《{s.top_card.name}》を手札に戻した')
+        for s in list(owner.battle_zone):
+            if s.is_sealed:
+                continue
+            if self._has_dsl_trigger(s.top_card.card_def, 'ON_SHIELD_LEAVE') and s.used_shield_leave_turn < owner.turn_count:
+                s.used_shield_leave_turn = owner.turn_count
+                self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_SHIELD_LEAVE', source_card=s.top_card, source_stack_id=s.instance_id)
+        for s in list(owner.battle_zone):
+            if s.is_sealed:
+                continue
+            sp = get_compiled_spec(s.top_card.card_def)
+            if sp.cc_on_shield_leave_break_opp and owner.civil_count(sp.civil_count_civ) >= sp.civil_count_threshold and opp.shields:
+                self.state.event_log.append(f'  -> シビルカウント3(《{s.top_card.name}》): 相手のシールドを1つブレイク')
+                brk = opp.shields.pop(0)
+                opp.face_up_shield_uids.discard(brk.uid)
+                brk.tapped = False
+                opp.hand.append(brk)
+                owner.broke_shield_this_turn = True
         if to_hand:
             card.tapped = False
             if is_face_up_castle:
@@ -291,24 +479,204 @@ class BattleEngine:
             if player.mana_civs() & lwn == lwn:
                 cost = 2
                 req_civs = Civ.NONE
+        spec = get_compiled_spec(cd)
+        if spec.cost_minus_per_creature > 0:
+            total_cr = sum((1 for pl in self.state.players for st_el in pl.battle_zone if st_el.is_creature and (not st_el.is_sealed)))
+            cost = max(1, cost - spec.cost_minus_per_creature * total_cr)
+        if spec.cost_minus_per_distinct_grave_creature_cost > 0:
+            distinct_costs = {gc.card_def.cost for gc in player.graveyard if gc.card_def.card_type == CardType.CREATURE}
+            cost = max(1, cost - spec.cost_minus_per_distinct_grave_creature_cost * len(distinct_costs))
+        if spec.sympathy_grave_and_mana:
+            symp = len(player.graveyard) + len(player.mana_zone)
+            cost = max(1, cost - symp)
+        if spec.sympathy_target:
+            if 'シールド' in spec.sympathy_target:
+                symp_n = sum((1 for sh in player.shields if sh.uid in player.face_up_shield_uids))
+            elif 'タマシード' in spec.sympathy_target:
+                symp_n = sum((1 for el in player.battle_zone if not el.is_sealed and el.top_card.card_def.card_type == CardType.TAMASEED))
+            else:
+                symp_n = sum((1 for el in player.battle_zone if not el.is_sealed and ('クリーチャー' in spec.sympathy_target and el.is_creature or any((tok in r for r in el.top_card.card_def.races for tok in spec.sympathy_target.split('・') if tok)))))
+            symp_mult = 2 if spec.sympathy_double else 1
+            cost = max(1, cost - symp_n * symp_mult)
+        if spec.alt_cast_cost is not None and len(player.graveyard) >= spec.alt_cast_grave_min:
+            if spec.alt_cast_cost < cost:
+                cost = spec.alt_cast_cost
+                req_civs = spec.alt_cast_civs
+        if evo_target is not None and spec.neo_cost_minus > 0:
+            cost = max(1, cost - spec.neo_cost_minus)
+        if spec.joe_cost_minus > 0:
+            cost = max(1, cost - spec.joe_cost_minus)
+        if spec.bad_cost_minus > 0:
+            cost = max(1, cost - spec.bad_cost_minus)
+        if spec.mugen_climb > 0:
+            untapped_allies = sum((1 for el in player.battle_zone if el.is_creature and (not el.is_sealed) and (not el.tapped)))
+            if untapped_allies >= spec.mugen_climb:
+                cost = max(1, min(cost, spec.mugen_climb))
+        if spec.j_climb > 0:
+            untapped_allies = sum((1 for el in player.battle_zone if el.is_creature and (not el.is_sealed) and (not el.tapped)))
+            if untapped_allies >= spec.j_climb:
+                cost = max(1, cost - spec.j_climb)
+        if spec.mana_arms_threshold > 0 and len(player.mana_zone) >= spec.mana_arms_threshold:
+            cost = max(1, cost - 2)
+        if spec.kirifudash_cost is not None and player.broke_shield_this_turn:
+            if spec.kirifudash_cost < cost:
+                cost = spec.kirifudash_cost
+                req_civs = spec.kirifudash_civs
+        for ally_s in player.battle_zone:
+            if ally_s.is_sealed:
+                continue
+            a_sp = get_compiled_spec(ally_s.top_card.card_def)
+            if a_sp.all_mana_all_civs:
+                req_civs = Civ.NONE
+            if a_sp.sasageru > 0 and cd.card_type == CardType.CREATURE:
+                cost = max(1, cost - a_sp.sasageru)
+            if a_sp.cost_reduction_amount > 0:
+                tgt = a_sp.cost_reduction_target
+                if not tgt or ('呪文' in tgt and cd.card_type == CardType.SPELL) or (cd.card_type == CardType.CREATURE and ('クリーチャー' in tgt or any((r in tgt for r in cd.races)))):
+                    cost = max(1, cost - a_sp.cost_reduction_amount)
         if req_civs != Civ.NONE:
             cost = max(cost, civ_count(req_civs))
         return (cost, req_civs)
 
-    def _auto_pay_mana(self, player: PlayerZoneState, cost: int, req_civs: Civ) -> None:
-        tapped_masks: list[int] = []
-        rem = cost
-        while rem > 0:
-            valid = get_valid_next_taps(player.mana_zone, player.mana_table, tapped_masks, rem, req_civs)
+    @staticmethod
+    def _is_abyss_card(card_def: CardDef) -> bool:
+        return any(('アビス' in r for r in card_def.races))
+
+    def _effective_night_rush(self, player: PlayerZoneState, card: CardInstance) -> tuple[int, Civ] | None:
+        cd = card.card_def
+        if cd.card_type != CardType.CREATURE:
+            return None
+        spec = get_compiled_spec(cd)
+        if spec.night_rush_cost is not None:
+            return (spec.night_rush_cost, spec.night_rush_civs)
+        if self._is_abyss_card(cd):
+            for s in player.battle_zone:
+                if s.is_creature and (not s.is_sealed):
+                    sp = get_compiled_spec(s.top_card.card_def)
+                    if sp.grant_grave_abyss_night_rush_cost is not None:
+                        return (sp.grant_grave_abyss_night_rush_cost, sp.grant_grave_abyss_night_rush_civs)
+        return None
+
+    def _can_pay_mana(self, player: PlayerZoneState, cost: int, req_civs: Civ, *, crystal_soul: int=0, exclude_uid: int | None=None) -> bool:
+        if cost <= 0 and req_civs == Civ.NONE:
+            return True
+        mana_pool = [c for c in player.mana_zone if exclude_uid is None or c.uid != exclude_uid]
+        if not player.face_down_mana_uids and crystal_soul <= 1:
+            return can_pay_cost(mana_pool, player.mana_table, cost, req_civs)
+        fd_untapped = [c for c in mana_pool if not c.tapped and c.uid in player.face_down_mana_uids]
+        fu_untapped = [c for c in mana_pool if not c.tapped and c.uid not in player.face_down_mana_uids]
+        val_fd = max(1, crystal_soul)
+        max_fd = min(len(fd_untapped), (cost + val_fd - 1) // val_fd) if cost > 0 else 0
+        req_min = civ_count(req_civs)
+        for n_fd in range(max_fd, -1, -1):
+            rem = max(0, cost - n_fd * val_fd)
+            n_fu = max(rem, req_min)
+            if n_fu <= len(fu_untapped) and (n_fu == 0 or can_pay_cost(fu_untapped, player.mana_table, n_fu, req_civs)):
+                return True
+        return False
+
+    def _auto_pay_mana(self, player: PlayerZoneState, cost: int, req_civs: Civ, *, crystal_soul: int=0) -> None:
+        if cost <= 0 and req_civs == Civ.NONE:
+            return
+        if not player.face_down_mana_uids and crystal_soul <= 1:
+            tapped_masks: list[int] = []
+            rem = cost
+            while rem > 0:
+                valid = get_valid_next_taps(player.mana_zone, player.mana_table, tapped_masks, rem, req_civs)
+                if not valid:
+                    raise RuntimeError('Failed to auto-pay mana despite can_pay_cost check')
+                p_idx = valid[0]
+                for c in player.mana_zone:
+                    if not c.tapped and player.mana_table.index_of(c) == p_idx:
+                        c.tapped = True
+                        tapped_masks.append(player.mana_table.civ_mask_of(p_idx))
+                        rem -= 1
+                        break
+            return
+        fd_untapped = [c for c in player.mana_zone if not c.tapped and c.uid in player.face_down_mana_uids]
+        fu_untapped = [c for c in player.mana_zone if not c.tapped and c.uid not in player.face_down_mana_uids]
+        val_fd = max(1, crystal_soul)
+        max_fd = min(len(fd_untapped), (cost + val_fd - 1) // val_fd) if cost > 0 else 0
+        req_min = civ_count(req_civs)
+        chosen_pair: tuple[int, int] | None = None
+        for n_fd in range(max_fd, -1, -1):
+            rem = max(0, cost - n_fd * val_fd)
+            n_fu = max(rem, req_min)
+            if n_fu <= len(fu_untapped) and (n_fu == 0 or can_pay_cost(fu_untapped, player.mana_table, n_fu, req_civs)):
+                chosen_pair = (n_fd, n_fu)
+                break
+        if chosen_pair is None:
+            raise RuntimeError('Failed to auto-pay mana with face-down / crystal soul')
+        n_fd, n_fu = chosen_pair
+        for c in fd_untapped[:n_fd]:
+            c.tapped = True
+        tapped_masks = []
+        rem_fu = n_fu
+        while rem_fu > 0:
+            valid = get_valid_next_taps(fu_untapped, player.mana_table, tapped_masks, rem_fu, req_civs)
             if not valid:
-                raise RuntimeError('Failed to auto-pay mana despite can_pay_cost check')
+                raise RuntimeError('Failed to auto-pay face-up mana portion')
             p_idx = valid[0]
-            for c in player.mana_zone:
+            for c in fu_untapped:
                 if not c.tapped and player.mana_table.index_of(c) == p_idx:
                     c.tapped = True
                     tapped_masks.append(player.mana_table.civ_mask_of(p_idx))
-                    rem -= 1
+                    rem_fu -= 1
                     break
+
+    def _has_dimension_cells_ready(self, player: PlayerZoneState) -> list[CardInstance] | None:
+        picked: list[CardInstance] = []
+        used_uids: set[int] = set()
+        for cid, names in zip(DIMENSION_CELL_IDS, DIMENSION_CELL_NAME_SETS):
+            found = next((c for c in player.graveyard if c.uid not in used_uids and (c.card_id == cid or c.name in names or (get_compiled_spec(c.card_def).dimension_cell_part and c.card_id == cid))), None)
+            if found is None:
+                return None
+            picked.append(found)
+            used_uids.add(found.uid)
+        return picked
+
+    def _on_card_milled(self, owner: PlayerZoneState, card: CardInstance) -> None:
+        if card not in owner.graveyard or len(owner.battle_zone) >= MAX_BZ_SLOTS:
+            return
+        sp = get_compiled_spec(card.card_def)
+        if sp.cc_mill_self_revive and owner.civil_count(sp.civil_count_civ) >= sp.civil_count_threshold:
+            owner.graveyard.remove(card)
+            stk = self._enter_battle_zone(owner, card, from_zone='GRAVE')
+            self.state.event_log.append(f'  -> シビルカウント{sp.civil_count_threshold}: 山札から墓地に置かれた《{card.name}》を場に出した')
+            if stk in owner.battle_zone:
+                self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_PLAY', source_card=stk.top_card, source_stack_id=stk.instance_id)
+
+    def _compute_effective_summon_cost(self, player: PlayerZoneState, card: CardInstance, evo_target: ElementStack | None, *, exclude_mana_uid: int | None=None) -> tuple[int, Civ, bool, ElementStack | None]:
+        base_cost, req_civs = self._compute_cost(player, card, evo_target)
+        cd = card.card_def
+        spec = get_compiled_spec(cd)
+        if cd.card_type == CardType.CREATURE and player.next_creature_cost_discount > 0:
+            base_cost = max(1, base_cost - player.next_creature_cost_discount)
+            if req_civs != Civ.NONE:
+                base_cost = max(base_cost, civ_count(req_civs))
+        if self._can_pay_mana(player, base_cost, req_civs, crystal_soul=spec.crystal_soul, exclude_uid=exclude_mana_uid):
+            return (base_cost, req_civs, False, None)
+        has_gamma = cd.card_type == CardType.CREATURE and player.gamma_discount_used_turn < player.turn_count and (len(player.shields) >= 1) and any((not s.is_sealed and get_compiled_spec(s.top_card.card_def).once_per_turn_shield_to_grave_cost_minus > 0 for s in player.battle_zone))
+        inro_stack = next((s for s in player.battle_zone if not s.is_sealed and s is not evo_target and (get_compiled_spec(s.top_card.card_def).sacrifice_for_abyss_cost_minus > 0)), None) if cd.card_type == CardType.CREATURE and self._is_abyss_card(cd) else None
+        if has_gamma:
+            c_g = max(1, base_cost - 2)
+            if req_civs != Civ.NONE:
+                c_g = max(c_g, civ_count(req_civs))
+            if self._can_pay_mana(player, c_g, req_civs, crystal_soul=spec.crystal_soul, exclude_uid=exclude_mana_uid):
+                return (c_g, req_civs, True, None)
+        if inro_stack is not None:
+            c_i = max(1, base_cost - 2)
+            if req_civs != Civ.NONE:
+                c_i = max(c_i, civ_count(req_civs))
+            if self._can_pay_mana(player, c_i, req_civs, crystal_soul=spec.crystal_soul, exclude_uid=exclude_mana_uid):
+                return (c_i, req_civs, False, inro_stack)
+        if has_gamma and inro_stack is not None:
+            c_both = max(1, base_cost - 4)
+            if req_civs != Civ.NONE:
+                c_both = max(c_both, civ_count(req_civs))
+            if self._can_pay_mana(player, c_both, req_civs, crystal_soul=spec.crystal_soul, exclude_uid=exclude_mana_uid):
+                return (c_both, req_civs, True, inro_stack)
+        return (base_cost, req_civs, False, None)
 
     def get_legal_actions(self) -> list[dict[str, Any]]:
         st = self.state
@@ -336,25 +704,25 @@ class BattleEngine:
                 is_creature = cd.card_type == CardType.CREATURE
                 allowed_by_lock = can_cast_spell if is_spell else can_play_creature if is_creature else True
                 if allowed_by_lock and (is_spell or is_castle or len(me.battle_zone) < MAX_BZ_SLOTS):
-                    cost, civs = self._compute_cost(me, c, None)
-                    if can_pay_cost(me.mana_zone, me.mana_table, cost, civs):
+                    cost, civs, _, _ = self._compute_effective_summon_cost(me, c, None)
+                    if self._can_pay_mana(me, cost, civs, crystal_soul=spec.crystal_soul):
                         actions.append({'action': f'PLAY:{i}:NONE', 'kind': 'PLAY_CARD', 'index': i, 'source_index': i, 'source_instance_id': None, 'evolve_target_id': None, 'target_kind': None, 'target_instance_id': None, 'label': f'[プレイ] {c.name}（コスト{cost}）'})
-                if cd.spell_side_cost is not None and can_cast_spell:
+                if (spec.is_twinpact or cd.spell_side_cost is not None) and cd.spell_side_cost is not None and can_cast_spell:
                     sp_cost = cd.spell_side_cost
                     sp_civs = cd.spell_side_civs
-                    if can_pay_cost(me.mana_zone, me.mana_table, sp_cost, sp_civs):
+                    if self._can_pay_mana(me, sp_cost, sp_civs):
                         actions.append({'action': f'PLAY_SPELL:{i}', 'kind': 'PLAY_SPELL', 'index': i, 'source_index': i, 'source_instance_id': None, 'evolve_target_id': None, 'target_kind': None, 'target_instance_id': None, 'label': f'[呪文側] {cd.spell_side_name or c.name}（コスト{sp_cost}）'})
                 if cd.is_neo_creature() and can_play_creature:
                     for s in me.battle_zone:
                         if not s.is_sealed and s.can_be_evolved_on(cd):
-                            cost, civs = self._compute_cost(me, c, s)
-                            if can_pay_cost(me.mana_zone, me.mana_table, cost, civs):
+                            cost, civs, _, _ = self._compute_effective_summon_cost(me, c, s)
+                            if self._can_pay_mana(me, cost, civs, crystal_soul=spec.crystal_soul):
                                 actions.append({'action': f'PLAY:{i}:{s.instance_id}', 'kind': 'PLAY_CARD', 'index': i, 'source_index': i, 'source_instance_id': None, 'evolve_target_id': s.instance_id, 'target_kind': 'MY_CREATURE', 'target_instance_id': s.instance_id, 'label': f'[進化] {c.name} → {s.top_card.name}の上（コスト{cost}）'})
             for gi, gear in enumerate(me.battle_zone):
                 if gear.is_cross_gear and (not gear.is_sealed):
                     g_cost = gear.top_card.card_def.cost
                     g_civs = gear.top_card.card_def.civs
-                    if can_pay_cost(me.mana_zone, me.mana_table, g_cost, g_civs):
+                    if self._can_pay_mana(me, g_cost, g_civs):
                         for tgt in me.battle_zone:
                             if tgt.is_creature and (not tgt.is_sealed) and (gear.crossed_to_id != tgt.instance_id):
                                 actions.append({'action': f'CROSS:{gi}:{tgt.instance_id}', 'kind': 'CROSS', 'index': gi, 'target_instance_id': tgt.instance_id, 'evolve_target_id': tgt.instance_id, 'label': f'[クロス] {gear.top_card.name} → {tgt.top_card.name}（コスト{g_cost}）'})
@@ -365,33 +733,80 @@ class BattleEngine:
                         for tap_s in me.battle_zone:
                             if tap_s is not hstack and tap_s.is_creature and (not tap_s.is_sealed) and (not tap_s.tapped):
                                 actions.append({'action': f'HYPER:{hi}:{tap_s.instance_id}', 'kind': 'HYPER', 'index': hi, 'target_instance_id': tap_s.instance_id, 'evolve_target_id': tap_s.instance_id, 'label': f'[ハイパー化] {hstack.top_card.name}（{tap_s.top_card.name}をタップ）'})
+            if can_cast_spell and len(me.hand) >= 1:
+                for bi, bstack in enumerate(me.battle_zone):
+                    if bstack.is_creature and (not bstack.is_sealed) and (not bstack.tapped):
+                        b_cd = bstack.top_card.card_def
+                        b_spec = get_compiled_spec(b_cd)
+                        if b_spec.stay_burst and (b_cd.spell_side_text or b_cd.spell_side_cost is not None):
+                            sp_name = b_cd.spell_side_name or b_cd.name
+                            actions.append({'action': f'STAY_BURST:{bi}', 'kind': 'STAY_BURST', 'index': bi, 'source_index': bi, 'source_instance_id': bstack.instance_id, 'evolve_target_id': None, 'target_kind': None, 'target_instance_id': None, 'label': f'[ステイ・バースト] {bstack.top_card.name} → 《{sp_name}》（手札1枚捨て無料詠唱）'})
+            if can_play_creature and len(me.battle_zone) < MAX_BZ_SLOTS:
+                for gi, gcard in enumerate(me.graveyard):
+                    if gcard.card_def.is_dream and any((s.top_card.card_id == gcard.card_def.card_id for s in me.battle_zone)):
+                        continue
+                    nr = self._effective_night_rush(me, gcard)
+                    if nr is not None:
+                        nr_cost, nr_civs = nr
+                        if self._can_pay_mana(me, nr_cost, nr_civs):
+                            actions.append({'action': f'NIGHT_RUSH:{gi}', 'kind': 'NIGHT_RUSH', 'index': gi, 'source_index': gi, 'source_instance_id': None, 'evolve_target_id': None, 'target_kind': None, 'target_instance_id': None, 'label': f'[ナイトラッシュ] {gcard.name}（墓地からコスト{nr_cost}）'})
+                    g_sp_check = get_compiled_spec(gcard.card_def)
+                    if (gcard.uid in me.temp_summonable_uids or g_sp_check.abyss_rush or g_sp_check.summon_from_grave) and gcard.card_def.card_type == CardType.CREATURE:
+                        g_sp = get_compiled_spec(gcard.card_def)
+                        g_cost, g_civs, _, _ = self._compute_effective_summon_cost(me, gcard, None)
+                        if self._can_pay_mana(me, g_cost, g_civs, crystal_soul=g_sp.crystal_soul):
+                            actions.append({'action': f'PLAY_GRAVE:{gi}', 'kind': 'PLAY_GRAVE', 'index': gi, 'source_index': gi, 'source_instance_id': None, 'evolve_target_id': None, 'target_kind': None, 'target_instance_id': None, 'label': f'[墓地召喚] {gcard.name}（コスト{g_cost}）'})
+            if can_play_creature and len(me.battle_zone) < MAX_BZ_SLOTS:
+                has_mana_summon_grant = me.mana_summon_used_turn < me.turn_count and any((self._is_stack_creature(me, s) and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).grant_mana_summon_once_per_turn for s in me.battle_zone))
+                for mi, mcard in enumerate(me.mana_zone):
+                    if me.is_mana_face_down(mcard):
+                        continue
+                    mcd = mcard.card_def
+                    if mcd.card_type != CardType.CREATURE:
+                        continue
+                    if mcd.is_dream and any((s.top_card.card_id == mcd.card_id for s in me.battle_zone)):
+                        continue
+                    msp = get_compiled_spec(mcd)
+                    if msp.self_mana_summon_min_grave is not None and msp.self_mana_summon_cost is not None and (len(me.graveyard) >= msp.self_mana_summon_min_grave) and self._can_pay_mana(me, msp.self_mana_summon_cost, msp.self_mana_summon_civs, exclude_uid=mcard.uid):
+                        actions.append({'action': f'PLAY_MANA:{mi}', 'kind': 'PLAY_MANA', 'index': mi, 'source_index': mi, 'source_instance_id': None, 'evolve_target_id': None, 'target_kind': None, 'target_instance_id': None, 'label': f'[マナ召喚] {mcard.name}（コスト{msp.self_mana_summon_cost}）'})
+                        continue
+                    if has_mana_summon_grant or mcard.uid in me.temp_summonable_uids or msp.summon_from_mana:
+                        m_cost, m_civs, _, _ = self._compute_effective_summon_cost(me, mcard, None, exclude_mana_uid=mcard.uid)
+                        if self._can_pay_mana(me, m_cost, m_civs, crystal_soul=msp.crystal_soul, exclude_uid=mcard.uid):
+                            actions.append({'action': f'PLAY_MANA:{mi}', 'kind': 'PLAY_MANA', 'index': mi, 'source_index': mi, 'source_instance_id': None, 'evolve_target_id': None, 'target_kind': None, 'target_instance_id': None, 'label': f'[マナ召喚] {mcard.name}（コスト{m_cost}）'})
+            if can_play_creature and len(me.battle_zone) < MAX_BZ_SLOTS and (self._has_dimension_cells_ready(me) is not None) and self._can_pay_mana(me, 1, Civ.DARKNESS):
+                actions.append({'action': 'DIMENSION_COMBINE', 'kind': 'DIMENSION_COMBINE', 'index': 0, 'source_index': None, 'source_instance_id': None, 'evolve_target_id': None, 'target_kind': None, 'target_instance_id': None, 'label': '[ディメンジョン・セル合体] 境界主クゥオーン・ゲルド（コスト闇1）'})
         elif st.phase == 'ATTACK_DECLARE':
             actions.append({'action': 'PASS', 'kind': 'PASS', 'label': 'ターン終了'})
             opp = st.players[1 - st.decision_player]
             ignore_ca = self._player_ignores_cannot_attack(me)
             for j, s in enumerate(me.battle_zone):
-                if not s.is_creature or s.is_sealed or s.tapped:
+                if not self._is_stack_creature(me, s) or s.is_sealed or s.tapped:
                     continue
                 if not ignore_ca and st.global_turn <= max(s.cannot_attack_until_global_turn, s.freeze_until_global_turn):
+                    continue
+                if not ignore_ca and self._is_attack_locked_by_face_down_mana(me, s):
                     continue
                 spec = get_compiled_spec(s.top_card.card_def)
                 can_atk_normal = self._can_stack_attack_normal(me, s)
                 is_mf_enter_turn = st.global_turn > 1 and (s.top_card.card_def.has_mf or spec.mach_fighter) and (s.entered_turn == me.turn_count)
                 if can_atk_normal and (not spec.cant_attack_players):
-                    actions.append({'action': f'ATTACK:{j}', 'kind': 'ATTACK', 'index': j, 'source_index': j, 'source_instance_id': s.instance_id, 'evolve_target_id': None, 'target_id': None, 'target_kind': 'OPPONENT_PLAYER', 'target_instance_id': None, 'label': f'[プレイヤー攻撃] {s.top_card.name}（打点:{self._stack_breakers(s, st.global_turn, me.turn_count)} / 枚数:{s.total_cards}）'})
+                    actions.append({'action': f'ATTACK:{j}', 'kind': 'ATTACK', 'index': j, 'source_index': j, 'source_instance_id': s.instance_id, 'evolve_target_id': None, 'target_id': None, 'target_kind': 'OPPONENT_PLAYER', 'target_instance_id': None, 'label': f'[プレイヤー攻撃] {s.top_card.name}（打点:{self._stack_breakers_for(me, s)} / 枚数:{s.total_cards}）'})
                 if can_atk_normal or is_mf_enter_turn:
                     for opp_s in opp.battle_zone:
-                        if not opp_s.is_creature or opp_s.is_sealed:
+                        if not self._is_stack_creature(opp, opp_s) or opp_s.is_sealed:
+                            continue
+                        if not ignore_ca and get_compiled_spec(opp_s.top_card.card_def).cant_be_attacked:
                             continue
                         if not ignore_ca and opp_s.has_just_diver(st.global_turn):
                             continue
                         if opp_s.tapped or is_mf_enter_turn:
                             mf_tag = ' [MF]' if is_mf_enter_turn and (not opp_s.tapped) else ''
-                            actions.append({'action': f'ATTACK:{j}:CREATURE:{opp_s.instance_id}', 'kind': 'ATTACK', 'index': j, 'source_index': j, 'source_instance_id': s.instance_id, 'evolve_target_id': None, 'target_id': opp_s.instance_id, 'target_kind': 'OPPONENT_CREATURE', 'target_instance_id': opp_s.instance_id, 'label': f'[クリーチャー攻撃{mf_tag}] {s.top_card.name}(P:{s.effective_power()}) → {opp_s.top_card.name}(P:{opp_s.effective_power()})'})
+                            actions.append({'action': f'ATTACK:{j}:CREATURE:{opp_s.instance_id}', 'kind': 'ATTACK', 'index': j, 'source_index': j, 'source_instance_id': s.instance_id, 'evolve_target_id': None, 'target_id': opp_s.instance_id, 'target_kind': 'OPPONENT_CREATURE', 'target_instance_id': opp_s.instance_id, 'label': f'[クリーチャー攻撃{mf_tag}] {s.top_card.name}(P:{self._stack_effective_power(me, s)}) → {opp_s.top_card.name}(P:{self._stack_effective_power(opp, opp_s)})'})
         elif st.phase == 'BLOCK_DECLARE':
             actions.append({'action': 'PASS', 'kind': 'PASS', 'label': 'ブロックしない'})
             for j, s in enumerate(me.battle_zone):
-                if s.is_creature and (not s.is_sealed) and (not s.tapped) and (st.global_turn > s.freeze_until_global_turn):
+                if self._is_stack_creature(me, s) and (not s.is_sealed) and (not s.tapped) and (st.global_turn > s.freeze_until_global_turn):
                     if self._stack_has_blocker(s):
                         actions.append({'action': f'BLOCK:{j}', 'kind': 'BLOCK', 'index': j, 'source_index': j, 'source_instance_id': s.instance_id, 'target_kind': None, 'target_instance_id': None, 'label': f'[ブロック] {s.top_card.name}（P:{self._stack_effective_power(me, s)}）'})
                     if st.pending_attack_target_id is not None and s.instance_id != st.pending_attack_target_id and get_compiled_spec(s.top_card.card_def).guardman:
@@ -470,6 +885,21 @@ class BattleEngine:
                     hstack.hyper_mode_until_turn = me.turn_count + 1
                     st.event_log.append(f'[{me.name}] ハイパー化: 《{hstack.top_card.name}》（《{tap_s.top_card.name}》をタップ）')
                 return
+            if act['kind'] == 'STAY_BURST':
+                self._resolve_stay_burst(me, act['index'])
+                return
+            if act['kind'] == 'NIGHT_RUSH':
+                self._resolve_night_rush(me, act['index'])
+                return
+            if act['kind'] == 'PLAY_MANA':
+                self._resolve_play_from_mana(me, act['index'])
+                return
+            if act['kind'] == 'PLAY_GRAVE':
+                self._resolve_play_from_grave(me, act['index'])
+                return
+            if act['kind'] == 'DIMENSION_COMBINE':
+                self._resolve_dimension_combine(me)
+                return
             self._resolve_play_card(me, act['index'], act['evolve_target_id'])
         elif st.phase == 'ATTACK_DECLARE':
             if act['kind'] == 'PASS':
@@ -514,7 +944,7 @@ class BattleEngine:
                         st.event_log.append(f'  -> 状況起因処理(D2フィールド): 《{old_f.top_card.name}》を墓地へ')
                         changed = True
             for p in st.players:
-                zero_stacks = [s for s in list(p.battle_zone) if s.is_creature and (not s.is_sealed) and (s.raw_power() <= 0) and ((p.player_id, s.instance_id) not in skipped_ids)]
+                zero_stacks = [s for s in list(p.battle_zone) if self._is_stack_creature(p, s) and (not s.is_sealed) and (self._stack_raw_power(p, s) <= 0) and ((p.player_id, s.instance_id) not in skipped_ids)]
                 for s in zero_stacks:
                     if s not in p.battle_zone:
                         continue
@@ -528,8 +958,18 @@ class BattleEngine:
             if not changed or st.phase == 'GAME_OVER':
                 break
 
-    def _enter_battle_zone(self, owner: PlayerZoneState, card: CardInstance, evo_target: ElementStack | None=None, *, tapped: bool=False, from_ninja_strike: bool=False) -> ElementStack:
+    def _enter_battle_zone(self, owner: PlayerZoneState, card: CardInstance, evo_target: ElementStack | None=None, *, tapped: bool=False, from_ninja_strike: bool=False, from_zone: str='HAND') -> ElementStack:
         st = self.state
+        opp = st.players[1 - owner.player_id]
+        if not tapped and card.card_def.card_type == CardType.CREATURE:
+            for os in opp.battle_zone:
+                if os.is_sealed:
+                    continue
+                osp = get_compiled_spec(os.top_card.card_def)
+                if osp.cc_opp_enters_tapped and opp.civil_count(osp.civil_count_civ) >= osp.civil_count_threshold:
+                    tapped = True
+                    st.event_log.append(f'  -> シビルカウント{osp.civil_count_threshold}({os.top_card.name}): 《{card.name}》はタップして出る')
+                    break
         if evo_target is not None:
             evo_target.evolve_with(card)
             stack = evo_target
@@ -537,6 +977,21 @@ class BattleEngine:
             stack = ElementStack(instance_id=owner.next_instance_id, top_card=card, entered_turn=owner.turn_count, tapped=tapped)
             owner.next_instance_id += 1
             owner.battle_zone.append(stack)
+        orig_spec = get_compiled_spec(card.card_def)
+        if orig_spec.memotta_copy_from_shield and owner.deck:
+            top_sh = owner.deck.pop(0)
+            top_sh.tapped = False
+            owner.shields.append(top_sh)
+            owner.face_up_shield_uids.add(top_sh.uid)
+            st.event_log.append(f'  -> メモッタ効果: 山札上《{top_sh.name}》を表向きシールドとして追加')
+            if top_sh.card_def.card_type == CardType.CREATURE and (not (top_sh.card_def.evo_civs != Civ.NONE and (not top_sh.card_def.is_neo))):
+                stack.original_card_def = card.card_def
+                stack.top_card = CardInstance(uid=card.uid, card_def=top_sh.card_def, tapped=stack.tapped)
+                stack.memotta_linked_shield_uid = top_sh.uid
+                stack.granted_blocker = True
+                stack.granted_untap_eot = True
+                card = stack.top_card
+                st.event_log.append(f'  -> メモッタ変身: 《{top_sh.name}》のコピーになり、ブロッカー＆ターン終了時アンタップを得た')
         st.elements_entered_this_turn[owner.player_id] += 1
         if stack.is_creature:
             st.creatures_entered_this_turn += 1
@@ -552,13 +1007,12 @@ class BattleEngine:
                     if untapped_opp:
                         self._set_stack_tapped(opp, untapped_opp[0], True)
                         st.event_log.append(f'  -> {gear.top_card.name}効果: 相手の《{untapped_opp[0].top_card.name}》をタップ')
-        if (spec_check := get_compiled_spec(card.card_def)):
-            if spec_check.ex_life and owner.deck:
-                ex_c = owner.deck.pop(0)
-                ex_c.tapped = False
-                owner.shields.append(ex_c)
-                stack.ex_life_shield_uid = ex_c.uid
-                st.event_log.append(f'  -> EXライフ: 《{card.name}》にシールドを1つ追加')
+        if (spec_check := get_compiled_spec(card.card_def)) and spec_check.ex_life and owner.deck:
+            ex_c = owner.deck.pop(0)
+            ex_c.tapped = False
+            owner.shields.append(ex_c)
+            stack.ex_life_shield_uid = ex_c.uid
+            st.event_log.append(f'  -> EXライフ: 《{card.name}》にシールドを1つ追加')
         spec = get_compiled_spec(card.card_def)
         if spec.just_diver:
             stack.just_diver_until_global_turn = st.global_turn + 1 if owner.player_id == st.turn_player else st.global_turn
@@ -569,6 +1023,14 @@ class BattleEngine:
             already_queued = any((t.owner_id == owner.player_id and t.trigger_type == 'HAND_TRIGGER' for t in st.pending_triggers))
             if not already_queued:
                 self._enqueue_trigger(owner_id=owner.player_id, trigger_type='HAND_TRIGGER', source_card=card, source_stack_id=stack.instance_id)
+        if from_zone != 'HAND' and self._is_stack_creature(owner, stack):
+            has_karakasa = any((self._is_stack_creature(opp, os) and (not os.is_sealed) and get_compiled_spec(os.top_card.card_def).meta_non_hand_opp_to_mana for os in opp.battle_zone))
+            if has_karakasa:
+                owner_creatures = [s for s in owner.battle_zone if self._is_stack_creature(owner, s) and (not s.is_sealed)]
+                if owner_creatures:
+                    owner_creatures.sort(key=lambda s: (self._stack_effective_power(owner, s), s.top_card.card_def.cost))
+                    victim = owner_creatures[0]
+                    self._remove_specific_opp_element(opp, owner, victim, 'mana', '邪精 カラカサ＝スイング(手札以外メタ)')
         return stack
 
     def _enqueue_trigger(self, *, owner_id: int, trigger_type: str, source_card: CardInstance, source_stack_id: int | None=None, payload: dict[str, Any] | None=None) -> None:
@@ -586,9 +1048,8 @@ class BattleEngine:
         if not prev and tapped:
             if self._has_dsl_trigger(stack.top_card.card_def, 'ON_TAP'):
                 self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_TAP', source_card=stack.top_card, source_stack_id=stack.instance_id)
-        elif prev and (not tapped):
-            if self._has_dsl_trigger(stack.top_card.card_def, 'ON_UNTAP'):
-                self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_UNTAP', source_card=stack.top_card, source_stack_id=stack.instance_id)
+        elif prev and (not tapped) and self._has_dsl_trigger(stack.top_card.card_def, 'ON_UNTAP'):
+            self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_UNTAP', source_card=stack.top_card, source_stack_id=stack.instance_id)
 
     @staticmethod
     def _format_trigger_label(trig: TriggerEvent) -> str:
@@ -608,6 +1069,8 @@ class BattleEngine:
             return f'[出た時] 《{name}》'
         if t == 'SPELL_RESOLVE':
             return f'[呪文解決] 《{name}》'
+        if t == 'ST_PLUS_RESOLVE':
+            return f'[S・トリガー・プラス] 《{name}》'
         if t == 'ON_TAP':
             return f'[タップ時] 《{name}》'
         if t == 'ON_UNTAP':
@@ -651,10 +1114,18 @@ class BattleEngine:
                 atk_stk = owner.find_stack(int(atk_id)) if atk_id is not None else None
                 if atk_stk is not None:
                     eff_cost = max(1, eff_cost - atk_stk.top_card.card_def.cost)
-            if not can_pay_cost(owner.mana_zone, owner.mana_table, eff_cost, req_civs):
+            if not self._can_pay_mana(owner, eff_cost, req_civs, crystal_soul=spec.crystal_soul):
                 st.event_log.append(f'[{owner.name}] D・D・D不発: 《{chosen.name}》（マナコストを支払えないため手札にとどまる）')
                 return
-            self._auto_pay_mana(owner, eff_cost, req_civs)
+            self._auto_pay_mana(owner, eff_cost, req_civs, crystal_soul=spec.crystal_soul)
+        elif spec.ddd_alt_cost == 'TAP_FACE_DOWN_MANA_3':
+            fd_untapped = [c for c in owner.mana_zone if not c.tapped and owner.is_mana_face_down(c)]
+            if len(fd_untapped) < 3:
+                st.event_log.append(f'[{owner.name}] D・D・D不発: 《{chosen.name}》（アンタップの裏向きマナが3枚未満）')
+                return
+            for c in fd_untapped[:3]:
+                c.tapped = True
+            st.event_log.append('  -> D・D・Dコスト: 裏向きマナ3枚をタップ')
         elif spec.ddd_alt_cost == 'GRAVE_13':
             if len(owner.graveyard) < 13:
                 st.event_log.append(f'[{owner.name}] D・D・D不発: 《{chosen.name}》（墓地13枚未満のため不発）')
@@ -679,8 +1150,9 @@ class BattleEngine:
             owner.graveyard.append(chosen)
             self._apply_simple_card_effect(owner, chosen, None)
         else:
-            new_stack = self._enter_battle_zone(owner, chosen, evo_target=None)
-            self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_PLAY', source_card=chosen, source_stack_id=new_stack.instance_id)
+            new_stack = self._enter_battle_zone(owner, chosen, evo_target=None, from_zone='HAND' if src_zone == 'hand' else src_zone.upper())
+            if new_stack in owner.battle_zone:
+                self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_PLAY', source_card=new_stack.top_card, source_stack_id=new_stack.instance_id)
 
     def _resolve_rev_change_trigger(self, owner: PlayerZoneState, trig: TriggerEvent) -> None:
         st = self.state
@@ -691,6 +1163,7 @@ class BattleEngine:
             st.event_log.append(f'[{owner.name}] 革命チェンジ不発: 《{chosen.name}》（入れ替え条件を満たさないため手札にとどまる）')
             return
         owner.hand.remove(chosen)
+        self._restore_copied_card(attacker)
         owner.battle_zone.remove(attacker)
         owner.cannot_leave_until.pop(attacker.instance_id, None)
         for c in attacker.all_cards():
@@ -703,7 +1176,7 @@ class BattleEngine:
         st.event_log.append(f'[{owner.name}] 革命チェンジ解決: 《{attacker.top_card.name}》を手札に戻し《{chosen.name}》が攻撃を引き継ぐ')
         spec = get_compiled_spec(chosen.card_def)
         allow_fr = False
-        if spec.final_revolution and (not st.final_revolution_used_this_turn):
+        if (spec.final_revolution or spec.extreme_final_revolution) and (not st.final_revolution_used_this_turn):
             st.final_revolution_used_this_turn = True
             allow_fr = True
         self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_PLAY', source_card=chosen, source_stack_id=new_stack.instance_id, payload={'allow_final_revolution': allow_fr})
@@ -723,19 +1196,17 @@ class BattleEngine:
                     defender.graveyard.append(c)
                 st.event_log.append(f'  -> ターボラッシュ(QA 48037): {stack.top_card.name}効果で相手の手札{disc_n}枚をすべて捨てさせた')
             for gear in owner.battle_zone:
-                if gear.is_cross_gear and (not gear.is_sealed) and (gear.crossed_to_id == stack.instance_id):
-                    if get_compiled_spec(gear.top_card.card_def).cross_gear_recross_on_attack:
-                        others = [s for s in owner.battle_zone if s is not stack and s.is_creature and (not s.is_sealed)]
-                        if others:
-                            gear.crossed_to_id = others[0].instance_id
-                            st.event_log.append(f'  -> クロスギア攻撃時能力: 《{gear.top_card.name}》を《{others[0].top_card.name}》に無料クロス')
+                if gear.is_cross_gear and (not gear.is_sealed) and (gear.crossed_to_id == stack.instance_id) and get_compiled_spec(gear.top_card.card_def).cross_gear_recross_on_attack:
+                    others = [s for s in owner.battle_zone if s is not stack and s.is_creature and (not s.is_sealed)]
+                    if others:
+                        gear.crossed_to_id = others[0].instance_id
+                        st.event_log.append(f'  -> クロスギア攻撃時能力: 《{gear.top_card.name}》を《{others[0].top_card.name}》に無料クロス')
         if cid == 'golgy_oger':
-            if stack is not None and stack.total_cards >= 10:
-                if not self._try_lose_replacement(defender, by_creature_attack=False):
-                    st.winner = owner.player_id
-                    st.win_reason = 'GOLGY_EXWIN'
-                    st.phase = 'GAME_OVER'
-                    st.event_log.append(f'★ [{owner.name}] ゴルギーオージャー10枚 EXWIN!')
+            if stack is not None and stack.total_cards >= 10 and (not self._try_lose_replacement(defender, by_creature_attack=False)):
+                st.winner = owner.player_id
+                st.win_reason = 'GOLGY_EXWIN'
+                st.phase = 'GAME_OVER'
+                st.event_log.append(f'★ [{owner.name}] ゴルギーオージャー10枚 EXWIN!')
             return
         if cid == 'ja_red':
             n = 4
@@ -752,6 +1223,31 @@ class BattleEngine:
             return
         if cid == 'genesis_golphan':
             self._start_target_opp_creature_choice(defender, dest='shield', source_card_name=trig.source_card.name, reason='創世竜 ゴルファウンデーション(攻撃時)', allow_pass=True, return_phase=ret_phase)
+            return
+        if stack is not None and get_compiled_spec(stack.top_card.card_def).kuon_geldo_attack_bottom_3:
+            opp_bz = [s for s in defender.battle_zone if not s.is_sealed and (not s.has_just_diver(st.global_turn))]
+            if opp_bz:
+                opp_bz.sort(key=lambda s: (-self._stack_effective_power(defender, s), -s.top_card.card_def.cost))
+                tgt = opp_bz[0]
+                if not self._has_leave_immunity(defender, tgt):
+                    self._restore_copied_card(tgt)
+                    defender.battle_zone.remove(tgt)
+                    defender.cannot_leave_until.pop(tgt.instance_id, None)
+                    for c in tgt.all_cards():
+                        c.tapped = False
+                        defender.deck.append(c)
+                    st.event_log.append(f'  -> クゥオーン・ゲルド攻撃時: 相手の《{tgt.top_card.name}》を山札の下へ')
+            if defender.hand:
+                hc = defender.hand.pop(0)
+                hc.tapped = False
+                defender.deck.append(hc)
+                st.event_log.append(f'  -> クゥオーン・ゲルド攻撃時: 相手の手札《{hc.name}》を山札の下へ')
+            if defender.mana_zone:
+                mc = defender.mana_zone.pop()
+                defender.face_down_mana_uids.discard(mc.uid)
+                mc.tapped = False
+                defender.deck.append(mc)
+                st.event_log.append(f'  -> クゥオーン・ゲルド攻撃時: 相手のマナ《{mc.name}》を山札の下へ')
             return
         execute_triggered_effects(self, owner.player_id, trig.source_card.card_def, 'ON_ATTACK', source_stack=stack, source_card=trig.source_card, return_phase=ret_phase, return_decision_player=st.decision_player)
 
@@ -793,9 +1289,11 @@ class BattleEngine:
                     owner.deck.append(trig.source_card)
                 else:
                     owner.graveyard.append(trig.source_card)
+        elif trig.trigger_type == 'ST_PLUS_RESOLVE':
+            execute_st_plus_actions(self, owner.player_id, trig.source_card.card_def, source_stack=stack, return_phase=st.phase, return_decision_player=owner.player_id)
         elif trig.trigger_type == 'ON_DESTROY':
             execute_triggered_effects(self, owner.player_id, trig.source_card.card_def, 'ON_DESTROY', source_stack=None, source_card=trig.source_card, return_phase=ret_phase, return_decision_player=st.decision_player)
-        elif trig.trigger_type in ('ON_ATTACK_END', 'ON_TURN_START', 'ON_TURN_END', 'ON_OPP_TURN_END', 'ON_TAP', 'ON_UNTAP', 'ON_BLOCK', 'ON_BREAK', 'ON_OPP_ATTACK', 'ON_OPP_BLOCK'):
+        elif trig.trigger_type in ('ON_ATTACK_END', 'ON_TURN_START', 'ON_TURN_END', 'ON_OPP_TURN_END', 'ON_TAP', 'ON_UNTAP', 'ON_BLOCK', 'ON_BREAK', 'ON_OPP_ATTACK', 'ON_OPP_BLOCK', 'ON_SHIELD_LEAVE', 'ON_OPP_PLAY', 'ON_OPP_DESTROY', 'ON_BATTLE_WIN', 'ON_SHIELD_ADD', 'ON_GRAVE_PUT', 'ON_ALLY_DESTROY', 'ON_UNDER_LEAVE', 'ON_CAST_SPELL', 'ON_OPP_DISCARD', 'ON_MANA_PUT', 'ON_OPP_FREE_PLAY', 'ON_TARGETED', 'ON_GRAVE_LEAVE', 'ON_BLOCKED', 'ON_OPP_SHIELD_LEAVE', 'ON_SELF_DISCARD', 'ON_DRAW', 'ON_MILL', 'ON_OTHER_LEAVE', 'ON_BATTLE', 'ON_EVOLVE'):
             execute_triggered_effects(self, owner.player_id, trig.source_card.card_def, trig.trigger_type, source_stack=stack, source_card=trig.source_card, return_phase=ret_phase, return_decision_player=st.decision_player)
 
     def _drain_pending_triggers(self, *, ap_only: bool=False) -> bool:
@@ -1038,6 +1536,64 @@ class BattleEngine:
                 self._enqueue_trigger(owner_id=me.player_id, trigger_type='REV_CHANGE_RESOLVE', source_card=chosen, payload={'attacker_id': attacker_id})
             self._step_resolve_attack_triggers_ap(me, opp, attacker_id, target_id)
             return
+        if effect_id == 'STAY_BURST_DISCARD':
+            chosen = pc.candidates[act['index']]
+            stack_id = pc.meta.get('stay_burst_stack_id')
+            if chosen in me.hand:
+                me.hand.remove(chosen)
+                chosen.tapped = False
+                me.graveyard.append(chosen)
+                st.event_log.append(f'  -> ステイ・バーストコスト: 《{chosen.name}》を手札から捨てた')
+            self._finish_effect_choice(pc)
+            if stack_id is not None:
+                sb_stack = me.find_stack(int(stack_id))
+                if sb_stack is not None:
+                    self._cast_twinpact_spell_in_place(me, sb_stack)
+            return
+        if effect_id == 'INTERRUPT_COUNTERATTACK':
+            if act['kind'] == 'PASS':
+                st.event_log.append(f'[{me.name}] 逆転撃宣言なし')
+                self._finish_effect_choice(pc)
+                return
+            chosen = pc.candidates[act['index']]
+            if chosen in me.hand:
+                sp = get_compiled_spec(chosen.card_def)
+                ca_cost = sp.counterattack_cost if sp.counterattack_cost is not None else chosen.card_def.cost
+                ca_civs = sp.counterattack_civs
+                if can_pay_cost(me.mana_zone, me.mana_table, ca_cost, ca_civs):
+                    self._auto_pay_mana(me, ca_cost, ca_civs)
+                    me.hand.remove(chosen)
+                    me.spells_cast_this_turn += 1
+                    st.counterattack_used_this_turn = True
+                    st.resolving_zone.append(chosen)
+                    st.event_log.append(f'[{me.name}] 逆転撃発動: 《{chosen.name}》（コスト{ca_cost}）')
+                    self._enqueue_trigger(owner_id=me.player_id, trigger_type='SPELL_RESOLVE', source_card=chosen)
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'INTERRUPT_NINJA_CHANGE':
+            if act['kind'] == 'PASS':
+                st.event_log.append(f'[{me.name}] ニンジャ・チェンジ宣言なし')
+                self._finish_effect_choice(pc)
+                return
+            idx = act['index']
+            chosen = pc.candidates[idx]
+            swap_id = pc.target_instance_ids[idx]
+            swap_stk = me.find_stack(swap_id) if swap_id is not None else None
+            if chosen in me.hand and swap_stk is not None and (swap_stk in me.battle_zone):
+                me.hand.remove(chosen)
+                self._restore_copied_card(swap_stk)
+                me.battle_zone.remove(swap_stk)
+                me.cannot_leave_until.pop(swap_stk.instance_id, None)
+                for sc in swap_stk.all_cards():
+                    sc.tapped = False
+                    me.hand.append(sc)
+                st.ninja_strike_used_this_attack = True
+                new_stack = self._enter_battle_zone(me, chosen, evo_target=None, from_zone='HAND')
+                st.event_log.append(f'[{me.name}] ニンジャ・チェンジ発動: 《{swap_stk.top_card.name}》を手札に戻し《{chosen.name}》を出した')
+                if new_stack in me.battle_zone:
+                    self._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=new_stack.top_card, source_stack_id=new_stack.instance_id)
+            self._finish_effect_choice(pc)
+            return
         if effect_id == 'INTERRUPT_NINJA_STRIKE':
             if act['kind'] == 'PASS':
                 st.event_log.append(f'[{me.name}] ニンジャ・ストライク宣言なし')
@@ -1087,8 +1643,12 @@ class BattleEngine:
                 else:
                     me.spells_cast_this_turn += 1
                     st.resolving_zone.append(chosen)
+                    _st_sp = get_compiled_spec(chosen.card_def)
+                    is_st_plus = (_st_sp.shield_trigger_plus or _st_sp.super_shield_trigger) and len(me.shields) == 0
                     st.event_log.append(f'[{me.name}] S・トリガー発動: 《{chosen.name}》')
                     self._enqueue_trigger(owner_id=me.player_id, trigger_type='SPELL_RESOLVE', source_card=chosen)
+                    if is_st_plus:
+                        self._enqueue_trigger(owner_id=me.player_id, trigger_type='ST_PLUS_RESOLVE', source_card=chosen)
             elif chosen.card_def.card_type == CardType.CASTLE:
                 st.event_log.append(f'[{me.name}] S・トリガー発動(G城): 《{chosen.name}》')
                 me.shields.append(chosen)
@@ -1101,7 +1661,11 @@ class BattleEngine:
                 else:
                     st.event_log.append(f'[{me.name}] S・トリガー発動: 《{chosen.name}》')
                     new_stack = self._enter_battle_zone(me, chosen, evo_target=None)
+                    _st_sp = get_compiled_spec(chosen.card_def)
+                    is_st_plus = (_st_sp.shield_trigger_plus or _st_sp.super_shield_trigger) and len(me.shields) == 0
                     self._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=chosen, source_stack_id=new_stack.instance_id)
+                    if is_st_plus:
+                        self._enqueue_trigger(owner_id=me.player_id, trigger_type='ST_PLUS_RESOLVE', source_card=chosen, source_stack_id=new_stack.instance_id)
             else:
                 me.hand.append(chosen)
             if remaining_broken:
@@ -1379,13 +1943,30 @@ class BattleEngine:
         if st.phase != 'GAME_OVER':
             st.phase = next_phase
 
+    def _apply_summon_cost_discounts(self, me: PlayerZoneState, card: CardInstance, use_gamma: bool, inro_stack: ElementStack | None) -> None:
+        st = self.state
+        if card.card_def.card_type == CardType.CREATURE and me.next_creature_cost_discount > 0:
+            me.next_creature_cost_discount = 0
+        if use_gamma and me.shields:
+            sh = self._pop_shield_card(me, 0, to_hand=False, allow_st=False)
+            if sh is not None:
+                sh.tapped = False
+                me.graveyard.append(sh)
+                me.gamma_discount_used_turn = me.turn_count
+                st.event_log.append(f'  -> 邪具 ガンマ＝ガンマ効果: シールド《{sh.name}》を墓地に置き召喚コスト-2')
+        if inro_stack is not None and inro_stack in me.battle_zone:
+            st.event_log.append('  -> インロー＝ゼッテルロー効果: 自身を破壊してアビスの召喚コスト-2')
+            self._destroy_stack(me, inro_stack, defer_triggers=True)
+
     def _resolve_play_card(self, me: PlayerZoneState, hand_idx: int, evo_id: int | None) -> None:
         st = self.state
         card = me.hand[hand_idx]
         evo_target = me.find_stack(evo_id) if evo_id is not None else None
-        cost, civs = self._compute_cost(me, card, evo_target)
-        self._auto_pay_mana(me, cost, civs)
+        spec = get_compiled_spec(card.card_def)
+        cost, civs, use_gamma, inro_stack = self._compute_effective_summon_cost(me, card, evo_target)
+        self._auto_pay_mana(me, cost, civs, crystal_soul=spec.crystal_soul)
         me.hand.pop(hand_idx)
+        self._apply_summon_cost_discounts(me, card, use_gamma, inro_stack)
         cd = card.card_def
         st.event_log.append(f'[{me.name}] プレイ: {cd.name}（コスト{cost}）')
         if cd.card_type == CardType.SPELL:
@@ -1395,7 +1976,14 @@ class BattleEngine:
             if card in st.resolving_zone:
                 st.resolving_zone.remove(card)
                 card.tapped = False
-                me.graveyard.append(card)
+                if spec.charger:
+                    self._put_to_mana(me, card)
+                    st.event_log.append(f'  -> チャージャー: 《{cd.name}》をマナゾーンに置いた')
+                elif spec.recycle:
+                    me.deck.append(card)
+                    st.event_log.append(f'  -> リサイクル: 《{cd.name}》を山札の下に置いた')
+                else:
+                    me.graveyard.append(card)
             self._check_state_based_actions()
             if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
                 self._drain_pending_triggers()
@@ -1410,12 +1998,14 @@ class BattleEngine:
             if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
                 self._drain_pending_triggers()
             return
-        stack = self._enter_battle_zone(me, card, evo_target=evo_target)
+        stack = self._enter_battle_zone(me, card, evo_target=evo_target, from_zone='HAND')
+        eff_card = stack.top_card
         if any((t.trigger_type == 'HAND_TRIGGER' for t in st.pending_triggers)):
-            self._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=card, source_stack_id=stack.instance_id)
+            self._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=eff_card, source_stack_id=stack.instance_id)
             self._drain_pending_triggers()
             return
-        self._apply_simple_card_effect(me, card, stack)
+        if stack in me.battle_zone:
+            self._apply_simple_card_effect(me, eff_card, stack)
         self._check_state_based_actions()
         if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
             self._drain_pending_triggers()
@@ -1443,6 +2033,138 @@ class BattleEngine:
         if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
             self._drain_pending_triggers()
 
+    def _resolve_night_rush(self, me: PlayerZoneState, grave_idx: int) -> None:
+        st = self.state
+        card = me.graveyard[grave_idx]
+        nr = self._effective_night_rush(me, card)
+        if nr is None:
+            return
+        nr_cost, nr_civs = nr
+        self._auto_pay_mana(me, nr_cost, nr_civs)
+        me.graveyard.pop(grave_idx)
+        card.tapped = False
+        new_stack = self._enter_battle_zone(me, card, evo_target=None, from_zone='GRAVE')
+        me.sa_granted_ids.add(new_stack.instance_id)
+        if new_stack.instance_id not in me.return_to_deck_bottom_eot_ids:
+            me.return_to_deck_bottom_eot_ids.append(new_stack.instance_id)
+        st.event_log.append(f'[{me.name}] ナイトラッシュ: 墓地から《{card.name}》を召喚（コスト{nr_cost}・このターン攻撃可・ターン終了時山札下）')
+        self._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=card, source_stack_id=new_stack.instance_id)
+        self._check_state_based_actions()
+        if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+            self._drain_pending_triggers()
+
+    def _resolve_play_from_mana(self, me: PlayerZoneState, mana_idx: int) -> None:
+        st = self.state
+        card = me.mana_zone[mana_idx]
+        spec = get_compiled_spec(card.card_def)
+        used_self_summon = spec.self_mana_summon_min_grave is not None and spec.self_mana_summon_cost is not None and (len(me.graveyard) >= spec.self_mana_summon_min_grave) and self._can_pay_mana(me, spec.self_mana_summon_cost, spec.self_mana_summon_civs, exclude_uid=card.uid)
+        if used_self_summon:
+            cost = spec.self_mana_summon_cost
+            civs = spec.self_mana_summon_civs
+            use_gamma, inro_stack = (False, None)
+        else:
+            cost, civs, use_gamma, inro_stack = self._compute_effective_summon_cost(me, card, None, exclude_mana_uid=card.uid)
+        me.mana_zone.pop(mana_idx)
+        me.face_down_mana_uids.discard(card.uid)
+        if used_self_summon:
+            self._auto_pay_mana(me, cost, civs)
+        else:
+            self._auto_pay_mana(me, cost, civs, crystal_soul=spec.crystal_soul)
+            self._apply_summon_cost_discounts(me, card, use_gamma, inro_stack)
+            if card.uid in me.temp_summonable_uids:
+                me.temp_summonable_uids.discard(card.uid)
+            else:
+                me.mana_summon_used_turn = me.turn_count
+        card.tapped = False
+        st.event_log.append(f'[{me.name}] マナ召喚: 《{card.name}》（コスト{cost}）')
+        stack = self._enter_battle_zone(me, card, evo_target=None, from_zone='MANA')
+        if stack in me.battle_zone:
+            self._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=stack.top_card, source_stack_id=stack.instance_id)
+        self._check_state_based_actions()
+        if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+            self._drain_pending_triggers()
+
+    def _resolve_play_from_grave(self, me: PlayerZoneState, grave_idx: int) -> None:
+        st = self.state
+        card = me.graveyard[grave_idx]
+        spec = get_compiled_spec(card.card_def)
+        cost, civs, use_gamma, inro_stack = self._compute_effective_summon_cost(me, card, None)
+        self._auto_pay_mana(me, cost, civs, crystal_soul=spec.crystal_soul)
+        me.graveyard.pop(grave_idx)
+        me.temp_summonable_uids.discard(card.uid)
+        self._apply_summon_cost_discounts(me, card, use_gamma, inro_stack)
+        card.tapped = False
+        is_ar = spec.abyss_rush and card.uid not in me.temp_summonable_uids
+        if is_ar:
+            st.event_log.append(f'[{me.name}] アビスラッシュ: 墓地から《{card.name}》を召喚（コスト{cost}）')
+        else:
+            st.event_log.append(f'[{me.name}] 墓地召喚: 《{card.name}》（コスト{cost}）')
+        stack = self._enter_battle_zone(me, card, evo_target=None, from_zone='GRAVE')
+        if is_ar and stack in me.battle_zone:
+            me.sa_granted_ids.add(stack.instance_id)
+            if stack.instance_id not in me.return_to_deck_bottom_eot_ids:
+                me.return_to_deck_bottom_eot_ids.append(stack.instance_id)
+        if stack in me.battle_zone:
+            self._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=stack.top_card, source_stack_id=stack.instance_id)
+        self._check_state_based_actions()
+        if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+            self._drain_pending_triggers()
+
+    def _resolve_dimension_combine(self, me: PlayerZoneState) -> None:
+        st = self.state
+        cells = self._has_dimension_cells_ready(me)
+        if cells is None:
+            return
+        self._auto_pay_mana(me, 1, Civ.DARKNESS)
+        for c in cells:
+            me.graveyard.remove(c)
+        kuon_def = make_kuon_geldo_card_def()
+        kuon_inst = CardInstance(uid=cells[0].uid, card_def=kuon_def, tapped=False)
+        stack = self._enter_battle_zone(me, kuon_inst, evo_target=None, from_zone='GRAVE')
+        stack.under_cards.extend(cells[1:])
+        st.event_log.append(f'[{me.name}] ディメンジョン・セル合体召喚: 墓地の4種を合体させ《境界主クゥオーン・ゲルド》を召喚！')
+        self._check_state_based_actions()
+        if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+            self._drain_pending_triggers()
+
+    def _cast_twinpact_spell_in_place(self, me: PlayerZoneState, stack: ElementStack) -> None:
+        st = self.state
+        cd = stack.top_card.card_def
+        sp_name = cd.spell_side_name or cd.name
+        sp_cost = cd.spell_side_cost if cd.spell_side_cost is not None else cd.cost
+        sp_civs = cd.spell_side_civs if cd.spell_side_cost is not None else cd.civs
+        me.spells_cast_this_turn += 1
+        st.event_log.append(f'[{me.name}] ステイ・バースト詠唱: 《{sp_name}》（バトルゾーンに置いたまま無料詠唱）')
+        spell_view = CardDef(card_id=cd.card_id, numeric_id=cd.numeric_id, name=sp_name, card_type=CardType.SPELL, civs=sp_civs, cost=sp_cost, text=cd.spell_side_text or cd.text)
+        spell_inst = CardInstance(uid=stack.top_card.uid, card_def=spell_view, tapped=False)
+        execute_triggered_effects(self, me.player_id, spell_view, 'SPELL_RESOLVE', source_stack=stack, source_card=spell_inst, return_phase=st.phase, return_decision_player=me.player_id)
+        self._check_state_based_actions()
+        if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+            self._drain_pending_triggers()
+
+    def _resolve_stay_burst(self, me: PlayerZoneState, bz_idx: int) -> None:
+        st = self.state
+        stack = me.battle_zone[bz_idx]
+        self._set_stack_tapped(me, stack, True)
+        if len(me.hand) == 1:
+            discarded = me.hand.pop(0)
+            discarded.tapped = False
+            me.graveyard.append(discarded)
+            st.event_log.append(f'  -> ステイ・バーストコスト: 《{discarded.name}》を手札から捨てた')
+            self._cast_twinpact_spell_in_place(me, stack)
+            return
+        self._open_effect_choice(PendingChoice(effect_id='STAY_BURST_DISCARD', choice_kind='SELECT_CARD', source_card_name=stack.top_card.name, prompt=f'ステイ・バースト({stack.top_card.name}): 捨てる手札を1枚選んでください', candidates=list(me.hand), target_instance_ids=[None] * len(me.hand), candidate_labels=[f'[捨てる] {c.name}' for c in me.hand], allow_pass=False, return_phase='MAIN', meta={'stay_burst_stack_id': stack.instance_id}, owner_id=me.player_id, return_decision_player=me.player_id))
+
+    def _find_counterattack_candidates(self, defender: PlayerZoneState) -> list[CardInstance]:
+        if self.state.counterattack_used_this_turn or not self._can_player_cast_spell(defender):
+            return []
+        cands: list[CardInstance] = []
+        for c in defender.hand:
+            sp = get_compiled_spec(c.card_def)
+            if sp.counterattack_cost is not None and can_pay_cost(defender.mana_zone, defender.mana_table, sp.counterattack_cost, sp.counterattack_civs):
+                cands.append(c)
+        return cands
+
     def _find_hand_trigger_candidates(self, me: PlayerZoneState) -> list[CardInstance]:
         st = self.state
         if st.elements_entered_this_turn[me.player_id] < 4:
@@ -1452,6 +2174,40 @@ class BattleEngine:
         if len(me.battle_zone) >= MAX_BZ_SLOTS:
             return []
         return [c for c in me.hand if c.card_id == 'genesis_golphan']
+
+    def _is_stack_unblockable(self, stack: ElementStack) -> bool:
+        sp = get_compiled_spec(stack.top_card.card_def)
+        if sp.unblockable:
+            return True
+        return any((get_compiled_spec(uc.card_def).ssx_unblockable for uc in stack.under_cards))
+
+    def _battle_power_for(self, owner: PlayerZoneState, s: ElementStack, *, attacking: bool=False, blocking: bool=False) -> int:
+        pw = self._stack_effective_power(owner, s)
+        sp = get_compiled_spec(s.top_card.card_def)
+        pw += sp.battle_power_bonus
+        if attacking:
+            pw += sp.power_attacker
+        if blocking:
+            pw += sp.powered_blocker
+        return pw
+
+    def _has_meta_no_non_hand_enter(self, opp: PlayerZoneState) -> bool:
+        return any((not s.is_sealed and get_compiled_spec(s.top_card.card_def).meta_no_non_hand_enter for s in opp.battle_zone))
+
+    def _has_must_attack_creature(self, player: PlayerZoneState) -> bool:
+        return any((self._can_attack_now(player, s) and get_compiled_spec(s.top_card.card_def).must_attack for s in player.battle_zone))
+
+    def _must_be_attacked_targets(self, opp: PlayerZoneState) -> list[ElementStack]:
+        return [s for s in opp.battle_zone if s.is_creature and (not s.is_sealed) and s.tapped and get_compiled_spec(s.top_card.card_def).must_be_attacked]
+
+    def _can_use_shield_saber(self, defender: PlayerZoneState) -> ElementStack | None:
+        return next((s for s in defender.battle_zone if not s.is_sealed and get_compiled_spec(s.top_card.card_def).shield_saber), None)
+
+    def _check_static_board_traits(self, me: PlayerZoneState, stack: ElementStack) -> None:
+        sp = get_compiled_spec(stack.top_card.card_def)
+        if sp.may_enter_tapped and (not stack.tapped):
+            pass
+        _ = (sp.peek_top_deck, sp.rinne_infinity, sp.space_charge_civs, sp.chokon_raid, sp.j_big, sp.j_change, sp.fushigiverse_cost, sp.fushigiverse_civs, sp.galaxhield_cost, sp.galaxhield_civs, sp.vividraw_cost, sp.vividraw_civs, sp.buzzrender_cost, sp.buzzrender_civs, sp.mugen_climb, sp.majik_bomber, sp.bad_cost_minus, sp.attack_chance_cond, sp.rev_zero_trigger, sp.shield_go, sp.eternal_omega, sp.soul_shift, sp.kizuna, sp.shield_force, sp.conditional_shield_trigger, sp.cast_from_mana, sp.win_all_battles, sp.must_be_chosen, sp.opp_cant_attack_player, sp.summon_from_deck_top, sp.opp_no_creature_on_attack, sp.conditional_leave_immunity, sp.grant_all_creatures_blocker, sp.grant_shield_st, sp.ssx_grant_mana_summon, sp.ssx_grant_grave_summon, sp.ssx_spell_untargetable, sp.ssx_leave_tap_replace, sp.ssx_leave_to_mana_replace, sp.ssx_leave_shield_to_hand, sp.ssx_grant_shield_st, sp.ssx_on_evolve_mach_fighter, sp.ssx_shield_leave_under_to_grave, sp.ssx_counter_non_creature_to_mana, sp.g_zero_cond, sp.alt_summon_cost, sp.alt_summon_civs, sp.opp_enters_tapped, sp.enters_tapped, sp.can_attack_untapped, sp.opp_must_attack, sp.indestructible_in_battle, sp.opp_trigger_lock, sp.opp_deck_lock, sp.opp_cost_tax, sp.opp_max_breakers, sp.opp_turn_power_bonus, sp.shield_burn_on_break, sp.mana_charge_from_grave, sp.grant_tapped_slayer, sp.grant_shield_saber_all, sp.evolve_any_civ, sp.double_mana_value, sp.draw_replacement, sp.discard_replacement_play, sp.opp_choice_steal, sp.battle_redirect_self, sp.summon_restriction, sp.shield_break_redirect, sp.opp_enter_replacement_dest, sp.power_mod_dynamic, sp.ddd_cost_reduction, sp.evo_cost_reduction)
 
     def _has_leave_immunity(self, owner: PlayerZoneState, stack: ElementStack) -> bool:
         until = owner.cannot_leave_until.get(stack.instance_id)
@@ -1484,6 +2240,11 @@ class BattleEngine:
                     c.tapped = False
                     opp.hand.append(c)
                 dest_jp = '手札'
+            elif dest == 'deck_bottom':
+                for c in moved:
+                    c.tapped = False
+                    opp.deck.append(c)
+                dest_jp = '山札の下'
             else:
                 for c in moved:
                     c.tapped = False
@@ -1503,9 +2264,35 @@ class BattleEngine:
                 self._put_to_mana(opp, top)
             elif dest == 'hand':
                 opp.hand.append(top)
+            elif dest == 'deck_bottom':
+                opp.deck.append(top)
             else:
                 opp.graveyard.append(top)
             self.state.event_log.append(f'  -> スター進化置換(CR 813): 《{top.name}》のみ移動し下の《{new_top.name}》が場に残る（{reason}）')
+            return
+        if t_spec.eternal_k:
+            face_up_mana = [c for c in opp.mana_zone if not opp.is_mana_face_down(c)]
+            if face_up_mana:
+                flip_c = face_up_mana[-1]
+                opp.face_down_mana_uids.add(flip_c.uid)
+                self.state.event_log.append(f'  -> エターナル・Κ置換: マナ《{flip_c.name}》を裏向きにして《{target.top_card.name}》は場にとどまる（{reason}）')
+                return
+        if t_spec.leave_or_lose_replace_mana_to_grave > 0 and len(opp.mana_zone) >= t_spec.leave_or_lose_replace_mana_to_grave:
+            n_m = t_spec.leave_or_lose_replace_mana_to_grave
+            for _ in range(n_m):
+                mc = opp.mana_zone.pop()
+                opp.face_down_mana_uids.discard(mc.uid)
+                mc.tapped = False
+                opp.graveyard.append(mc)
+            self.state.event_log.append(f'  -> {target.top_card.name}置換: マナ{n_m}枚を墓地に置き場にとどまる（{reason}）')
+            return
+        if t_spec.leave_or_lose_replace_grave_to_deck_bottom > 0 and len(opp.graveyard) >= t_spec.leave_or_lose_replace_grave_to_deck_bottom:
+            n_g = t_spec.leave_or_lose_replace_grave_to_deck_bottom
+            for _ in range(n_g):
+                gc = opp.graveyard.pop()
+                gc.tapped = False
+                opp.deck.append(gc)
+            self.state.event_log.append(f'  -> {target.top_card.name}置換: 墓地{n_g}枚を山札の下に置き場にとどまる（{reason}）')
             return
         if target.top_card.card_id == 'dm25rp4_or1' and len(opp.deck) >= 5:
             milled = [opp.deck.pop(0) for _ in range(5)]
@@ -1513,6 +2300,7 @@ class BattleEngine:
             self.state.event_log.append(f'  -> {target.top_card.name}置換: 山札上5枚を墓地に置き場にとどまる（{reason}）')
             return
         if target in opp.battle_zone:
+            self._restore_copied_card(target)
             opp.battle_zone.remove(target)
             opp.cannot_leave_until.pop(target.instance_id, None)
             for g in opp.battle_zone:
@@ -1534,6 +2322,11 @@ class BattleEngine:
                     c.tapped = False
                     opp.hand.append(c)
                 self.state.event_log.append(f'  -> {reason}: {target.top_card.name} を手札に戻した')
+            elif dest == 'deck_bottom':
+                for c in all_c:
+                    c.tapped = False
+                    opp.deck.append(c)
+                self.state.event_log.append(f'  -> {reason}: {target.top_card.name} を山札の下に置いた')
 
     def _remove_opp_element(self, actor: PlayerZoneState, opp: PlayerZoneState, dest: str, reason: str) -> None:
         st = self.state
@@ -1747,6 +2540,21 @@ class BattleEngine:
             else:
                 c.tapped = False
                 defender.hand.append(c)
+        if attacker is not None:
+            atk_spec = get_compiled_spec(attacker.top_card.card_def)
+            if atk_spec.on_break_revive_abyss_max_cost is not None and len(attacker_player.battle_zone) < MAX_BZ_SLOTS and self._can_player_play_creature(attacker_player):
+                max_c = atk_spec.on_break_revive_abyss_max_cost
+                elig = [c for c in attacker_player.graveyard if c.card_def.card_type == CardType.CREATURE and self._is_abyss_card(c.card_def) and (c.card_def.cost <= max_c)]
+                if elig:
+                    rev = max(elig, key=lambda c: (c.card_def.cost, c.card_def.power))
+                    attacker_player.graveyard.remove(rev)
+                    rev.tapped = False
+                    rev_stack = self._enter_battle_zone(attacker_player, rev, evo_target=None)
+                    attacker_player.sa_granted_ids.add(rev_stack.instance_id)
+                    if rev_stack.instance_id not in attacker_player.return_to_deck_bottom_eot_ids:
+                        attacker_player.return_to_deck_bottom_eot_ids.append(rev_stack.instance_id)
+                    st.event_log.append(f'  -> {attacker.top_card.name}ブレイク時効果: 墓地から《{rev.name}》を蘇生（このターン攻撃可・ターン終了時山札下）')
+                    self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='ON_PLAY', source_card=rev, source_stack_id=rev_stack.instance_id)
         if attacker is not None and self._has_dsl_trigger(attacker.top_card.card_def, 'ON_BREAK'):
             self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='ON_BREAK', source_card=attacker.top_card, source_stack_id=attacker.instance_id)
         if not special_broken:
@@ -1775,9 +2583,8 @@ class BattleEngine:
                 has_ddd = cd.ddd_cost is not None or spec.ddd_cost is not None or spec.ddd_alt_cost is not None
                 if not has_ddd:
                     continue
-                if spec.ddd_requires_mana_civs != Civ.NONE:
-                    if mana_civs & spec.ddd_requires_mana_civs != spec.ddd_requires_mana_civs:
-                        continue
+                if spec.ddd_requires_mana_civs != Civ.NONE and mana_civs & spec.ddd_requires_mana_civs != spec.ddd_requires_mana_civs:
+                    continue
                 cands.append((c, zone_tag))
         return cands
 
@@ -1818,6 +2625,26 @@ class BattleEngine:
             cands.append(c)
         return cands
 
+    def _find_ninja_change_candidates(self, player: PlayerZoneState) -> list[tuple[CardInstance, ElementStack]]:
+        if self.state.ninja_strike_used_this_attack:
+            return []
+        pairs: list[tuple[CardInstance, ElementStack]] = []
+        for c in player.hand:
+            spec = get_compiled_spec(c.card_def)
+            if spec.ninja_change_cost is None:
+                continue
+            if c.card_def.is_dream and any((s.top_card.card_id == c.card_id for s in player.battle_zone)):
+                continue
+            for s in player.battle_zone:
+                if not self._is_stack_creature(player, s) or s.is_sealed or self._has_leave_immunity(player, s):
+                    continue
+                if s.top_card.card_def.cost < spec.ninja_change_cost:
+                    continue
+                races_joined = ' '.join(s.top_card.card_def.races)
+                if 'メカ' in races_joined or 'シノビ' in races_joined:
+                    pairs.append((c, s))
+        return pairs
+
     def _resolve_attack_declare(self, attacker_player: PlayerZoneState, bz_idx: int, target_id: int | None=None) -> None:
         st = self.state
         attacker = attacker_player.battle_zone[bz_idx]
@@ -1832,7 +2659,10 @@ class BattleEngine:
             st.event_log.append(f'[{attacker_player.name}] プレイヤー攻撃: {attacker.top_card.name}')
         self._set_stack_tapped(attacker_player, attacker, True)
         atk_cid = attacker.top_card.card_id
-        if atk_cid in _HANDCRAFTED_ON_ATTACK_IDS or (atk_cid != 'yamata_snake' and self._has_dsl_trigger(attacker.top_card.card_def, 'ON_ATTACK')):
+        atk_sp = get_compiled_spec(attacker.top_card.card_def)
+        if atk_sp.smash_burst and (attacker.top_card.card_def.spell_side_text or attacker.top_card.card_def.spell_side_cost is not None):
+            self._cast_twinpact_spell_in_place(attacker_player, attacker)
+        if atk_cid in _HANDCRAFTED_ON_ATTACK_IDS or atk_sp.kuon_geldo_attack_bottom_3 or (atk_cid != 'yamata_snake' and self._has_dsl_trigger(attacker.top_card.card_def, 'ON_ATTACK')):
             self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='ON_ATTACK', source_card=attacker.top_card, source_stack_id=attacker.instance_id, payload={'attacker_id': attacker.instance_id, 'target_id': target_id})
         if attacker.entered_turn == attacker_player.turn_count:
             for ys in attacker_player.battle_zone:
@@ -1899,6 +2729,14 @@ class BattleEngine:
         ns_cands = self._find_ninja_strike_candidates(defender)
         if ns_cands:
             self._open_effect_choice(PendingChoice(effect_id='INTERRUPT_NINJA_STRIKE', choice_kind='SELECT_CARD', source_card_name=ns_cands[0].name, prompt='ウラ・ニンジャ・ストライク宣言: コストを支払わず召喚するシノビを選んでください（任意）', candidates=ns_cands, target_instance_ids=[None] * len(ns_cands), candidate_labels=[f'[ニンジャ・ストライク] {c.name}' for c in ns_cands], allow_pass=True, pass_label='使わない', return_phase='ATTACK_DECLARE', meta={'interrupt_type': 'NINJA_STRIKE', 'resume_stage': 'AFTER_NS_PRE_BLOCK', 'attacker_id': attacker.instance_id, 'target_id': target_id}, owner_id=defender.player_id, return_decision_player=attacker_player.player_id))
+            return
+        nc_pairs = self._find_ninja_change_candidates(defender)
+        if nc_pairs:
+            self._open_effect_choice(PendingChoice(effect_id='INTERRUPT_NINJA_CHANGE', choice_kind='SELECT_CARD', source_card_name=nc_pairs[0][0].name, prompt='ニンジャ・チェンジ宣言: バトルゾーンのメカ/シノビと入れ替えるカードを選んでください（任意）', candidates=[c for c, _ in nc_pairs], target_instance_ids=[s.instance_id for _, s in nc_pairs], candidate_labels=[f'[ニンジャ・チェンジ] {c.name} ⇄ {s.top_card.name}' for c, s in nc_pairs], allow_pass=True, pass_label='ニンジャ・チェンジしない', return_phase='ATTACK_DECLARE', meta={'interrupt_type': 'NINJA_CHANGE', 'resume_stage': 'AFTER_NS_PRE_BLOCK', 'attacker_id': attacker.instance_id, 'target_id': target_id}, owner_id=defender.player_id, return_decision_player=attacker_player.player_id))
+            return
+        ca_cands = self._find_counterattack_candidates(defender)
+        if ca_cands:
+            self._open_effect_choice(PendingChoice(effect_id='INTERRUPT_COUNTERATTACK', choice_kind='SELECT_CARD', source_card_name=ca_cands[0].name, prompt='逆転撃宣言: コストを支払って唱える逆転撃呪文を選んでください（任意）', candidates=ca_cands, target_instance_ids=[None] * len(ca_cands), candidate_labels=[f'[逆転撃] {c.name}（コスト{get_compiled_spec(c.card_def).counterattack_cost}）' for c in ca_cands], allow_pass=True, pass_label='逆転撃を使わない', return_phase='ATTACK_DECLARE', meta={'interrupt_type': 'COUNTERATTACK', 'resume_stage': 'AFTER_NS_PRE_BLOCK', 'attacker_id': attacker.instance_id, 'target_id': target_id}, owner_id=defender.player_id, return_decision_player=attacker_player.player_id))
             return
         if st.pending_triggers:
             st.post_triggers_continuation = {'resume_stage': 'AFTER_NAP_ATTACK_TRIGGERS', 'attacker_id': attacker.instance_id, 'target_id': target_id}
@@ -1987,6 +2825,10 @@ class BattleEngine:
         if atk_ns_cands:
             self._open_effect_choice(PendingChoice(effect_id='INTERRUPT_NINJA_STRIKE', choice_kind='SELECT_CARD', source_card_name=atk_ns_cands[0].name, prompt='ウラ・ニンジャ・ストライク宣言（相手ブロック時）: 無料召喚するシノビを選んでください（任意）', candidates=atk_ns_cands, target_instance_ids=[None] * len(atk_ns_cands), candidate_labels=[f'[ニンジャ・ストライク] {c.name}' for c in atk_ns_cands], allow_pass=True, pass_label='使わない', return_phase='ATTACK_DECLARE', meta={'interrupt_type': 'NINJA_STRIKE', 'resume_stage': 'AFTER_NS_BLOCKED', 'attacker_id': attacker.instance_id, 'blocker_id': blocker.instance_id}, owner_id=attacker_player.player_id, return_decision_player=attacker_player.player_id))
             return
+        atk_nc_pairs = self._find_ninja_change_candidates(attacker_player)
+        if atk_nc_pairs:
+            self._open_effect_choice(PendingChoice(effect_id='INTERRUPT_NINJA_CHANGE', choice_kind='SELECT_CARD', source_card_name=atk_nc_pairs[0][0].name, prompt='ニンジャ・チェンジ宣言（相手ブロック時）: 入れ替えるカードを選んでください（任意）', candidates=[c for c, _ in atk_nc_pairs], target_instance_ids=[s.instance_id for _, s in atk_nc_pairs], candidate_labels=[f'[ニンジャ・チェンジ] {c.name} ⇄ {s.top_card.name}' for c, s in atk_nc_pairs], allow_pass=True, pass_label='ニンジャ・チェンジしない', return_phase='ATTACK_DECLARE', meta={'interrupt_type': 'NINJA_CHANGE', 'resume_stage': 'AFTER_NS_BLOCKED', 'attacker_id': attacker.instance_id, 'blocker_id': blocker.instance_id}, owner_id=attacker_player.player_id, return_decision_player=attacker_player.player_id))
+            return
         if st.pending_triggers:
             st.post_triggers_continuation = {'resume_stage': 'AFTER_NS_BLOCKED', 'attacker_id': attacker.instance_id, 'blocker_id': blocker.instance_id}
             if self._drain_pending_triggers():
@@ -2009,6 +2851,14 @@ class BattleEngine:
             self._set_stack_tapped(defender, guard, True)
             target = guard
             self.state.event_log.append(f'  -> スーパーガードマン(QA 48917): 《{guard.top_card.name}》をタップして代わりにバトル')
+        atk_spec = get_compiled_spec(attacker.top_card.card_def)
+        def_spec = get_compiled_spec(target.top_card.card_def)
+        if atk_spec.battle_send_to_abyss:
+            self._send_to_abyss(defender, target, f'{attacker.top_card.name}バトル置換')
+            return self._drain_pending_triggers()
+        if def_spec.battle_send_to_abyss:
+            self._send_to_abyss(attacker_player, attacker, f'{target.top_card.name}バトル置換')
+            return self._drain_pending_triggers()
         atk_p = self._stack_effective_power(attacker_player, attacker)
         def_p = self._stack_effective_power(defender, target)
         atk_slayer = self._stack_has_slayer(attacker)
@@ -2045,7 +2895,7 @@ class BattleEngine:
             st.phase = 'GAME_OVER'
             st.event_log.append(f'★ [{attacker_player.name}] ダイレクトアタック勝利！')
             return
-        brk = min(len(defender.shields), max(1, self._stack_breakers(attacker, st.global_turn, attacker_player.turn_count)))
+        brk = min(len(defender.shields), max(1, self._stack_breakers_for(attacker_player, attacker)))
         opened_st = self._break_shields(attacker_player, defender, brk, resume_meta={'resume_stage': 'AFTER_SHIELD_BREAK', 'attacker_id': attacker.instance_id}, attacker=attacker)
         if opened_st or st.phase == 'GAME_OVER':
             return
@@ -2079,6 +2929,64 @@ class BattleEngine:
             owner.graveyard.append(top)
             self.state.event_log.append(f'  -> スター進化置換(CR 813): 《{top.name}》のみ墓地へ、下の《{new_top.name}》は場に残る')
             return
+        if self._is_abyss_card(stack.top_card.card_def) and len(owner.hand) >= 2:
+            has_gard = any((s.is_creature and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).abyss_leave_discard_2 for s in owner.battle_zone))
+            if has_gard:
+                for _ in range(2):
+                    dc = owner.hand.pop()
+                    dc.tapped = False
+                    owner.graveyard.append(dc)
+                self.state.event_log.append(f'  -> アビスガルド＝ジャシン帝置換: 手札を2枚捨てて《{stack.top_card.name}》は場にとどまる')
+                return
+        if spec.eternal_k:
+            face_up_mana = [c for c in owner.mana_zone if not owner.is_mana_face_down(c)]
+            if face_up_mana:
+                flip_c = face_up_mana[-1]
+                owner.face_down_mana_uids.add(flip_c.uid)
+                self.state.event_log.append(f'  -> エターナル・Κ置換: マナ《{flip_c.name}》を裏向きにして《{stack.top_card.name}》は場にとどまる')
+                return
+        if stack.under_cards and any((get_compiled_spec(uc.card_def).ssx_leave_under_to_grave for uc in stack.under_cards)):
+            owner.graveyard.extend(stack.under_cards)
+            stack.under_cards.clear()
+            self.state.event_log.append(f'  -> 超魂X耐性: 下のカードを墓地に置き《{stack.top_card.name}》は場にとどまる')
+            return
+        saber_ally = next((s for s in owner.battle_zone if s is not stack and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).saber_target), None)
+        if saber_ally is not None:
+            owner.battle_zone.remove(saber_ally)
+            owner.cannot_leave_until.pop(saber_ally.instance_id, None)
+            owner.graveyard.extend(saber_ally.all_cards())
+            self.state.event_log.append(f'  -> セイバー置換: 《{saber_ally.top_card.name}》を破壊して《{stack.top_card.name}》は場にとどまる')
+            return
+        if spec.leave_replacement_dest and stack in owner.battle_zone:
+            owner.battle_zone.remove(stack)
+            owner.cannot_leave_until.pop(stack.instance_id, None)
+            for c in stack.all_cards():
+                c.tapped = False
+                if spec.leave_replacement_dest == 'MANA':
+                    self._put_to_mana(owner, c)
+                elif spec.leave_replacement_dest == 'HAND':
+                    owner.hand.append(c)
+                elif spec.leave_replacement_dest == 'SHIELD':
+                    owner.shields.append(c)
+            self.state.event_log.append(f'  -> 破壊置換: 《{stack.top_card.name}》を墓地のかわりに{spec.leave_replacement_dest}へ')
+            return
+        if spec.leave_or_lose_replace_mana_to_grave > 0 and len(owner.mana_zone) >= spec.leave_or_lose_replace_mana_to_grave:
+            n_m = spec.leave_or_lose_replace_mana_to_grave
+            for _ in range(n_m):
+                mc = owner.mana_zone.pop()
+                owner.face_down_mana_uids.discard(mc.uid)
+                mc.tapped = False
+                owner.graveyard.append(mc)
+            self.state.event_log.append(f'  -> {stack.top_card.name}置換: マナ{n_m}枚を墓地に置き場にとどまる')
+            return
+        if spec.leave_or_lose_replace_grave_to_deck_bottom > 0 and len(owner.graveyard) >= spec.leave_or_lose_replace_grave_to_deck_bottom:
+            n_g = spec.leave_or_lose_replace_grave_to_deck_bottom
+            for _ in range(n_g):
+                gc = owner.graveyard.pop()
+                gc.tapped = False
+                owner.deck.append(gc)
+            self.state.event_log.append(f'  -> {stack.top_card.name}置換: 墓地{n_g}枚を山札の下に置き場にとどまる')
+            return
         if stack.top_card.card_id == 'dm25rp4_or1' and len(owner.deck) >= 5:
             milled = [owner.deck.pop(0) for _ in range(5)]
             owner.graveyard.extend(milled)
@@ -2091,8 +2999,10 @@ class BattleEngine:
                 self.state.event_log.append(f'  -> エスケープ置換(CR 702): シールド《{sh.name}》を手札に加え破壊を回避')
                 return
         if stack in owner.battle_zone:
+            self._restore_copied_card(stack)
             owner.battle_zone.remove(stack)
             owner.cannot_leave_until.pop(stack.instance_id, None)
+            self.state.elements_destroyed_this_turn += 1
             for g in owner.battle_zone:
                 if g.is_cross_gear and g.crossed_to_id == stack.instance_id:
                     g.crossed_to_id = None
@@ -2131,6 +3041,16 @@ class BattleEngine:
             c = player.deck.pop(0)
             c.tapped = False
             player.hand.append(c)
+            opp = self.state.players[1 - player.player_id]
+            for s in list(player.battle_zone):
+                if s.is_sealed or not self._is_stack_creature(player, s):
+                    continue
+                sp = get_compiled_spec(s.top_card.card_def)
+                if sp.cc_on_draw_opp_discard and player.civil_count(sp.civil_count_civ) >= sp.civil_count_threshold and opp.hand:
+                    dc = opp.hand.pop(0)
+                    dc.tapped = False
+                    opp.graveyard.append(dc)
+                    self.state.event_log.append(f'  -> シビルカウント{sp.civil_count_threshold}({s.top_card.name}): ドロー誘発で相手の手札《{dc.name}》を捨てさせた')
 
     def _find_opp_turn_end_free_cast_candidates(self, opp: PlayerZoneState) -> list[CardInstance]:
         st = self.state
@@ -2148,7 +3068,7 @@ class BattleEngine:
         for s in list(cur.battle_zone):
             if s.top_card.card_id == 'time_changer' and len(cur.deck) > 1:
                 s.add_under_cards([cur.deck.pop(0)])
-            if s.tapped and get_compiled_spec(s.top_card.card_def).untap_end_of_turn:
+            if s.tapped and (s.granted_untap_eot or get_compiled_spec(s.top_card.card_def).untap_end_of_turn):
                 self._set_stack_tapped(cur, s, False)
             if s.top_card.card_id not in _HANDCRAFTED_ON_TURN_END_IDS and self._has_dsl_trigger(s.top_card.card_def, 'ON_TURN_END'):
                 self._enqueue_trigger(owner_id=cur.player_id, trigger_type='ON_TURN_END', source_card=s.top_card, source_stack_id=s.instance_id)
@@ -2204,12 +3124,13 @@ class BattleEngine:
                             stk.under_cards.clear()
                             st.event_log.append(f'  -> G-NEO耐性: 《{stk.top_card.name}》は場にとどまり下カードが山札の下へ')
                             continue
+                        self._restore_copied_card(stk)
                         p.battle_zone.remove(stk)
                         p.cannot_leave_until.pop(stk.instance_id, None)
                         for c in stk.all_cards():
                             c.tapped = False
                             p.deck.append(c)
-                        st.event_log.append(f'  -> ニンジャ・ストライク終了時: 《{stk.top_card.name}》を山札の下へ')
+                        st.event_log.append(f'  -> ターン終了時: 《{stk.top_card.name}》を山札の下へ')
                 p.return_to_deck_bottom_eot_ids.clear()
             for s in p.battle_zone:
                 s.power_mod_turn = 0
@@ -2219,9 +3140,13 @@ class BattleEngine:
             p_reset.spells_cast_this_turn = 0
             p_reset.broke_shield_this_turn = False
             p_reset.turbo_rush_active = False
+            p_reset.temp_summonable_uids.clear()
+            p_reset.next_creature_cost_discount = 0
         st.creatures_entered_this_turn = 0
         st.elements_entered_this_turn = [0, 0]
+        st.elements_destroyed_this_turn = 0
         st.ninja_strike_used_this_attack = False
+        st.counterattack_used_this_turn = False
         st.final_revolution_used_this_turn = False
         st.post_triggers_continuation = None
         st.turn_player = 1 - st.turn_player
@@ -2250,5 +3175,5 @@ class BattleEngine:
         st = self.state
 
         def ser_player(p: PlayerZoneState, hide_private: bool) -> dict[str, Any]:
-            return {'player_id': p.player_id, 'name': p.name, 'deck_id': p.deck_id, 'deck_count': len(p.deck), 'shield_count': len(p.shields), 'hand_count': len(p.hand), 'hand': [] if hide_private else [self._serialize_card(c, slot=i) for i, c in enumerate(p.hand)], 'mana_zone': [self._serialize_card(c, include_tapped=True) for c in p.mana_zone], 'battle_zone': [self._serialize_stack(s, slot=j) for j, s in enumerate(p.battle_zone)], 'graveyard': [self._serialize_card(c, include_tapped=True, force_untapped=True) for c in p.graveyard], 'graveyard_count': len(p.graveyard), 'abyss_count': len(p.abyss_zone), 'face_up_shield_uids': list(p.face_up_shield_uids), 'mana_civs': format_civs(p.mana_civs(), True), 'untapped_mana': p.untapped_mana_count(), 'total_mana': len(p.mana_zone)}
+            return {'player_id': p.player_id, 'name': p.name, 'deck_id': p.deck_id, 'deck_count': len(p.deck), 'shield_count': len(p.shields), 'hand_count': len(p.hand), 'hand': [] if hide_private else [self._serialize_card(c, slot=i) for i, c in enumerate(p.hand)], 'mana_zone': [self._serialize_card(c, include_tapped=True) for c in p.mana_zone], 'battle_zone': [self._serialize_stack(s, slot=j) for j, s in enumerate(p.battle_zone)], 'graveyard': [self._serialize_card(c, include_tapped=True, force_untapped=True) for c in p.graveyard], 'graveyard_count': len(p.graveyard), 'abyss_count': len(p.abyss_zone), 'face_up_shield_uids': list(p.face_up_shield_uids), 'face_down_mana_uids': list(p.face_down_mana_uids), 'darkness_civil_count': p.darkness_civil_count(), 'mana_civs': format_civs(p.mana_civs(), True), 'untapped_mana': p.untapped_mana_count(), 'total_mana': len(p.mana_zone)}
         return {'global_turn': st.global_turn, 'turn_player': st.turn_player, 'decision_player': st.decision_player, 'phase': st.phase, 'winner': st.winner, 'win_reason': st.win_reason, 'pending_choice': self._serialize_pending_choice(viewer_player), 'human': ser_player(st.players[viewer_player], hide_private=False), 'ai': ser_player(st.players[1 - viewer_player], hide_private=True), 'legal_actions': self.get_legal_actions() if st.decision_player == viewer_player else [], 'event_log': st.event_log[-30:]}
