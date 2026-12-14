@@ -68,6 +68,14 @@ class WeightedBattleAgent:
                     return (-1.2, f'{itype}見送り')
                 if itype == 'YES_NO':
                     return (-0.2, '任意効果見送り')
+                if itype == 'NEO_EVO_TARGET':
+                    card_to_play = pc.pool[0] if pc.pool else None
+                    if card_to_play is not None and card_to_play.card_def.card_id == 'golgy_oger':
+                        return (-2.0, 'ゴルギー進化優先')
+                    untapped_atk = sum((1 for s in me.battle_zone if s.is_creature and (not s.tapped) and (not s.is_sealed)))
+                    if untapped_atk >= max(2, len(opp.shields) + 1):
+                        return (0.9, '打点増強のため非進化展開')
+                    return (0.35, '非進化で横展開')
                 if pc.choice_kind == 'TARGET_CREATURE':
                     all_immune = True
                     for tid in pc.target_instance_ids:
@@ -152,6 +160,50 @@ class WeightedBattleAgent:
                 score += w.w_lethal_bonus
             score -= blocker.top_card.card_def.power / 40000.0
             return (score, 'ブロッカー防御')
+        if kind in ('CHOOSE_CARD', 'TARGET_EFFECT'):
+            pc = st.pending_choice
+            if pc is not None and str(pc.meta.get('interrupt_type', '')) == 'NEO_EVO_TARGET':
+                idx = act.get('index')
+                tid = act.get('target_instance_id')
+                if tid is None and isinstance(idx, int) and (0 <= idx < len(pc.target_instance_ids)):
+                    tid = pc.target_instance_ids[idx]
+                tgt_stk = me.find_stack(tid) if isinstance(tid, int) else None
+                evo_card = pc.pool[0] if pc.pool else None
+                if tgt_stk is None or evo_card is None:
+                    return (0.0, '進化元選択')
+                evo_cd = evo_card.card_def
+                tgt_cd = tgt_stk.top_card.card_def
+                score = w.w_evolve_stack * 0.75
+                if evo_cd.card_id == 'golgy_oger':
+                    score += 2.0 + tgt_stk.total_cards * 0.6
+                    return (score, f'ゴルギー進化({tgt_cd.name}:{tgt_stk.total_cards}枚)')
+                if st.pending_attacker_id is not None and tgt_stk.instance_id == st.pending_attacker_id:
+                    evo_brk = max(1, evo_cd.breakers)
+                    tgt_brk = max(1, engine._stack_breakers_for(me, tgt_stk))
+                    if evo_brk > tgt_brk:
+                        score += (evo_brk - tgt_brk) * 0.7
+                    if evo_cd.is_g_neo:
+                        score += 0.55
+                    if evo_cd.card_id in ('dias_z', 'jado_redzone', 'president_golphan'):
+                        score += 0.65
+                    return (score, f'攻撃中進化({evo_cd.name}→{tgt_cd.name})')
+                if not tgt_stk.is_creature:
+                    score += 1.0
+                if tgt_stk.tapped:
+                    score += 0.55
+                if tgt_stk.entered_turn == me.turn_count and (not tgt_stk.is_evolution):
+                    score += 0.45
+                if evo_cd.is_g_neo:
+                    score += 0.45
+                if not evo_cd.has_sa:
+                    score += 0.5
+                tgt_p = engine._stack_effective_power(me, tgt_stk)
+                if not tgt_stk.tapped and tgt_stk.is_creature and (tgt_p >= 6000):
+                    score -= 0.7
+                if tgt_cd.is_key_card and (not tgt_stk.tapped):
+                    score -= 0.5
+                score -= tgt_p / 30000.0
+                return (score, f'NEO/G-NEO進化({tgt_cd.name}の上)')
         if kind == 'CHOOSE_CARD':
             pc = st.pending_choice
             idx = act.get('index')
