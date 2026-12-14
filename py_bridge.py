@@ -201,9 +201,9 @@ def inject_card_json(player_id: int, zone: str, card_key: str, reveal_shields: b
     _ENGINE.state.event_log.append(f'★[サンドボックス追加] {p.name} の {zone} に《{cd.name}》を追加')
     return get_hotseat_state_json(reveal_shields=reveal_shields)
 
-def _serialize_hotseat_stack(engine: BattleEngine, s: ElementStack, slot: int) -> dict[str, Any]:
+def _serialize_hotseat_stack(engine: BattleEngine, s: ElementStack, slot: int, owner: Any=None) -> dict[str, Any]:
     st = engine.state
-    dto = engine._serialize_stack(s, slot=slot)
+    dto = engine._serialize_stack(s, slot=slot, owner=owner)
     spec = get_compiled_spec(s.top_card.card_def)
     badges: list[str] = []
     if s.has_just_diver(st.global_turn):
@@ -229,8 +229,11 @@ def _serialize_hotseat_stack(engine: BattleEngine, s: ElementStack, slot: int) -
         badges.append('スレイヤー')
     if s.is_sealed:
         badges.append(f'封印x{len(s.seals)}')
-    if s.is_hyper_active(st.global_turn):
+    owner_turn = owner.turn_count if owner is not None else st.global_turn
+    if s.is_hyper_active(owner_turn, st.global_turn):
         badges.append('ハイパー')
+    if s.attack_end_untap_global_turn == st.global_turn:
+        badges.append('攻撃終了時アンタップ')
     if s.is_cross_gear:
         badges.append('クロス済' if s.crossed_to_id is not None else 'クロスギア')
     if s.is_castle:
@@ -266,7 +269,7 @@ def get_hotseat_state_json(reveal_shields: bool=True) -> str:
     dp = st.decision_player
     players_dto = []
     for p in st.players:
-        players_dto.append({'player_id': p.player_id, 'name': p.name, 'deck_id': p.deck_id, 'turn_count': p.turn_count, 'deck_count': len(p.deck), 'shield_count': len(p.shields), 'shields': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.shields)] if reveal_shields else [], 'hand_count': len(p.hand), 'hand': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.hand)], 'mana_zone': [_serialize_hotseat_card(_ENGINE, c, slot=i, include_tapped=True) for i, c in enumerate(p.mana_zone)], 'battle_zone': [_serialize_hotseat_stack(_ENGINE, s, slot=j) for j, s in enumerate(p.battle_zone)], 'graveyard': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.graveyard)], 'graveyard_count': len(p.graveyard), 'abyss_count': len(p.abyss_zone), 'abyss_zone': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.abyss_zone)], 'face_up_shield_uids': list(p.face_up_shield_uids), 'mana_civs': format_civs(p.mana_civs(), True), 'untapped_mana': p.untapped_mana_count(), 'total_mana': len(p.mana_zone)})
+        players_dto.append({'player_id': p.player_id, 'name': p.name, 'deck_id': p.deck_id, 'turn_count': p.turn_count, 'deck_count': len(p.deck), 'shield_count': len(p.shields), 'shields': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.shields)] if reveal_shields else [], 'hand_count': len(p.hand), 'hand': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.hand)], 'mana_zone': [_serialize_hotseat_card(_ENGINE, c, slot=i, include_tapped=True) for i, c in enumerate(p.mana_zone)], 'battle_zone': [_serialize_hotseat_stack(_ENGINE, s, slot=j, owner=p) for j, s in enumerate(p.battle_zone)], 'graveyard': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.graveyard)], 'graveyard_count': len(p.graveyard), 'abyss_count': len(p.abyss_zone), 'abyss_zone': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.abyss_zone)], 'face_up_shield_uids': list(p.face_up_shield_uids), 'mana_civs': format_civs(p.mana_civs(), True), 'untapped_mana': p.untapped_mana_count(), 'total_mana': len(p.mana_zone)})
     pc_dto = _ENGINE._serialize_pending_choice(viewer_player=dp)
     if pc_dto is not None and st.pending_choice is not None:
         pc_dto['effect_id'] = st.pending_choice.effect_id
