@@ -92,6 +92,22 @@ class BattleEngine:
                 for fn in get_replacement_hooks(sh.card_id, event_kind):
                     yield (None, fn)
 
+    def _enqueue_face_up_g_castle_triggers(self, owner: PlayerZoneState, trigger_type: str, payload: dict[str, Any] | None=None) -> None:
+        for sh in list(owner.shields):
+            if sh.uid in owner.face_up_shield_uids and sh.card_def.card_type == CardType.CASTLE:
+                if get_trigger_handler(sh.card_id, trigger_type) is not None:
+                    self._enqueue_trigger(owner_id=owner.player_id, trigger_type=trigger_type, source_card=sh, source_stack_id=None, payload=dict(payload) if payload else {})
+
+    def _place_g_castle_to_shields(self, owner: PlayerZoneState, card: CardInstance, *, from_zone: str='HAND') -> None:
+        card.tapped = False
+        owner.shields.append(card)
+        owner.face_up_shield_uids.add(card.uid)
+        self.state.event_log.append(f'  -> G城(CR 822.2a / QA 48488): 《{card.name}》を表向きシールドとしてシールドゾーンに置いた')
+        if get_trigger_handler(card.card_id, 'ON_SHIELD_ADD') is not None:
+            self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_SHIELD_ADD', source_card=card, source_stack_id=None, payload={'from_zone': from_zone, 'face_up_castle': True})
+        else:
+            self._apply_simple_card_effect(owner, card, None)
+
     def _stack_has_blocker_for(self, owner: PlayerZoneState, s: ElementStack) -> bool:
         if s.is_sealed:
             return False
@@ -492,7 +508,7 @@ class BattleEngine:
                     s.hyper_mode_until_turn = until_turn
                     self.state.event_log.append(f'  -> Zラッシュ解放: 《{s.top_card.name}》がハイパーモード化（次の自分のターンのはじめまで）')
 
-    def _pop_shield_card(self, owner: PlayerZoneState, index: int=0, *, to_hand: bool=True, allow_st: bool=False, defer_triggers: bool=False) -> CardInstance | None:
+    def _pop_shield_card(self, owner: PlayerZoneState, index: int=0, *, to_hand: bool=True, allow_st: bool=False, defer_triggers: bool=False, by_replacement: bool=False) -> CardInstance | None:
         if not owner.shields or index < 0 or index >= len(owner.shields):
             return None
         card = owner.shields.pop(index)
@@ -541,11 +557,13 @@ class BattleEngine:
                 else:
                     self.state.event_log.append(f'  -> {s.top_card.name}効果(CC3): 相手のシールドを1つブレイク')
                     self._break_shields(owner, opp, 1, reason=s.top_card.name)
+        if is_face_up_castle and get_trigger_handler(card.card_id, 'ON_SHIELD_LEAVE') is not None:
+            self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_SHIELD_LEAVE', source_card=card, source_stack_id=None, payload={'face_up_castle': True})
         if to_hand:
             card.tapped = False
-            if is_face_up_castle:
+            if is_face_up_castle and (not by_replacement):
                 owner.graveyard.append(card)
-                self.state.event_log.append(f'  -> G城離脱(QA 48486): 表向きの《{card.name}》は手札ではなく墓地へ')
+                self.state.event_log.append(f'  -> G城離脱(CR 822.3 / QA 48486): 表向きの《{card.name}》は手札ではなく墓地へ')
             else:
                 owner.hand.append(card)
         return card
@@ -1197,6 +1215,9 @@ class BattleEngine:
 
     def _enter_battle_zone(self, owner: PlayerZoneState, card: CardInstance, evo_target: ElementStack | None=None, *, tapped: bool=False, from_ninja_strike: bool=False, from_zone: str='HAND', skip_replacement: bool=False, paid_mana: bool | None=None) -> ElementStack:
         st = self.state
+        if card.card_def.card_type == CardType.CASTLE:
+            self._place_g_castle_to_shields(owner, card, from_zone=from_zone)
+            return ElementStack(instance_id=-1, top_card=card, entered_turn=owner.turn_count, entered_global_turn=st.global_turn)
         opp = st.players[1 - owner.player_id]
         if not skip_replacement and self._check_enter_replacement(owner, card, from_zone=from_zone):
             return ElementStack(instance_id=-1, top_card=card, entered_turn=owner.turn_count, entered_global_turn=st.global_turn)
@@ -1358,6 +1379,8 @@ class BattleEngine:
             self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_PLAY', source_card=stack.top_card, source_stack_id=stack.instance_id, payload=payload)
         if is_st_plus:
             self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ST_PLUS_RESOLVE', source_card=stack.top_card, source_stack_id=stack.instance_id)
+        self._enqueue_face_up_g_castle_triggers(owner, 'ON_ALLY_PLAY', payload={'played_stack_id': stack.instance_id})
+        self._enqueue_face_up_g_castle_triggers(self.state.players[1 - owner.player_id], 'ON_OPP_PLAY', payload={'played_stack_id': stack.instance_id})
 
     def _enqueue_trigger(self, *, owner_id: int, trigger_type: str, source_card: CardInstance, source_stack_id: int | None=None, payload: dict[str, Any] | None=None) -> None:
         st = self.state
@@ -1974,7 +1997,7 @@ class BattleEngine:
                     opp.graveyard.append(disc_card)
             else:
                 execute_triggered_effects(self, owner.player_id, trig.source_card.card_def, 'ON_OPP_DISCARD', source_stack=stack, source_card=trig.source_card, return_phase=ret_phase, return_decision_player=st.decision_player, force_hyper=bool(trig.payload.get('was_hyper', False)))
-        elif trig.trigger_type in ('ON_ATTACK_END', 'ON_TURN_START', 'ON_TURN_END', 'ON_OPP_TURN_END', 'ON_TAP', 'ON_UNTAP', 'ON_BLOCK', 'ON_BREAK', 'ON_OPP_ATTACK', 'ON_OPP_BLOCK', 'ON_SHIELD_LEAVE', 'ON_OPP_PLAY', 'ON_OPP_FREE_PLAY', 'ON_OPP_NON_SUMMON_PLAY', 'ON_OPP_NON_HAND_PLAY', 'ON_OPP_OVER_MANA_PLAY', 'ON_OPP_DESTROY', 'ON_BATTLE_WIN', 'ON_SHIELD_ADD', 'ON_GRAVE_PUT', 'ON_ALLY_DESTROY', 'ON_UNDER_LEAVE', 'ON_CAST_SPELL', 'ON_OPP_DISCARD', 'ON_MANA_PUT', 'ON_TARGETED', 'ON_GRAVE_LEAVE', 'ON_BLOCKED', 'ON_OPP_SHIELD_LEAVE', 'ON_SELF_DISCARD', 'ON_DRAW', 'ON_MILL', 'ON_LEAVE', 'ON_OTHER_LEAVE', 'ON_BATTLE', 'ON_EVOLVE'):
+        elif trig.trigger_type in ('ON_ATTACK_END', 'ON_TURN_START', 'ON_TURN_END', 'ON_OPP_TURN_END', 'ON_TAP', 'ON_UNTAP', 'ON_BLOCK', 'ON_BREAK', 'ON_OPP_ATTACK', 'ON_OPP_BLOCK', 'ON_SHIELD_LEAVE', 'ON_OPP_PLAY', 'ON_OPP_FREE_PLAY', 'ON_OPP_NON_SUMMON_PLAY', 'ON_OPP_NON_HAND_PLAY', 'ON_OPP_OVER_MANA_PLAY', 'ON_OPP_DESTROY', 'ON_BATTLE_WIN', 'ON_SHIELD_ADD', 'ON_GRAVE_PUT', 'ON_ALLY_DESTROY', 'ON_UNDER_LEAVE', 'ON_CAST_SPELL', 'ON_OPP_DISCARD', 'ON_MANA_PUT', 'ON_TARGETED', 'ON_GRAVE_LEAVE', 'ON_BLOCKED', 'ON_OPP_SHIELD_LEAVE', 'ON_SELF_DISCARD', 'ON_DRAW', 'ON_MILL', 'ON_LEAVE', 'ON_OTHER_LEAVE', 'ON_BATTLE', 'ON_EVOLVE', 'ON_ALLY_PLAY', 'ON_ANY_DESTROY'):
             execute_triggered_effects(self, owner.player_id, trig.source_card.card_def, trig.trigger_type, source_stack=stack, source_card=trig.source_card, return_phase=ret_phase, return_decision_player=st.decision_player, force_hyper=bool(trig.payload.get('was_hyper', False)))
 
     def _drain_pending_triggers(self, *, ap_only: bool=False) -> bool:
@@ -3315,11 +3338,7 @@ class BattleEngine:
                     self._drain_pending_triggers()
                 return
             if cd.card_type == CardType.CASTLE:
-                card.tapped = False
-                me.shields.append(card)
-                me.face_up_shield_uids.add(card.uid)
-                st.event_log.append(f'  -> G城(CR 305 / QA 48486): 《{cd.name}》を表向きシールドとしてシールドゾーンに置いた')
-                self._apply_simple_card_effect(me, card, None)
+                self._place_g_castle_to_shields(me, card, from_zone='HAND')
                 self._check_state_based_actions()
                 if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
                     self._drain_pending_triggers()
@@ -4228,7 +4247,9 @@ class BattleEngine:
         for fc in face_up_castle_cards:
             fc.tapped = False
             defender.graveyard.append(fc)
-            st.event_log.append(f'  -> G城ブレイク(QA 48486): 《{fc.name}》は墓地に置かれた')
+            st.event_log.append(f'  -> G城ブレイク(CR 822.3 / QA 48486): 《{fc.name}》は墓地に置かれた')
+            if get_trigger_handler(fc.card_id, 'ON_SHIELD_LEAVE') is not None:
+                self._enqueue_trigger(owner_id=defender.player_id, trigger_type='ON_SHIELD_LEAVE', source_card=fc, source_stack_id=None, payload={'face_up_castle': True})
         if face_up_castle_cards:
             self._on_cards_put_to_grave(defender, face_up_castle_cards)
         if not broken_cards and (not face_up_castle_cards):
@@ -4385,6 +4406,7 @@ class BattleEngine:
             self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='SMASH_BURST', source_card=attacker.top_card, source_stack_id=attacker.instance_id, payload={'attacker_id': attacker.instance_id, 'target_id': target_id})
         if atk_cid in _HANDCRAFTED_ON_ATTACK_IDS or atk_sp.kuon_geldo_attack_bottom_3 or (atk_cid != 'yamata_snake' and self._stack_has_dsl_trigger(attacker_player, attacker, 'ON_ATTACK')):
             self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='ON_ATTACK', source_card=attacker.top_card, source_stack_id=attacker.instance_id, payload={'attacker_id': attacker.instance_id, 'target_id': target_id})
+        self._enqueue_face_up_g_castle_triggers(attacker_player, 'ON_ATTACK', payload={'attacker_id': attacker.instance_id, 'target_id': target_id})
         if attacker.entered_turn == attacker_player.turn_count:
             for ys in attacker_player.battle_zone:
                 if not ys.is_sealed and canonical_card_id(ys.top_card.card_id) == 'yamata_snake':
@@ -4596,6 +4618,8 @@ class BattleEngine:
             self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='ON_BATTLE', source_card=attacker.top_card, source_stack_id=attacker.instance_id)
         if self._stack_has_dsl_trigger(defender, target, 'ON_BATTLE'):
             self._enqueue_trigger(owner_id=defender.player_id, trigger_type='ON_BATTLE', source_card=target.top_card, source_stack_id=target.instance_id)
+        self._enqueue_face_up_g_castle_triggers(attacker_player, 'ON_BATTLE', payload={'attacker_id': attacker.instance_id, 'target_id': target.instance_id})
+        self._enqueue_face_up_g_castle_triggers(defender, 'ON_BATTLE', payload={'attacker_id': attacker.instance_id, 'target_id': target.instance_id})
         atk_p = self._battle_power_for(attacker_player, attacker, attacking=True)
         def_p = self._battle_power_for(defender, target, blocking=True)
         atk_has_tapped_slayer = attacker.tapped and any((not s.is_sealed and get_compiled_spec(s.top_card.card_def).grant_tapped_slayer for s in attacker_player.battle_zone))
@@ -4822,6 +4846,9 @@ class BattleEngine:
             for ally in list(owner.battle_zone):
                 if not ally.is_sealed and self._stack_has_dsl_trigger(owner, ally, 'ON_ALLY_DESTROY'):
                     self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_ALLY_DESTROY', source_card=ally.top_card, source_stack_id=ally.instance_id)
+            self._enqueue_face_up_g_castle_triggers(owner, 'ON_ALLY_DESTROY', payload={'destroyed_card': top})
+            for pl_any in self.state.players:
+                self._enqueue_face_up_g_castle_triggers(pl_any, 'ON_ANY_DESTROY', payload={'destroyed_card': top, 'destroyed_owner_id': owner.player_id})
             if was_hyper and get_compiled_spec(top.card_def).hyper_self_revive_tapped:
                 self._enqueue_trigger(owner_id=owner.player_id, trigger_type='HYPER_SELF_REVIVE', source_card=top, source_stack_id=None)
             if canonical_card_id(top.card_id) == 'top_gija' and owner.mana_zone:
@@ -4911,6 +4938,7 @@ class BattleEngine:
                 self._enqueue_trigger(owner_id=cur.player_id, trigger_type='ON_TURN_END', source_card=s.top_card, source_stack_id=s.instance_id)
             elif canonical_card_id(s.top_card.card_id) not in _HANDCRAFTED_ON_TURN_END_IDS and self._stack_has_dsl_trigger(cur, s, 'ON_TURN_END'):
                 self._enqueue_trigger(owner_id=cur.player_id, trigger_type='ON_TURN_END', source_card=s.top_card, source_stack_id=s.instance_id)
+        self._enqueue_face_up_g_castle_triggers(cur, 'ON_TURN_END')
         for s in list(opp.battle_zone):
             if canonical_card_id(s.top_card.card_id) not in _HANDCRAFTED_ON_OPP_TURN_END_IDS and self._stack_has_dsl_trigger(opp, s, 'ON_OPP_TURN_END'):
                 self._enqueue_trigger(owner_id=opp.player_id, trigger_type='ON_OPP_TURN_END', source_card=s.top_card, source_stack_id=s.instance_id)
@@ -5014,6 +5042,7 @@ class BattleEngine:
         for s in list(nxt.battle_zone):
             if self._stack_has_dsl_trigger(nxt, s, 'ON_TURN_START'):
                 self._enqueue_trigger(owner_id=nxt.player_id, trigger_type='ON_TURN_START', source_card=s.top_card, source_stack_id=s.instance_id)
+        self._enqueue_face_up_g_castle_triggers(nxt, 'ON_TURN_START')
         self._draw(nxt, 1)
         if st.phase != 'GAME_OVER':
             st.phase = 'MANA_CHARGE'
