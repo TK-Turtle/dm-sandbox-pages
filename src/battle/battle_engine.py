@@ -1362,6 +1362,39 @@ class BattleEngine:
         stack = self._enter_battle_zone(owner, card, evo_target=None, tapped=tapped, from_ninja_strike=from_ninja_strike, from_zone=from_zone, skip_replacement=True, paid_mana=paid_mana)
         self._finalize_deployed_creature(owner, card, stack, grant_sa=grant_sa, return_to_deck_bottom_eot=return_to_deck_bottom_eot, allow_final_revolution=allow_final_revolution, from_ddd=from_ddd, enqueue_on_play=enqueue_on_play, is_st_plus=is_st_plus)
         return (stack, False)
+    _HANDCRAFTED_CIP_IDS: frozenset[str] = frozenset({'royal_bear5', 'soul_sunlight_kohaku', 'jado_redzone', 'hole_in_land_hercules', 'president_golphan', 'hydro_bismarck', 'saga_in_zenaku', 'canzone', 'genesis_golphan', 'soul_scarlet_akane', 'gindan_fairy', 'everlast_v', 'uru_jewel', 'maga_warudo_barom', 'sixfall_partaki', 'svelnir', 'shinfu_daimakuma', 'great_blue_vision', 'be_together', 'golgy_oger', 'akane_asagi_kohaku'})
+
+    def _should_enqueue_on_play(self, owner: PlayerZoneState, stack: ElementStack, *, from_ddd: bool=False, allow_final_revolution: bool=False) -> bool:
+        cd = stack.top_card.card_def
+        cid = canonical_card_id(cd.card_id)
+        if cid == 'golgy_next':
+            return bool(from_ddd)
+        if cid == 'miradante_spear':
+            return bool(allow_final_revolution)
+        if cid in self._HANDCRAFTED_CIP_IDS:
+            return True
+        if get_trigger_handler(cd.card_id, 'ON_PLAY') is not None:
+            return True
+        spec = get_compiled_spec(cd)
+        if spec.actions:
+            for a in spec.actions:
+                if a.trigger != 'ON_PLAY':
+                    continue
+                if a.is_ddd_only and (not from_ddd):
+                    continue
+                if a.is_final_revolution and (not allow_final_revolution):
+                    continue
+                return True
+        if spec.hyper_actions and stack.is_hyper_active(owner.turn_count, self.state.global_turn):
+            if any((a.trigger == 'ON_PLAY' for a in spec.hyper_actions)):
+                return True
+        for uc in stack.under_cards:
+            if get_trigger_handler(uc.card_id, 'ON_PLAY') is not None:
+                return True
+            u_sp = get_compiled_spec(uc.card_def)
+            if any((a.trigger == 'ON_PLAY' for a in u_sp.ssx_actions)):
+                return True
+        return False
 
     def _finalize_deployed_creature(self, owner: PlayerZoneState, card: CardInstance, stack: ElementStack, *, grant_sa: bool=False, return_to_deck_bottom_eot: bool=False, allow_final_revolution: bool=False, from_ddd: bool=False, enqueue_on_play: bool=True, is_st_plus: bool=False) -> None:
         if stack not in owner.battle_zone:
@@ -1370,7 +1403,7 @@ class BattleEngine:
             owner.sa_granted_ids.add(stack.instance_id)
         if return_to_deck_bottom_eot and stack.instance_id not in owner.return_to_deck_bottom_eot_ids:
             owner.return_to_deck_bottom_eot_ids.append(stack.instance_id)
-        if enqueue_on_play:
+        if enqueue_on_play and self._should_enqueue_on_play(owner, stack, from_ddd=from_ddd, allow_final_revolution=allow_final_revolution):
             payload: dict[str, Any] = {}
             if allow_final_revolution:
                 payload['allow_final_revolution'] = True
@@ -2028,6 +2061,14 @@ class BattleEngine:
                 if not owner_indices:
                     return False
             ret_phase = st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else st.return_phase
+            spell_indices = [i for i in owner_indices if st.pending_triggers[i].trigger_type == 'SPELL_RESOLVE']
+            if spell_indices:
+                trig = st.pending_triggers.pop(spell_indices[0])
+                self._execute_single_trigger(trig, ret_phase=ret_phase)
+                self._check_state_based_actions()
+                if st.phase == 'GAME_OVER' or (st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None) or (st.phase == 'RESOLVE_CHOICE' and st.pending_effect is not None):
+                    return True
+                continue
             if len(owner_indices) >= 2:
                 chosen_trigs = [st.pending_triggers[i] for i in owner_indices]
                 self._open_effect_choice(PendingChoice(effect_id='SELECT_TRIGGER_ORDER', choice_kind='SELECT_CARD', source_card_name=chosen_trigs[0].source_card.name, prompt='待機中の誘発効果: 先に解決する効果を選んでください', candidates=[t.source_card for t in chosen_trigs], target_instance_ids=[t.source_stack_id for t in chosen_trigs], candidate_labels=[self._format_trigger_label(t) for t in chosen_trigs], allow_pass=False, return_phase=ret_phase, meta={'interrupt_type': 'TRIGGER_ORDER', 'trigger_ids': [t.trigger_id for t in chosen_trigs]}, owner_id=active_owner_id, return_decision_player=st.decision_player))
@@ -2976,6 +3017,33 @@ class BattleEngine:
                     st.event_log.append(f'  -> {pc.source_card_name}: 《{chosen.name}》を墓地から手札へ戻した')
             self._finish_effect_choice(pc)
             return
+        if effect_id == 'ZENAKU_DISCARD':
+            discarded = int(pc.meta.get('discarded_count', 0))
+            max_disc = int(pc.meta.get('max_discards', 2))
+            if act['kind'] != 'PASS':
+                chosen = pc.candidates[act['index']]
+                if chosen in me.hand:
+                    me.hand.remove(chosen)
+                    chosen.tapped = False
+                    me.graveyard.append(chosen)
+                    self._on_cards_put_to_grave(me, [chosen])
+                    discarded += 1
+                    st.event_log.append(f'  -> 世紀末の善悪効果: 手札から《{chosen.name}》を捨てた（{discarded}/{max_disc}枚目）')
+                if discarded < max_disc and me.hand:
+                    self._open_effect_choice(PendingChoice(effect_id='ZENAKU_DISCARD', choice_kind='SELECT_CARD', source_card_name=pc.source_card_name, prompt=f'～世紀末の善悪～効果: もう1枚手札から捨てるカードを選んでください（現在{discarded}枚・終了可）', candidates=list(me.hand), target_instance_ids=[None] * len(me.hand), candidate_labels=[f'[捨てる] {c.name}（コスト{c.card_def.cost}）' for c in me.hand], allow_pass=True, pass_label=f'捨てるのを終了する（{discarded}枚で確定）', return_phase=pc.return_phase, meta={'discarded_count': discarded, 'max_discards': max_disc}, owner_id=me.player_id, return_decision_player=pc.return_decision_player))
+                    return
+            opp_disc = 0
+            for _ in range(min(discarded, len(opp.hand))):
+                r_idx = random.Random(st.seed + st.global_turn * 131 + len(opp.hand)).randrange(len(opp.hand))
+                oc = opp.hand.pop(r_idx)
+                oc.tapped = False
+                opp.graveyard.append(oc)
+                opp_disc += 1
+                self._on_opp_cards_discarded(me, opp, [oc])
+                self._on_cards_put_to_grave(opp, [oc])
+            st.event_log.append(f'  -> 世紀末の善悪効果: 3ドロー・{discarded}枚捨て・相手{opp_disc}ランダムハンデス')
+            self._finish_effect_choice(pc)
+            return
         if effect_id == 'GOLGY_NEXT_DDD_REVEAL':
             idx = act['index']
             mode = (pc.meta.get('exec_modes') or ['TO_HAND'])[idx]
@@ -2990,7 +3058,7 @@ class BattleEngine:
                     st.event_log.append(f'  -> {pc.source_card_name}(D・D・D): 《{chosen.name}》をマナゾーンに置いた')
                 elif mode in ('SPELL', 'TWINPACT_SPELL'):
                     me.spells_cast_this_turn += 1
-                    me.graveyard.append(chosen)
+                    st.resolving_zone.append(chosen)
                     self._enqueue_trigger(owner_id=me.player_id, trigger_type='SPELL_RESOLVE', source_card=chosen, source_stack_id=None, payload={'as_spell_side': mode == 'TWINPACT_SPELL'})
                     st.event_log.append(f'  -> {pc.source_card_name}(D・D・D): 《{chosen.name}》を無料詠唱')
                 elif mode == 'CREATURE':
@@ -4010,21 +4078,10 @@ class BattleEngine:
                 self._open_effect_choice(PendingChoice(effect_id='HYDRO_BISMARCK_TOPDECK', choice_kind='SELECT_CARD', source_card_name=card.name, prompt='山札の上に置く手札を1枚選んでください', candidates=list(me.hand), target_instance_ids=[None] * len(me.hand), candidate_labels=[f'[山札の上へ] {c.name}（コスト{c.card_def.cost}）' for c in me.hand], allow_pass=False, return_phase=st.phase, owner_id=me.player_id))
         elif cid == 'saga_in_zenaku':
             self._draw(me, 3)
-            discarded = 0
-            for _ in range(min(2, len(me.hand))):
-                c = me.hand.pop()
-                me.graveyard.append(c)
-                discarded += 1
-            opp_disc = 0
-            for _ in range(min(discarded, len(opp.hand))):
-                idx = random.Random(st.seed + st.global_turn * 131 + len(opp.hand)).randrange(len(opp.hand))
-                oc = opp.hand.pop(idx)
-                oc.tapped = False
-                opp.graveyard.append(oc)
-                opp_disc += 1
-                self._on_opp_cards_discarded(me, opp, [oc])
-                self._on_cards_put_to_grave(opp, [oc])
-            st.event_log.append(f'  -> 世紀末の善悪効果: 3ドロー・{discarded}枚捨て・相手{opp_disc}ランダムハンデス')
+            if me.hand:
+                self._open_effect_choice(PendingChoice(effect_id='ZENAKU_DISCARD', choice_kind='SELECT_CARD', source_card_name=card.name, prompt='～世紀末の善悪～効果: 手札から捨てるカードを選んでください（2枚まで・終了可）', candidates=list(me.hand), target_instance_ids=[None] * len(me.hand), candidate_labels=[f'[捨てる] {c.name}（コスト{c.card_def.cost}）' for c in me.hand], allow_pass=True, pass_label='捨てるのを終了する（0枚）', return_phase=st.phase, meta={'discarded_count': 0, 'max_discards': 2}, owner_id=me.player_id, return_decision_player=st.decision_player))
+            else:
+                st.event_log.append('  -> 世紀末の善悪効果: 3ドロー・0枚捨て・相手0ランダムハンデス')
         elif cid == 'canzone' and stack is not None:
             if me.deck:
                 rev = [me.deck.pop(0) for _ in range(min(3, len(me.deck)))]
