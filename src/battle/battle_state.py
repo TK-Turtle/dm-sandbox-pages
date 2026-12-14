@@ -66,6 +66,10 @@ class PlayerZoneState:
     final_rev_used_turn: int = -1
     extreme_final_rev_used: bool = False
 
+    def __post_init__(self) -> None:
+        if self.next_instance_id == 1 and self.player_id != 0:
+            self.next_instance_id = 1 + self.player_id * 10000
+
     def is_mana_face_down(self, card: CardInstance) -> bool:
         return card.uid in self.face_down_mana_uids
 
