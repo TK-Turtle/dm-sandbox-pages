@@ -91,7 +91,8 @@ def _card_category_indices(card_def: CardDef) -> tuple[int, ...]:
 
 @lru_cache(maxsize=8)
 def load_opponent_deck_catalog(cards_path: str=str(DEFAULT_CARDS_PATH), decks_path: str=str(DEFAULT_DECKS_PATH)) -> OpponentDeckCatalog:
-    catalog = load_card_catalog(Path(cards_path))
+    from src.battle.battle_state import load_battle_card_catalog
+    catalog = load_battle_card_catalog(Path(cards_path))
     raw_decks = load_deck_configs(Path(decks_path))
     card_categories: dict[str, tuple[int, ...]] = {cid: _card_category_indices(cd) for cid, cd in catalog.items()}
     tracked_key_index: dict[str, int] = {cid: idx for idx, cid in enumerate(TRACKED_KEY_CARD_IDS)}

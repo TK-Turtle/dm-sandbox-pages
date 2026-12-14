@@ -24,7 +24,7 @@ def _civ_codes(civs: Civ) -> list[str]:
 
 class BattleEngine:
 
-    def __init__(self, human_deck_id: str='deari_ddd_v1', ai_deck_id: str='golgy_oger_v1', seed: int=42, *, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH, first_player: int=0, manual_mana_players: set[int] | list[int] | tuple[int, ...] | None=None) -> None:
+    def __init__(self, human_deck_id: str='area26_deari_redzone', ai_deck_id: str='area26_golgy_oger', seed: int=42, *, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH, first_player: int=0, manual_mana_players: set[int] | list[int] | tuple[int, ...] | None=None) -> None:
         self.state = BattleState.create(human_deck_id=human_deck_id, ai_deck_id=ai_deck_id, seed=seed, cards_path=cards_path, decks_path=decks_path, first_player=first_player)
         self.manual_mana_players: set[int] = {int(p) for p in manual_mana_players} if manual_mana_players is not None else set()
 

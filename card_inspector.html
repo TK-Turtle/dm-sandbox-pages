@@ -6,6 +6,19 @@
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
 <meta name="googlebot" content="noindex, nofollow" />
 <title>DM 2ブロック カード実装インスペクタ &amp; 40枚デッキビルダー</title>
+<script>
+(function () {
+  try {
+    if (sessionStorage.getItem("dm_sandbox_auth_v1") !== "zetsu_ok") {
+      const qs = window.location.search || "";
+      const nextParam = qs ? "&qs=" + encodeURIComponent(qs) : "";
+      window.location.replace("./index.html?next=inspector" + nextParam);
+    }
+  } catch (e) {
+    window.location.replace("./index.html?next=inspector");
+  }
+})();
+</script>
 <style>  :root {
     --bg: #0c0f17;
     --panel: #121722;
@@ -507,7 +520,8 @@
     </div>
     <div class="topbar-actions">
       <button id="btnOpenImportModal" class="btn-sm">📥 デッキ読込 / インポート</button>
-      <a href="./index.html" class="nav-link-btn">⚔️ サンドボックス対戦へ戻る</a>
+      <a href="./battle.html" class="nav-link-btn">⚔️ 対戦シミュレーター</a>
+      <a href="./index.html" class="nav-link-btn">🏠 トップへ戻る</a>
     </div>
   </header>
   <section class="kpi-bar" id="kpiBar" aria-label="全体カバレッジサマリー">
@@ -1431,7 +1445,7 @@ function sendDeckToSandbox(playerIndex) {
     localStorage.setItem(`dm_custom_deck_${playerIndex}`, JSON.stringify(payload));
     showToast(`P${playerIndex + 1} のカスタムデッキとして保存しました。対戦ページへ移動します...`);
     setTimeout(() => {
-      window.location.href = `./index.html?load_custom=${playerIndex}`;
+      window.location.href = `./battle.html?load_custom=${playerIndex}`;
     }, 350);
   } catch (err) {
     showToast(`localStorage 保存エラー: ${err.message}`);
