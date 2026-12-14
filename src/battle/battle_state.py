@@ -138,6 +138,7 @@ class BattleState:
     final_revolution_used_this_turn: bool = False
     pending_attack_end_untap: bool = False
     pending_triggers: list[TriggerEvent] = field(default_factory=list)
+    pending_slayer_destroys: list[tuple[int, int, str]] = field(default_factory=list)
     next_trigger_id: int = 1
     post_triggers_continuation: dict[str, Any] | None = None
     resolving_zone: list[CardInstance] = field(default_factory=list)
