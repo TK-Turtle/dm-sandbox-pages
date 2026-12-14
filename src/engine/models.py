@@ -144,6 +144,7 @@ class ElementStack:
     under_cards: list[CardInstance] = field(default_factory=list)
     tapped: bool = False
     entered_turn: int = 1
+    entered_global_turn: int = 0
     temp_sa_turn: int = -1
     cant_leave_until_turn: int = -1
     untap_on_first_attack_end: bool = False

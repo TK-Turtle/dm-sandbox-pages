@@ -48,6 +48,9 @@ def _execute_free_card(engine: BattleEngine, me: PlayerZoneState, card: CardInst
     st = engine.state
     cd = card.card_def
     if cast_spell_side and cd.spell_side_text:
+        if not engine._can_player_cast_spell(me):
+            st.event_log.append(f'  -> {cd.spell_side_name or cd.name}: 呪文詠唱制限により唱えられない')
+            return
         sp_cd = CardDef(card_id=f'{cd.card_id}__spell', numeric_id=cd.numeric_id, name=cd.spell_side_name or cd.name, card_type=CardType.SPELL, civs=cd.spell_side_civs or cd.civs, cost=cd.spell_side_cost or cd.cost, text=cd.spell_side_text)
         me.spells_cast_this_turn += 1
         st.event_log.append(f'  -> 無料詠唱: 《{sp_cd.name}》')
@@ -59,6 +62,9 @@ def _execute_free_card(engine: BattleEngine, me: PlayerZoneState, card: CardInst
             me.graveyard.append(card)
         return
     if cd.card_type == CardType.SPELL:
+        if not engine._can_player_cast_spell(me):
+            st.event_log.append(f'  -> {cd.name}: 呪文詠唱制限により唱えられない')
+            return
         me.spells_cast_this_turn += 1
         st.event_log.append(f'  -> 無料詠唱: 《{cd.name}》')
         execute_triggered_effects(engine, me.player_id, cd, 'SPELL_RESOLVE', source_card=card, allow_interactive=False)
@@ -67,6 +73,9 @@ def _execute_free_card(engine: BattleEngine, me: PlayerZoneState, card: CardInst
             me.deck.append(card)
         else:
             me.graveyard.append(card)
+        return
+    if cd.card_type == CardType.CREATURE and (not engine._can_player_play_creature(me)):
+        st.event_log.append(f'  -> {cd.name}: クリーチャー召喚・登場制限により出せない')
         return
     engine._deploy_creature_with_neo_choice(me, card, from_zone=from_zone)
 
@@ -894,7 +903,10 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
         st.event_log.append(f'  -> {source_name}効果: 山札上{moved}枚を下に置いた')
         return moved > 0
     if op == 'PUT_GRAVE_OR_MANA_UNDER_SELF':
-        host = source_stack if source_stack is not None and source_stack in me.battle_zone else next((s for s in me.battle_zone if s.is_creature and (not s.is_sealed)), None)
+        if source_stack is not None:
+            host = source_stack if source_stack in me.battle_zone else None
+        else:
+            host = next((s for s in me.battle_zone if s.is_creature and (not s.is_sealed)), None)
         if host is None:
             return False
         src_zone = action.source
@@ -1327,7 +1339,8 @@ def execute_triggered_effects(engine: BattleEngine, player_id: int, card_def: Ca
     eff_return_phase = return_phase or ('ATTACK_DECLARE' if resume_attack_ctx else st.phase)
     eff_return_dp = st.decision_player if return_decision_player is None else return_decision_player
     eff_interactive = allow_interactive if allow_interactive is not None else trigger != 'ON_DESTROY' or st.decision_player == player_id
-    if trigger in ('SPELL_RESOLVE', 'ON_PLAY') and spec.mode_count > 0 and spec.modes and (source_card is not None):
+    _expected_mode_trig = spec.mode_trigger or ('SPELL_RESOLVE' if card_def.card_type == CardType.SPELL else 'ON_PLAY')
+    if trigger == _expected_mode_trig and spec.mode_count > 0 and spec.modes and (source_card is not None):
         mode_ctx = {'modes': spec.modes, 'allow_repeat': spec.mode_allow_repeat, 'selected_indices': [], 'modes_remaining': spec.mode_count}
         if eff_interactive:
             return _open_next_mode_choice(engine, me, source_name=card_def.name, source_card=source_card, source_stack=source_stack, mode_ctx=mode_ctx, return_phase=eff_return_phase, return_decision_player=eff_return_dp, resume_attack_ctx=resume_attack_ctx)
@@ -1371,10 +1384,21 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
         chosen_mode_idx = avail_indices[act['index']]
         assert mode_ctx is not None
         modes = mode_ctx['modes']
-        label, mode_actions = modes[chosen_mode_idx]
-        next_mode_ctx = {'modes': modes, 'allow_repeat': mode_ctx.get('allow_repeat', False), 'selected_indices': [*mode_ctx.get('selected_indices', []), chosen_mode_idx], 'modes_remaining': int(mode_ctx.get('modes_remaining', 1)) - 1}
+        label, _ = modes[chosen_mode_idx]
+        new_selected = [*mode_ctx.get('selected_indices', []), chosen_mode_idx]
+        rem_modes = int(mode_ctx.get('modes_remaining', 1)) - 1
+        next_mode_ctx = {'modes': modes, 'allow_repeat': mode_ctx.get('allow_repeat', False), 'selected_indices': new_selected, 'modes_remaining': rem_modes}
         st.event_log.append(f'  -> {pc.source_card_name}モード選択: {label}')
-        opened = _execute_action_list(engine, me, pc.source_card_name, list(mode_actions), src_stack, source_card=src_card, allow_interactive=True, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_attack_ctx=resume_attack_ctx, prev_succeeded=True, mode_ctx=next_mode_ctx)
+        if rem_modes > 0:
+            opened = _open_next_mode_choice(engine, me, source_name=pc.source_card_name, source_card=src_card, source_stack=src_stack, mode_ctx=next_mode_ctx, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_attack_ctx=resume_attack_ctx)
+            if opened or st.phase == 'GAME_OVER':
+                return
+            engine._finish_effect_choice(pc)
+            return
+        ordered_actions: list[EffectAction] = []
+        for m_idx in sorted(new_selected):
+            ordered_actions.extend(modes[m_idx][1])
+        opened = _execute_action_list(engine, me, pc.source_card_name, ordered_actions, src_stack, source_card=src_card, allow_interactive=True, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_attack_ctx=resume_attack_ctx, prev_succeeded=True, mode_ctx=None)
         if opened or st.phase == 'GAME_OVER':
             return
         engine._finish_effect_choice(pc)
