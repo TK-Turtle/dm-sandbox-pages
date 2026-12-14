@@ -758,6 +758,7 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             if source_card in me.shields:
                 me.shields.remove(source_card)
                 me.face_up_shield_uids.discard(source_card.uid)
+                engine._unlock_z_rush_on_shield_leave(me)
                 engine._enter_battle_zone(me, source_card, from_zone='SHIELD')
                 st.event_log.append(f'  -> {source_name}効果: シールドから召喚')
                 return True
@@ -938,7 +939,7 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             base_meta['mode_ctx'] = mode_ctx
         if op in ('DRAW', 'DISCARD_SELF', 'MANA_BOOST', 'MILL', 'ADD_SHIELD', 'DISCARD_OPP', 'UNTAP_SELF', 'GRANT_SA_ALL', 'POWER_MINUS_OPP', 'PLAY_FROM_HAND_OR_GRAVE', 'ADD_SEAL_SELF', 'FLIP_MANA_FACE_DOWN', 'REVEAL_TOP_ADD_ZENITH_OR_COLORLESS', 'SEND_OPP_CREATURES_LE_FACE_DOWN_MANA_TO_MANA_FACEDOWN', 'NEXT_CREATURE_COST_DISCOUNT', 'GRAVE_TO_MANA_TAPPED_ANY', 'MANA_TO_GRAVE_SELF', 'UNTAP_MANA_N', 'POWER_MINUS_OPP_ALL', 'POWER_PLUS_SELF_ALL', 'POWER_PLUS_SELF_ONE', 'BREAK_SELF_SHIELD', 'BREAK_OPP_SHIELD', 'CHOKON_RAID', 'J_BIG', 'J_CHANGE', 'SHIELD_TO_MANA_SELF', 'SHIELD_TO_HAND_SELF', 'HAND_TO_SHIELD_SELF', 'DECK_BOTTOM_OPP', 'GRANT_LEAVE_IMMUNITY_SELF', 'EXTRA_WIN', 'EXTRA_TURN', 'LOOK_TOP_MANA_AND_MILL', 'BURN_OPP_SHIELD', 'CAST_OPP_GRAVE_SPELL', 'PUT_UNDER_CREATURE', 'GACHINKO_JUDGE', 'POWER_MINUS_PER_GRAVE', 'DOUBLE_POWER_SELF', 'WHEEL_SELF_PLUS_ONE', 'RESET_PLAYER_TO_DECK', 'LOCK_OPP_SPELL_TURN', 'TAP_OPP_MANA', 'TAP_OR_UNTAP_CREATURE', 'RETURN_GRAVE_ALL_TO_HAND', 'OPP_HAND_TO_SHIELD', 'DESTROY_EACH_PLAYER', 'UNTAP_ALLY_CREATURE', 'GRANT_UNTAP_ON_ATTACK_END', 'GRANT_TEMP_PROTECTION', 'GRANT_KEYWORD_TURN', 'CANT_ATTACK_OPP_TURN', 'PUT_SELF_UNDER_ALLY', 'HAND_TO_MANA_SELF', 'REVIVE_SELF_FROM_GRAVE', 'DESTROY_SELF', 'LOOK_TOP_SHIELD_AND_MANA', 'REVEAL_TOP_PLAY_OR_BOTTOM', 'PLAY_SELF_FROM_HAND_OR_SHIELD', 'COPY_CREATURE_OR_CIP', 'UNTAP_MANA_CARD', 'SHIELD_TO_MANA_ON_LEAVE', 'SELF_TO_MANA', 'SHUFFLE_GRAVE_TO_DECK', 'PUT_DECK_TOP_UNDER_SELF', 'PUT_GRAVE_OR_MANA_UNDER_SELF', 'BOUNCE_SELF', 'POWER_PLUS_SELF_TURN', 'SKIP_REST_OF_TURN', 'SWAP_BZ_AND_MANA', 'SACRIFICE_ALL_EXCEPT_ONE_TO_MANA', 'SHIELD_TO_GRAVE_SELF_AND_DRAW', 'PLAY_CREATURES_FROM_OPP_SHIELD_BURN', 'GRAVE_TO_MANA_SELF', 'UNTAP_ALL_EVOS'):
             if is_opt and allow_interactive and (source_card is not None):
-                op_desc_map = {'DRAW': f'{action.count}枚ドローする', 'DISCARD_SELF': f'手札を{action.count}枚捨てる', 'MANA_BOOST': f'山札上{action.count}枚をマナに置く', 'MILL': f'山札上{action.count}枚を墓地に置く', 'ADD_SHIELD': f'シールドを{action.count}枚追加する', 'DISCARD_OPP': f'相手の手札を{action.count}枚捨てさせる', 'UNTAP_SELF': 'アンタップする', 'GRANT_SA_ALL': 'スピードアタッカーを付与する', 'POWER_MINUS_OPP': f'相手クリーチャーのパワーを-{action.amount}する', 'FLIP_MANA_FACE_DOWN': f'マナを{action.count}枚まで裏向きにする', 'GRAVE_TO_MANA_TAPPED_ANY': '墓地のカードをすべてタップしてマナに置く', 'MANA_TO_GRAVE_SELF': f'マナから{action.count}枚を墓地に置く', 'PLAY_FROM_HAND_OR_GRAVE': 'コストを支払わずに実行する', 'BREAK_OPP_SHIELD': f'相手のシールドを{action.count}つブレイクする'}
+                op_desc_map = {'DRAW': f'{action.count}枚ドローする', 'DISCARD_SELF': f'手札を{action.count}枚捨てる', 'MANA_BOOST': f'山札上{action.count}枚をマナに置く', 'MILL': f'山札上{action.count}枚を墓地に置く', 'ADD_SHIELD': f'シールドを{action.count}枚追加する', 'DISCARD_OPP': f'相手の手札を{action.count}枚捨てさせる', 'UNTAP_SELF': 'アンタップする', 'GRANT_SA_ALL': 'スピードアタッカーを付与する', 'POWER_MINUS_OPP': f'相手クリーチャーのパワーを-{action.amount}する', 'FLIP_MANA_FACE_DOWN': f'マナを{action.count}枚まで裏向きにする', 'GRAVE_TO_MANA_TAPPED_ANY': '墓地のカードをすべてタップしてマナに置く', 'MANA_TO_GRAVE_SELF': f'マナから{action.count}枚を墓地に置く', 'PLAY_FROM_HAND_OR_GRAVE': 'コストを支払わずに実行する', 'BREAK_OPP_SHIELD': f'相手のシールドを{action.count}つブレイクする', 'DESTROY_SELF': 'このクリーチャーを破壊する', 'BOUNCE_SELF': 'このクリーチャーを手札に戻す', 'SELF_TO_MANA': 'このクリーチャーをマナゾーンに置く', 'SHIELD_TO_MANA_SELF': f'自分のシールドを{action.count}枚マナゾーンに置く', 'SHIELD_TO_HAND_SELF': f'自分のシールドを{action.count}枚手札に加える', 'HAND_TO_SHIELD_SELF': f'手札を{action.count}枚シールド化する', 'HAND_TO_MANA_SELF': f'手札を{action.count}枚マナゾーンに置く', 'GRAVE_TO_MANA_SELF': f'墓地から{action.count}枚をマナゾーンに置く', 'REVIVE_SELF_FROM_GRAVE': 'このクリーチャーを墓地から出す', 'BURN_OPP_SHIELD': f'相手のシールドを{action.count}枚墓地に置く', 'UNTAP_ALLY_CREATURE': f'自分のクリーチャーを{action.count}体アンタップする', 'UNTAP_MANA_N': f'自分のマナを{action.count}枚アンタップする', 'PUT_SELF_UNDER_ALLY': 'このクリーチャーを自分のクリーチャーの下に置く', 'PUT_UNDER_CREATURE': 'カードをクリーチャーの下に置く', 'GRANT_KEYWORD_TURN': 'このターン、能力を付与する', 'GRANT_LEAVE_IMMUNITY_SELF': 'バトルゾーンを離れない耐性を付与する', 'GRANT_TEMP_PROTECTION': '除去耐性・保護を付与する', 'EXTRA_TURN': '追加ターンを得る', 'WHEEL_SELF_PLUS_ONE': '手札をすべて捨てて引き直す', 'SHUFFLE_GRAVE_TO_DECK': '墓地をシャッフルして山札の下に置く'}
                 desc = op_desc_map.get(op, '効果を発動する')
                 yes_no_meta = dict(base_meta)
                 yes_no_meta['interrupt_type'] = 'YES_NO'
@@ -1098,7 +1099,7 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
                 st.event_log.append(f'  -> {source_name}効果: 《{picked.name}》をこのターン召喚可能にした')
                 prev_succeeded = True
                 continue
-            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_ALLOW_SUMMON_GM', choice_kind='SELECT_CARD', source_card_name=source_name, prompt='このターン墓地またはマナから召喚可能にするクリーチャーを1体選んでください', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=[f"[召喚許可] {c.name}（{('墓地' if c in me.graveyard else 'マナ')} / コスト{c.card_def.cost}）" for c in cands], allow_pass=False, return_phase=return_phase, meta=base_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_ALLOW_SUMMON_GM', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f"このターン墓地またはマナから召喚可能にするクリーチャーを1体選んでください{('（任意）' if is_opt else '')}", candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=[f"[召喚許可] {c.name}（{('墓地' if c in me.graveyard else 'マナ')} / コスト{c.card_def.cost}）" for c in cands], allow_pass=is_opt, pass_label='選ばない', return_phase=return_phase, meta=base_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
             return True
         if op == 'POWER_MINUS_OPP_UNTAPPED_BY_GRAVE':
             targets = [s for s in opp.battle_zone if engine._is_stack_creature(opp, s) and (not s.is_sealed) and (not s.tapped) and (not s.has_just_diver(st.global_turn))]
@@ -1115,7 +1116,7 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
                 continue
             pm_meta = dict(base_meta)
             pm_meta['minus_amt'] = minus_amt
-            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_POWER_MINUS_UNTAPPED', choice_kind='TARGET_CREATURE', source_card_name=source_name, prompt=f'パワー-{minus_amt}する相手のアンタップ状態のクリーチャーを1体選んでください', candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], candidate_labels=[f'[パワー-{minus_amt}] {s.top_card.name}（P:{engine._stack_effective_power(opp, s)}）' for s in targets], allow_pass=False, return_phase=return_phase, meta=pm_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_POWER_MINUS_UNTAPPED', choice_kind='TARGET_CREATURE', source_card_name=source_name, prompt=f"パワー-{minus_amt}する相手のアンタップ状態のクリーチャーを1体選んでください{('（任意）' if is_opt else '')}", candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], candidate_labels=[f'[パワー-{minus_amt}] {s.top_card.name}（P:{engine._stack_effective_power(opp, s)}）' for s in targets], allow_pass=is_opt, pass_label='選ばない', return_phase=return_phase, meta=pm_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
             return True
         if op == 'RECOVER_MANA_TO_HAND':
             if not me.mana_zone:
@@ -1193,7 +1194,7 @@ def _open_next_mode_choice(engine: BattleEngine, me: PlayerZoneState, *, source_
     engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_MODE_SELECT', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'{source_name}: モードを選択してください（残り{modes_remaining}回）', candidates=[source_card for _ in avail_indices], target_instance_ids=[None] * len(avail_indices), candidate_labels=[f'[モード{i + 1}] {modes[i][0]}' for i in avail_indices], allow_pass=False, return_phase=return_phase, meta=meta, owner_id=me.player_id, return_decision_player=return_decision_player))
     return True
 
-def execute_triggered_effects(engine: BattleEngine, player_id: int, card_def: CardDef, trigger: str, source_stack: ElementStack | None=None, *, source_card: CardInstance | None=None, resume_attack_ctx: dict[str, Any] | None=None, return_phase: str | None=None, return_decision_player: int | None=None, allow_interactive: bool | None=None, allow_final_revolution: bool=False) -> bool:
+def execute_triggered_effects(engine: BattleEngine, player_id: int, card_def: CardDef, trigger: str, source_stack: ElementStack | None=None, *, source_card: CardInstance | None=None, resume_attack_ctx: dict[str, Any] | None=None, return_phase: str | None=None, return_decision_player: int | None=None, allow_interactive: bool | None=None, allow_final_revolution: bool=False, allow_ddd_only: bool=False) -> bool:
     st = engine.state
     if st.phase == 'GAME_OVER':
         return False
@@ -1210,14 +1211,14 @@ def execute_triggered_effects(engine: BattleEngine, player_id: int, card_def: Ca
         for i in range(min(spec.mode_count, len(spec.modes))):
             all_acts.extend(spec.modes[i][1])
         return _execute_action_list(engine, me, card_def.name, all_acts, source_stack, source_card=source_card, allow_interactive=False, return_phase=eff_return_phase, return_decision_player=eff_return_dp, resume_attack_ctx=resume_attack_ctx)
-    matching = [a for a in spec.actions if a.trigger == trigger and (not a.is_final_revolution or allow_final_revolution)]
-    if source_stack is not None and source_stack.is_hyper_active(me.turn_count):
-        matching.extend((a for a in spec.hyper_actions if a.trigger == trigger and (not a.is_final_revolution or allow_final_revolution)))
+    matching = [a for a in spec.actions if a.trigger == trigger and (not a.is_final_revolution or allow_final_revolution) and (not a.is_ddd_only or allow_ddd_only)]
+    if source_stack is not None and source_stack.is_hyper_active(me.turn_count, st.global_turn):
+        matching.extend((a for a in spec.hyper_actions if a.trigger == trigger and (not a.is_final_revolution or allow_final_revolution) and (not a.is_ddd_only or allow_ddd_only)))
     if source_stack is not None and source_stack.under_cards:
         for uc in source_stack.under_cards:
             uc_spec = get_compiled_spec(uc.card_def)
             for a in uc_spec.ssx_actions:
-                if a.trigger == trigger and (not a.is_final_revolution or allow_final_revolution):
+                if a.trigger == trigger and (not a.is_final_revolution or allow_final_revolution) and (not a.is_ddd_only or allow_ddd_only):
                     matching.append(a)
     if not matching:
         return False
@@ -1359,21 +1360,27 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
             _execute_free_card(engine, me, chosen, from_zone='GRAVE', spell_to_deck_bottom=True, cast_spell_side=cast_sp)
             prev_succeeded = True
     elif effect_id == 'AUTO_DSL_ALLOW_SUMMON_GM':
-        chosen = pc.candidates[act['index']]
-        me.temp_summonable_uids.add(chosen.uid)
-        st.event_log.append(f'  -> {pc.source_card_name}効果: 《{chosen.name}》をこのターン召喚可能にした')
-        prev_succeeded = True
-    elif effect_id == 'AUTO_DSL_POWER_MINUS_UNTAPPED':
-        tid = pc.target_instance_ids[act['index']]
-        target = opp.find_stack(tid) if tid is not None else None
-        minus_amt = int(pc.meta.get('minus_amt', 0))
-        if target is not None and minus_amt > 0:
-            target.power_mod_turn -= minus_amt
-            st.event_log.append(f'  -> {pc.source_card_name}効果: 相手の《{target.top_card.name}》のパワー-{minus_amt}')
-            engine._check_state_based_actions()
-            prev_succeeded = True
-        else:
+        if act['kind'] == 'PASS':
             prev_succeeded = False
+        else:
+            chosen = pc.candidates[act['index']]
+            me.temp_summonable_uids.add(chosen.uid)
+            st.event_log.append(f'  -> {pc.source_card_name}効果: 《{chosen.name}》をこのターン召喚可能にした')
+            prev_succeeded = True
+    elif effect_id == 'AUTO_DSL_POWER_MINUS_UNTAPPED':
+        if act['kind'] == 'PASS':
+            prev_succeeded = False
+        else:
+            tid = pc.target_instance_ids[act['index']]
+            target = opp.find_stack(tid) if tid is not None else None
+            minus_amt = int(pc.meta.get('minus_amt', 0))
+            if target is not None and minus_amt > 0:
+                target.power_mod_turn -= minus_amt
+                st.event_log.append(f'  -> {pc.source_card_name}効果: 相手の《{target.top_card.name}》のパワー-{minus_amt}')
+                engine._check_state_based_actions()
+                prev_succeeded = True
+            else:
+                prev_succeeded = False
     elif effect_id == 'AUTO_DSL_TARGET_OPP':
         if act['kind'] == 'PASS':
             st.event_log.append(f'  -> {pc.source_card_name}効果: 対象を選ばない')

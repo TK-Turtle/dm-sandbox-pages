@@ -1005,6 +1005,14 @@
         <button id="btn-ai-step" class="btn-warn" style="white-space:nowrap;">🤖 AI 1手実行</button>
       </div>
       <div class="ctrl-row" style="justify-content:space-between;gap:4px;">
+        <label>先手:</label>
+        <select id="first-player-select" style="flex:1;">
+          <option value="random" selected>🎲 ランダム</option>
+          <option value="0">P1 先攻</option>
+          <option value="1">P2 先攻</option>
+        </select>
+      </div>
+      <div class="ctrl-row" style="justify-content:space-between;gap:4px;">
         <label>Seed:</label><input id="seed-input" type="number" value="42" style="width:64px;" />
         <button id="btn-rand-seed" type="button" title="ランダムSeedで新規対戦" style="padding:3px 6px;">🎲</button>
         <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
@@ -2270,6 +2278,8 @@ function startGame(forceRandom = false) {
   const seed = useRandom
     ? rollRandomSeed()
     : parseInt(document.getElementById("seed-input").value || "42", 10);
+  const fpVal = document.getElementById("first-player-select")?.value || "random";
+  const firstPlayer = fpVal === "random" ? (Math.random() < 0.5 ? 0 : 1) : parseInt(fpVal, 10);
   if (sc === "normal" && (p0 === "__custom_0__" || p1 === "__custom_1__")) {
     const spec0 = p0 === "__custom_0__" ? CUSTOM_DECKS[0] : p0;
     const spec1 = p1 === "__custom_1__" ? CUSTOM_DECKS[1] : p1;
@@ -2278,6 +2288,7 @@ function startGame(forceRandom = false) {
       JSON.stringify(spec1),
       seed,
       revealShields(),
+      firstPlayer,
     );
     aiTurnToken += 1;
     const cst = JSON.parse(raw);
@@ -2288,7 +2299,7 @@ function startGame(forceRandom = false) {
   const fallbackP0 = p0 === "__custom_0__" ? "area26_deari_redzone" : p0;
   const fallbackP1 = p1 === "__custom_1__" ? "area26_golgy_oger" : p1;
   aiTurnToken += 1;
-  const raw = pyodide.globals.get("new_game_json")(fallbackP0, fallbackP1, seed, sc, revealShields());
+  const raw = pyodide.globals.get("new_game_json")(fallbackP0, fallbackP1, seed, sc, revealShields(), firstPlayer);
   const st = JSON.parse(raw);
   renderState(st);
   scheduleAiTurnIfNeeded(st);
