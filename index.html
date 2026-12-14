@@ -1334,9 +1334,15 @@ function applyDragHighlights(drag) {
     }
   } else if (drag.type === "EFFECT_TARGET") {
     if (drag.targetMap && drag.targetMap.size > 0) {
-      document.querySelectorAll('#p0BZ .card-slot[data-instance-id], #p1BZ .card-slot[data-instance-id]').forEach(slot => {
+      const sel = (drag.targetOwnerPid === 0)
+        ? '#p0BZ .card-slot[data-instance-id]'
+        : (drag.targetOwnerPid === 1)
+          ? '#p1BZ .card-slot[data-instance-id]'
+          : '#p0BZ .card-slot[data-instance-id], #p1BZ .card-slot[data-instance-id]';
+      const cls = drag.isEvoChoice ? "evo-target" : "effect-target";
+      document.querySelectorAll(sel).forEach(slot => {
         if (drag.targetMap.has(slot.dataset.instanceId)) {
-          slot.classList.add("drop-target", "effect-target");
+          slot.classList.add("drop-target", cls);
         }
       });
     }
@@ -1538,9 +1544,12 @@ function renderCardChoiceUI(st, legal, passAct) {
     const rawCandidates = (pc && Array.isArray(pc.candidates) && pc.candidates.length > 0)
       ? pc.candidates
       : (targetEffectActions.length ? targetEffectActions : chooseCardActions);
+    const isEvoChoice = Boolean(pc && pc.effect_id === "SELECT_NEO_EVO_TARGET");
+    const targetOwnerPid = isEvoChoice ? dp : null;
     const boardIds = new Set();
-    for (const p of st.players) {
-      for (const c of (p.battle_zone || [])) {
+    for (let pIdx = 0; pIdx < st.players.length; pIdx++) {
+      if (targetOwnerPid !== null && pIdx !== targetOwnerPid) continue;
+      for (const c of (st.players[pIdx].battle_zone || [])) {
         if (c.instance_id !== undefined && c.instance_id !== null) boardIds.add(String(c.instance_id));
       }
     }
@@ -1562,7 +1571,7 @@ function renderCardChoiceUI(st, legal, passAct) {
     token.title = "紫枠のクリーチャーへドラッグ&ドロップ";
     token.innerHTML = `<span>✨ ${esc(dpName)}: ${esc(sourceName)}</span>`;
     token.addEventListener("dragstart", (e) => {
-      activeDrag = { type: "EFFECT_TARGET", pid: dp, targetMap: targetEffectMap };
+      activeDrag = { type: "EFFECT_TARGET", pid: dp, targetMap: targetEffectMap, targetOwnerPid, isEvoChoice };
       token.classList.add("dragging");
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = "move";
@@ -1594,7 +1603,7 @@ function renderCardChoiceUI(st, legal, passAct) {
       banner.appendChild(skipBtn);
     }
     banner.classList.add("open");
-    return { mode: "TARGET", targetEffectMap };
+    return { mode: "TARGET", targetEffectMap, targetOwnerPid, isEvoChoice };
   }
   if (st.phase === "EFFECT_CHOICE" || pc !== null || chooseCardActions.length > 0) {
     modalCard.className = `choice-modal-card ${dp === 1 ? "p2-choice" : ""}`;
@@ -1741,6 +1750,8 @@ function renderState(st) {
   }
   const choiceUI = renderCardChoiceUI(st, legal, passAct);
   const targetEffectMap = choiceUI.targetEffectMap;
+  const targetOwnerPid = choiceUI.targetOwnerPid ?? null;
+  const isEvoTargetChoice = Boolean(choiceUI.isEvoChoice);
   const chargeByHand = new Map();
   const choiceByHand = new Map();
   const playByHand = new Map();
@@ -1917,12 +1928,12 @@ function renderState(st) {
     renderStrip(`${prefix}Mana`, p.mana_zone);
     renderStrip(`${prefix}BZ`, p.battle_zone, (c, idx) => {
       const cid = String(c.instance_id ?? "");
-      if (!isGameOver && targetEffectMap.has(cid)) {
+      if (!isGameOver && (targetOwnerPid === null || targetOwnerPid === pid) && targetEffectMap.has(cid)) {
         const effAct = targetEffectMap.get(cid);
         return {
           bzPid: pid, isBZ: true,
-          className: "clickable effect-target",
-          hint: effAct.label || "タップして対象選択",
+          className: isEvoTargetChoice ? "clickable evo-target" : "clickable effect-target",
+          hint: effAct.label || (isEvoTargetChoice ? "タップしてこの上に進化" : "タップして対象選択"),
           onClick: () => runStep(effAct.action),
         };
       }

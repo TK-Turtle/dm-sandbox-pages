@@ -994,6 +994,8 @@ class BattleEngine:
                     st.event_log.append(f'  -> シビルカウント{osp.civil_count_threshold}({os.top_card.name}): 《{card.name}》はタップして出る')
                     break
         if evo_target is not None:
+            if evo_target not in owner.battle_zone:
+                raise ValueError("Cannot evolve onto a creature outside the owner's battle zone")
             evo_target.evolve_with(card)
             evo_target.entered_turn = owner.turn_count
             stack = evo_target
