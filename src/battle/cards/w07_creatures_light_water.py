@@ -136,10 +136,7 @@ def _skip_repl_key(hook_id: str, target_iid: int) -> tuple[str, int]:
 def _consume_skip_repl(engine: 'BattleEngine', hook_id: str, target_iid: int) -> bool:
     sk = getattr(engine.state, '_w07_skip_repl_once', None)
     key = _skip_repl_key(hook_id, target_iid)
-    if sk and key in sk:
-        sk.discard(key)
-        return True
-    return False
+    return bool(sk and key in sk)
 
 def _reapply_leave_after_pass(engine: 'BattleEngine', me: 'PlayerZoneState', meta: dict[str, Any]) -> None:
     tgt_iid = meta.get('target_iid')
@@ -151,20 +148,24 @@ def _reapply_leave_after_pass(engine: 'BattleEngine', me: 'PlayerZoneState', met
     if sk is None:
         sk = set()
         setattr(engine.state, '_w07_skip_repl_once', sk)
-    sk.add(_skip_repl_key(hook_id, tgt_iid))
-    leave_ctx = meta.get('leave_ctx') or {}
-    kind = leave_ctx.get('kind', 'DESTROY')
-    actor_pid = int(leave_ctx.get('actor_pid', 1 - me.player_id))
-    actor = engine.state.players[actor_pid]
-    reason = str(leave_ctx.get('reason', '破壊'))
-    if kind == 'BOUNCE':
-        _bounce_stack(engine, actor, me, target, reason, is_targeted=False)
-    elif kind == 'DECK':
-        _put_stack_to_deck(engine, actor, me, target, reason, to_top=bool(leave_ctx.get('to_top', False)), is_targeted=False)
-    elif kind == 'SHIELD':
-        _shieldize_stack(engine, actor, me, target, reason, face_up=bool(leave_ctx.get('face_up', False)), is_targeted=False)
-    else:
-        engine._destroy_stack(me, target)
+    key = _skip_repl_key(hook_id, tgt_iid)
+    sk.add(key)
+    try:
+        leave_ctx = meta.get('leave_ctx') or {}
+        kind = leave_ctx.get('kind', 'DESTROY')
+        actor_pid = int(leave_ctx.get('actor_pid', 1 - me.player_id))
+        actor = engine.state.players[actor_pid]
+        reason = str(leave_ctx.get('reason', '破壊'))
+        if kind == 'BOUNCE':
+            _bounce_stack(engine, actor, me, target, reason, is_targeted=False)
+        elif kind == 'DECK':
+            _put_stack_to_deck(engine, actor, me, target, reason, to_top=bool(leave_ctx.get('to_top', False)), is_targeted=False)
+        elif kind == 'SHIELD':
+            _shieldize_stack(engine, actor, me, target, reason, face_up=bool(leave_ctx.get('face_up', False)), is_targeted=False)
+        else:
+            engine._destroy_stack(me, target)
+    finally:
+        sk.discard(key)
 
 def _open_optional_shield_repl(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, hook_stack: ElementStack | None, *, hook_id: str, source_name: str, prompt: str, opt_key: str | None=None) -> bool:
     if not owner.shields:
@@ -785,6 +786,10 @@ def _on_ally_play_sasageru_2(engine: 'BattleEngine', owner: 'PlayerZoneState', s
     if not _is_dispector(played_st.top_card.card_def):
         return True
     used_map = getattr(engine.state, '_w07_sasageru2_pending', None) or {}
+    from_zone = ctx.get('from_zone')
+    if getattr(played_st, '_skip_sasageru_destroy', False) or (from_zone is not None and from_zone not in ('HAND', 'HAND_SUMMON', 'MANA_SUMMON', 'GRAVE_SUMMON', 'DDD', 'ST_SUMMON')):
+        used_map.pop(source_stack.instance_id, None)
+        return True
     rec = used_map.get(source_stack.instance_id)
     if rec and rec[0] == engine.state.global_turn and (rec[1] == played_st.top_card.uid):
         used_map.pop(source_stack.instance_id, None)
@@ -1496,12 +1501,32 @@ def _on_shield_leave_shield_go(engine: 'BattleEngine', owner: 'PlayerZoneState',
             engine.state.event_log.append(f'  -> シールド・ゴー置換(CR 702.99): 表向きシールド《{source_card.name}》はかわりに墓地へ')
             break
     return True
+
+def _repl_shield_leave_shield_go(engine: 'BattleEngine', owner: 'PlayerZoneState', card: CardInstance, h_stack: ElementStack | None=None) -> bool:
+    if card.uid not in owner.face_up_shield_uids:
+        return False
+    if card in owner.shields:
+        owner.shields.remove(card)
+    owner.face_up_shield_uids.discard(card.uid)
+    under_cards = owner.shield_under_cards.pop(card.uid, [])
+    card.tapped = False
+    moved = [card]
+    owner.graveyard.append(card)
+    for uc in under_cards:
+        uc.tapped = False
+        owner.graveyard.append(uc)
+        moved.append(uc)
+    engine._on_cards_put_to_grave(owner, moved)
+    engine.state.event_log.append(f'  -> シールド・ゴー置換(CR 702.99): 表向きシールド《{card.name}》はかわりに墓地へ')
+    return True
 register_spec_override('dm26rp2_033', lambda cd, sp: patch_spec(sp, shield_go=False, must_be_chosen=True, actions=()), workstream=WS)
 register_trigger_handler('dm26rp2_033', 'ON_DESTROY', _on_destroy_shield_go, workstream=WS)
 register_trigger_handler('dm26rp2_033', 'ON_SHIELD_LEAVE', _on_shield_leave_shield_go, workstream=WS)
+register_replacement_hook('dm26rp2_033', 'ON_SHIELD_LEAVE', _repl_shield_leave_shield_go, workstream=WS)
 register_spec_override('dm26rp2_055', lambda cd, sp: patch_spec(sp, blocker=True, shield_go=False, actions=()), workstream=WS)
 register_trigger_handler('dm26rp2_055', 'ON_DESTROY', _on_destroy_shield_go, workstream=WS)
 register_trigger_handler('dm26rp2_055', 'ON_SHIELD_LEAVE', _on_shield_leave_shield_go, workstream=WS)
+register_replacement_hook('dm26rp2_055', 'ON_SHIELD_LEAVE', _repl_shield_leave_shield_go, workstream=WS)
 
 def _on_mana_put_paras_boxer(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     mana_owner_id = ctx.get('mana_owner_id')
@@ -1530,6 +1555,7 @@ def _ch_boxer_sc_fire(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Playe
             until_gt = _next_own_turn_global(engine, me)
             ma = _state_map(engine, '_w07_must_attack_until')
             ma[target.instance_id] = max(int(ma.get(target.instance_id, -1)), until_gt)
+            setattr(engine, '_w07_must_attack_until', ma)
             engine.state.event_log.append(f'  -> スペース・チャージ火: 《{target.top_card.name}》は次の自分のターンのはじめまで可能なら攻撃する')
     engine._finish_effect_choice(pc)
     return True
@@ -1845,10 +1871,21 @@ def _on_play_blizzard_zard(engine: 'BattleEngine', owner: 'PlayerZoneState', sou
 def _open_blizzard_discard(engine: 'BattleEngine', owner: 'PlayerZoneState', rem: int, ctx: dict[str, Any], *, mandatory: bool=True) -> bool:
     if rem <= 0 or not owner.hand:
         return False
-    return _open_choice(engine, owner.player_id, 'W07_BLIZZARD_DISC', 'CARD', 'ブリザド＝ザルド', f'コスト軽減のため捨てる手札を選んでください（残り{rem}枚）', candidates=list(owner.hand), candidate_labels=[c.name for c in owner.hand], allow_pass=not mandatory, pass_label='これ以上捨てない', ctx=ctx, meta={'rem': rem, 'mandatory': mandatory})
+    untapped_cnt = sum((1 for mc in owner.mana_zone if not mc.tapped))
+    can_pass = not mandatory or untapped_cnt >= 2 * rem
+    pass_lbl = 'これ以上捨てない' if not mandatory else f'これ以上捨てない（追加マナ+{2 * rem}で支払い）'
+    return _open_choice(engine, owner.player_id, 'W07_BLIZZARD_DISC', 'CARD', 'ブリザド＝ザルド', f'コスト軽減のため捨てる手札を選んでください（残り{rem}枚）', candidates=list(owner.hand), candidate_labels=[c.name for c in owner.hand], allow_pass=can_pass, pass_label=pass_lbl, ctx=ctx, meta={'rem': rem, 'mandatory': mandatory})
 
 def _ch_blizzard_disc(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
     if act.get('kind') == 'PASS':
+        if pc.meta.get('mandatory'):
+            rem = int(pc.meta.get('rem', 0))
+            need_mana = 2 * rem
+            untapped = [mc for mc in me.mana_zone if not mc.tapped]
+            if need_mana > 0 and len(untapped) >= need_mana:
+                for mc in untapped[:need_mana]:
+                    mc.tapped = True
+                engine.state.event_log.append(f'  -> 《ブリザド＝ザルド》: 捨札を温存し追加マナ{need_mana}をタップ')
         engine._finish_effect_choice(pc)
         return True
     idx = int(act['index'])
@@ -2086,8 +2123,34 @@ def _make_once_per_turn_civ_creature_discount(civ_mask: Civ, key: str):
             return None
         if hook_stack.used_once_per_turn.get(key) == engine.state.global_turn:
             return None
-        return max(1, cost - 1)
+        new_cost = max(1, cost - 1)
+        if new_cost < cost:
+            pmap = _state_map(engine, '_w07_opt_civ_disc_pending')
+            pkey = (hook_stack.instance_id, key, engine.state.global_turn)
+            uids = pmap.get(pkey)
+            if uids is None:
+                uids = set()
+                pmap[pkey] = uids
+            uids.add(card.uid)
+        return new_cost
     return _cost_mod
+
+def _ch_w07_opt_civ_disc_save(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    idx = int(act.get('index', 0))
+    src = _find_stack_by_id(me, pc.meta.get('source_stack_id'))
+    key = str(pc.meta.get('opt_key', ''))
+    if idx == 0:
+        if src is not None and key:
+            src.used_once_per_turn[key] = engine.state.global_turn
+        engine.state.event_log.append(f'  -> 《{pc.source_card_name}》: コスト-1軽減を使用')
+    else:
+        untapped = next((mc for mc in me.mana_zone if not mc.tapped), None)
+        if untapped is not None:
+            untapped.tapped = True
+        engine.state.event_log.append(f'  -> 《{pc.source_card_name}》: 追加マナ1をタップしコスト-1軽減を温存')
+    engine._finish_effect_choice(pc)
+    return True
+register_choice_handler('W07_OPT_CIV_DISCOUNT_SAVE', _ch_w07_opt_civ_disc_save)
 
 def _make_once_per_turn_civ_mark(civ_mask: Civ, key: str):
 
@@ -2096,12 +2159,25 @@ def _make_once_per_turn_civ_mark(civ_mask: Civ, key: str):
             return True
         if source_stack.used_once_per_turn.get(key) == engine.state.global_turn:
             return True
+        from_zone = ctx.get('from_zone')
+        if from_zone is not None and from_zone not in ('HAND', 'HAND_SUMMON', 'MANA_SUMMON', 'GRAVE_SUMMON', 'DDD', 'ST_SUMMON'):
+            return True
         played_id = ctx.get('played_stack_id')
         played_st = _find_stack_by_id(owner, played_id) if played_id is not None else None
         if played_st is None or played_st is source_stack:
             return True
-        if played_st.top_card.card_def.card_type == CardType.CREATURE and played_st.top_card.card_def.civs & civ_mask:
-            source_stack.used_once_per_turn[key] = engine.state.global_turn
+        if not (played_st.top_card.card_def.card_type == CardType.CREATURE and played_st.top_card.card_def.civs & civ_mask):
+            return True
+        pmap = getattr(engine.state, '_w07_opt_civ_disc_pending', None) or {}
+        pkey = (source_stack.instance_id, key, engine.state.global_turn)
+        uids = pmap.get(pkey)
+        if not uids or played_st.top_card.uid not in uids:
+            return True
+        uids.discard(played_st.top_card.uid)
+        if any((not mc.tapped for mc in owner.mana_zone)):
+            src_name = source_stack.top_card.name
+            return _open_choice(engine, owner.player_id, 'W07_OPT_CIV_DISCOUNT_SAVE', 'MODE', src_name, f'《{src_name}》のコスト-1軽減（各ターン1度）を使いますか？', candidate_labels=['軽減を使う（このターン使用済み）', '温存する（追加マナ1をタップ）'], allow_pass=False, ctx=ctx, meta={'source_stack_id': source_stack.instance_id, 'opt_key': key})
+        source_stack.used_once_per_turn[key] = engine.state.global_turn
         return True
     return _on_ally_play
 register_spec_override('dm25rp1_057', lambda cd, sp: patch_spec(sp, guard_strike=True, actions=()), workstream=WS)

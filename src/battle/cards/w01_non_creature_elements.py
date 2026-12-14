@@ -18,6 +18,44 @@ def _ret_dp(engine: BattleEngine, owner: PlayerZoneState, ctx: dict[str, Any]) -
     dp = ctx.get('return_decision_player')
     return owner.player_id if dp is None else int(dp)
 
+def _repl_ret_phase_dp(engine: BattleEngine, owner: PlayerZoneState) -> tuple[str, int]:
+    st = engine.state
+    ret_p = st.pending_choice.return_phase if st.pending_choice is not None else st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else st.return_phase
+    if ret_p in ('EFFECT_CHOICE', 'RESOLVE_CHOICE'):
+        ret_p = 'MAIN'
+    ret_d = st.pending_choice.return_decision_player if st.pending_choice is not None and st.pending_choice.return_decision_player is not None else st.decision_player
+    if ret_d is None:
+        ret_d = owner.player_id
+    return (str(ret_p), int(ret_d))
+
+def _open_w01_deck_bottom_order_choice(engine: BattleEngine, owner: PlayerZoneState, source_card_name: str, cards: list[CardInstance], *, return_phase: str, return_decision_player: int | None) -> bool:
+    if not cards:
+        return False
+    if len(cards) == 1:
+        cards[0].tapped = False
+        owner.deck.append(cards[0])
+        return False
+    pc = PendingChoice(effect_id='W01_DECK_BOTTOM_ORDER', choice_kind='SELECT_CARD', owner_id=owner.player_id, source_card_name=source_card_name, prompt=f'《{source_card_name}》: 山札の下に置くカードを順に選んでください（残り{len(cards)}枚）', candidates=list(cards), candidate_labels=[f'[山札の下へ] {c.name}（コスト{c.card_def.cost}）' for c in cards], allow_pass=False, return_phase=return_phase, return_decision_player=return_decision_player, pool=list(cards))
+    engine._open_effect_choice(pc)
+    return True
+
+def _choice_w01_deck_bottom_order(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    idx = int(act['index'])
+    chosen = pc.candidates[idx]
+    chosen.tapped = False
+    me.deck.append(chosen)
+    rem = [c for c in pc.pool if c is not chosen]
+    if len(rem) >= 2:
+        next_pc = PendingChoice(effect_id='W01_DECK_BOTTOM_ORDER', choice_kind='SELECT_CARD', owner_id=me.player_id, source_card_name=pc.source_card_name, prompt=f'《{pc.source_card_name}》: 山札の下に置くカードを順に選んでください（残り{len(rem)}枚）', candidates=rem, candidate_labels=[f'[山札の下へ] {c.name}（コスト{c.card_def.cost}）' for c in rem], allow_pass=False, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, pool=rem)
+        engine._open_effect_choice(next_pc)
+        return True
+    if len(rem) == 1:
+        rem[0].tapped = False
+        me.deck.append(rem[0])
+    engine._finish_effect_choice(pc)
+    return True
+register_choice_handler('W01_DECK_BOTTOM_ORDER', _choice_w01_deck_bottom_order)
+
 def _interactive(ctx: dict[str, Any]) -> bool:
     return bool(ctx.get('allow_interactive', True))
 
@@ -223,6 +261,8 @@ def _make_sasageru_on_ally_play(card_id: str, reduction: int):
         entered = _resolve_played_stack(owner, ctx)
         if entered is None or entered is source_stack or (not entered.is_creature):
             return True
+        if getattr(entered, '_skip_sasageru_destroy', False) or ctx.get('is_summon') is False or ctx.get('paid_mana') is False:
+            return True
         if not any(('ディスペクター' in r for r in entered.top_card.card_def.races)):
             return True
         engine.state.event_log.append(f'  -> ササゲール{reduction}: 《{source_stack.top_card.name}》を破壊して《{entered.top_card.name}》を召喚')
@@ -257,10 +297,9 @@ def _choice_aarkaite_look4(engine: BattleEngine, me: PlayerZoneState, opp: Playe
     picked = pool.pop(idx)
     picked.tapped = False
     me.hand.append(picked)
-    for rest in pool:
-        rest.tapped = False
-        me.deck.append(rest)
     engine.state.event_log.append(f'  -> 《{pc.source_card_name}》: 《{picked.name}》を手札に加え、残りを山札の下へ')
+    if _open_w01_deck_bottom_order_choice(engine, me, pc.source_card_name, pool, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player):
+        return True
     engine._finish_effect_choice(pc)
     return True
 
@@ -635,11 +674,51 @@ def _choice_shiden_recross(engine: BattleEngine, me: PlayerZoneState, opp: Playe
     return True
 
 def _shiden_repl_destroy(engine: BattleEngine, owner: PlayerZoneState, target: ElementStack, h_stack: ElementStack) -> bool:
+    skip_ids = getattr(target, '_skip_w01_leave_repl_ids', None) or set()
+    if h_stack.instance_id in skip_ids:
+        return False
     if h_stack.crossed_to_id is not None and target.instance_id == h_stack.crossed_to_id:
-        h_stack.crossed_to_id = None
-        engine.state.event_log.append(f'  -> 《聖竜鎧 シデンズ・ソウル》置換: クロスを外して《{target.top_card.name}》は場にとどまる')
+        leave_ctx = getattr(engine.state, '_active_leave_ctx', None) or {}
+        leave_kind = str(leave_ctx.get('kind', 'DESTROY'))
+        ret_p, ret_d = _repl_ret_phase_dp(engine, owner)
+        pc = PendingChoice(effect_id='W01_SHIDEN_LEAVE_REPL', choice_kind='MODE', owner_id=owner.player_id, source_card_name=h_stack.top_card.name, prompt=f'《{h_stack.top_card.name}》: 《{target.top_card.name}》が場を離れるかわりにクロスを外しますか？（任意）', candidates=[target.top_card], target_instance_ids=[target.instance_id], candidate_labels=[f'[置換] クロスを外して《{target.top_card.name}》をとどまらせる'], allow_pass=True, pass_label='使わない（場から離れる）', return_phase=ret_p, return_decision_player=ret_d, meta={'h_stack_id': h_stack.instance_id, 'target_stack_id': target.instance_id, 'leave_kind': leave_kind})
+        engine._open_effect_choice(pc)
         return True
     return False
+
+def _choice_w01_shiden_leave_repl(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    h_id = pc.meta.get('h_stack_id')
+    t_id = pc.meta.get('target_stack_id')
+    gear = me.find_stack(int(h_id)) if h_id is not None else None
+    target = me.find_stack(int(t_id)) if t_id is not None else None
+    if act.get('kind') != 'PASS':
+        if gear is not None:
+            gear.crossed_to_id = None
+        if target is not None:
+            engine.state.event_log.append(f'  -> 《聖竜鎧 シデンズ・ソウル》置換: クロスを外して《{target.top_card.name}》は場にとどまる')
+        engine._finish_effect_choice(pc)
+        return True
+    if target is not None and gear is not None:
+        skip_ids = getattr(target, '_skip_w01_leave_repl_ids', None)
+        if skip_ids is None:
+            skip_ids = set()
+            setattr(target, '_skip_w01_leave_repl_ids', skip_ids)
+        skip_ids.add(gear.instance_id)
+        try:
+            _reinvoke_leave(engine, me, opp, target, str(pc.meta.get('leave_kind', 'DESTROY')))
+        finally:
+            skip_ids.discard(gear.instance_id)
+    if engine.state.phase == 'EFFECT_CHOICE' and engine.state.pending_choice is not None:
+        return True
+    engine._finish_effect_choice(pc)
+    return True
+
+def _reinvoke_leave(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, target: ElementStack, leave_kind: str) -> None:
+    if leave_kind == 'DESTROY':
+        engine._destroy_stack(me, target)
+    else:
+        dest = {'BOUNCE': 'hand', 'MANA': 'mana', 'DECK_BOTTOM': 'deck_bottom', 'DECK_TOP': 'deck_top', 'SHIELD': 'shield'}.get(leave_kind, 'hand')
+        engine._remove_specific_opp_element(opp, me, target, dest, '離脱置換辞退')
 register_trigger_handler('dm26rp1_008', 'ON_ALLY_PLAY', _shiden_on_ally_play, workstream=WS)
 register_trigger_handler('dm26rp1_008', 'ON_ATTACK', _shiden_on_attack, workstream=WS)
 register_replacement_hook('dm26rp1_008', 'ON_DESTROY', _shiden_repl_destroy, workstream=WS)
@@ -647,6 +726,7 @@ register_replacement_hook('dm26rp1_008', 'ON_LEAVE', _shiden_repl_destroy, works
 register_choice_handler('W01_SHIDEN_FREE_CROSS', _choice_shiden_free_cross)
 register_choice_handler('W01_SHIDEN_OPP_TAP', _choice_shiden_opp_tap)
 register_choice_handler('W01_SHIDEN_RECROSS', _choice_shiden_recross)
+register_choice_handler('W01_SHIDEN_LEAVE_REPL', _choice_w01_shiden_leave_repl)
 register_spec_override('dm26rp1_001', lambda cd, sp: patch_spec(sp, breakers=0, actions=()), workstream=WS)
 
 def _lamoon_on_placed(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -772,8 +852,10 @@ def _green_grandcross_on_turn_end(engine: BattleEngine, owner: PlayerZoneState, 
     return _open_opt_draw_choice(engine, owner, _card_name(source_card, source_stack, '魂が休む庭園 グリーン・グランドクロス'), 1, ctx)
 
 def _green_grandcross_on_ally_play(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if ctx.get('is_summon') is False or ctx.get('paid_mana') is False or ctx.get('from_zone') in ('DECK', 'EFFECT', 'REV_CHANGE', 'SHIELD', 'GRAVE'):
+        return True
     entered = _resolve_played_stack(owner, ctx)
-    if entered is not None and entered.is_creature:
+    if entered is not None and entered.is_creature and (not getattr(entered, '_entered_free', False)):
         p_map = getattr(owner, 'used_once_per_turn', None)
         if p_map is None:
             p_map = {}
@@ -1126,15 +1208,30 @@ register_spec_override('dm26rp1_057', lambda cd, sp: patch_spec(sp, breakers=0, 
 def _saint_castle_repl_shield_break(engine: BattleEngine, defender: PlayerZoneState, castle_card: CardInstance, **kwargs: Any) -> bool:
     if castle_card not in defender.shields or castle_card.uid not in defender.face_up_shield_uids:
         return False
-    idx = defender.shields.index(castle_card)
-    popped = engine._pop_shield_card(defender, idx, to_hand=False, allow_st=False)
-    if popped is not None:
-        popped.tapped = False
-        defender.graveyard.append(popped)
-        engine.state.event_log.append(f'  -> 《我竜塔第一層 セイント・キャッスル》置換: かわりにこのシールドのみをブレイクさせ墓地へ')
-        return True
-    return False
+    if getattr(castle_card, '_skip_saint_castle_repl', False):
+        return False
+    ret_p, ret_d = _repl_ret_phase_dp(engine, defender)
+    pc = PendingChoice(effect_id='W01_SAINT_CASTLE_REPL', choice_kind='MODE', owner_id=defender.player_id, source_card_name=castle_card.name, prompt=f'《{castle_card.name}》: シールドブレイクのかわりにこのシールドをブレイクさせますか？（任意）', candidates=[castle_card], candidate_labels=[f'[置換] 《{castle_card.name}》のみをブレイクさせる'], allow_pass=True, pass_label='使わない（通常のブレイクを受ける）', return_phase=ret_p, return_decision_player=ret_d, pool=[castle_card])
+    engine._open_effect_choice(pc)
+    return True
+
+def _choice_w01_saint_castle_repl(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    castle_card = pc.pool[0] if pc.pool else None
+    if act.get('kind') != 'PASS' and castle_card is not None and (castle_card in me.shields):
+        idx = me.shields.index(castle_card)
+        popped = engine._pop_shield_card(me, idx, to_hand=False, allow_st=False)
+        if popped is not None:
+            popped.tapped = False
+            me.graveyard.append(popped)
+            if hasattr(engine, '_on_cards_put_to_grave'):
+                engine._on_cards_put_to_grave(me, [popped])
+            engine.state.event_log.append(f'  -> 《我竜塔第一層 セイント・キャッスル》置換: かわりにこのシールドのみをブレイクさせ墓地へ')
+    else:
+        engine.state.event_log.append('  -> 《我竜塔第一層 セイント・キャッスル》置換を使用しない')
+    engine._finish_effect_choice(pc)
+    return True
 register_replacement_hook('dm26rp1_057', 'ON_SHIELD_BREAK', _saint_castle_repl_shield_break, workstream=WS)
+register_choice_handler('W01_SAINT_CASTLE_REPL', _choice_w01_saint_castle_repl)
 register_spec_override('dm26rp1_062', lambda cd, sp: patch_spec(sp, breakers=0, actions=()), workstream=WS)
 
 def _kaitei_on_placed(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -1499,15 +1596,47 @@ def _choice_delphin_keep_one(engine: BattleEngine, me: PlayerZoneState, opp: Pla
 def _delphin_repl_non_creature_exec(engine: BattleEngine, opp_player: PlayerZoneState, card: CardInstance, h_stack: ElementStack) -> bool:
     if not h_stack.tapped or card.card_def.card_type == CardType.CREATURE:
         return False
-    owner_pid = 1 - opp_player.player_id
-    if not mark_once_per_turn(engine, h_stack, owner_pid, 'delphin_counter_non_creature'):
+    if h_stack.used_once_per_turn.get('delphin_counter_non_creature') == engine.state.global_turn:
         return False
-    engine._put_to_mana(opp_player, card)
-    engine.state.event_log.append(f'  -> 《デル・フィンの虹勲章》置換: 《{card.name}》の実行のかわりに持ち主のマナゾーンへ')
+    owner_pid = 1 - opp_player.player_id
+    owner = engine.state.players[owner_pid]
+    ret_p, ret_d = _repl_ret_phase_dp(engine, owner)
+    pc = PendingChoice(effect_id='W01_DELPHIN_NON_CREATURE_REPL', choice_kind='MODE', owner_id=owner_pid, source_card_name=h_stack.top_card.name, prompt=f'《{h_stack.top_card.name}》: 相手の《{card.name}》の実行のかわりにマナゾーンに置きますか？（任意）', candidates=[card], candidate_labels=[f'[置換] 《{card.name}》を持ち主のマナゾーンへ置く'], allow_pass=True, pass_label='使わない（通常通り実行させる）', return_phase=ret_p, return_decision_player=ret_d, pool=[card], meta={'h_stack_id': h_stack.instance_id, 'opp_id': opp_player.player_id, 'owner_id': owner_pid})
+    engine._open_effect_choice(pc)
+    return True
+
+def _choice_w01_delphin_non_creature_repl(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    card = pc.pool[0] if pc.pool else None
+    h_id = pc.meta.get('h_stack_id')
+    h_stack = me.find_stack(int(h_id)) if h_id is not None else None
+    opp_p = engine.state.players[int(pc.meta.get('opp_id', opp.player_id))]
+    if act.get('kind') != 'PASS':
+        if h_stack is not None:
+            mark_once_per_turn(engine, h_stack, me.player_id, 'delphin_counter_non_creature')
+        if card is not None:
+            engine._put_to_mana(opp_p, card)
+            engine.state.event_log.append(f'  -> 《デル・フィンの虹勲章》置換: 《{card.name}》の実行のかわりに持ち主のマナゾーンへ')
+        engine._finish_effect_choice(pc)
+        return True
+    if card is not None:
+        if card.card_def.card_type == CardType.SPELL:
+            opp_p.spells_cast_this_turn += 1
+            engine._begin_resolving_spell(opp_p, card)
+            engine._apply_simple_card_effect(opp_p, card, None)
+            engine._flush_resolving_spells()
+            engine._check_state_based_actions()
+            if engine.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+                engine._drain_pending_triggers()
+        else:
+            engine._enter_battle_zone(opp_p, card, skip_replacement=True)
+    if engine.state.phase == 'EFFECT_CHOICE' and engine.state.pending_choice is not None:
+        return True
+    engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm25rp4_025', 'ON_PLAY', _delphin_on_play, workstream=WS)
 register_replacement_hook('dm25rp4_025', 'ON_OPP_NON_CREATURE_EXEC', _delphin_repl_non_creature_exec, workstream=WS)
 register_choice_handler('W01_DELPHIN_KEEP_ONE', _choice_delphin_keep_one)
+register_choice_handler('W01_DELPHIN_NON_CREATURE_REPL', _choice_w01_delphin_non_creature_repl)
 register_spec_override('dm25rp4_026', lambda cd, sp: patch_spec(sp, breakers=0, ssx_power_bonus=0, grant_all_creatures_sa=True, ignore_cannot_attack=True, actions=()), workstream=WS)
 
 def _koala_power_mod(engine: BattleEngine, owner: PlayerZoneState, target: ElementStack, h_owner: PlayerZoneState, h_stack: ElementStack | None) -> int:
@@ -1539,6 +1668,9 @@ def _koala_on_play(engine: BattleEngine, owner: PlayerZoneState, source_card: Ca
     name = _card_name(source_card, source_stack, 'コアラ大佐の虹勲章')
     cands = [c for c in top_cards if c.card_def.card_type == CardType.CREATURE and c.card_def.cost <= 4]
     if not cands or not engine._can_player_play_creature(owner):
+        if _interactive(ctx):
+            _open_w01_deck_bottom_order_choice(engine, owner, name, list(top_cards), return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, owner, ctx))
+            return True
         for c in top_cards:
             c.tapped = False
             owner.deck.append(c)
@@ -1566,9 +1698,8 @@ def _koala_on_play(engine: BattleEngine, owner: PlayerZoneState, source_card: Ca
 def _choice_koala_pick_play(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
     pool = list(pc.pool)
     if act.get('kind') == 'PASS':
-        for c in pool:
-            c.tapped = False
-            me.deck.append(c)
+        if _open_w01_deck_bottom_order_choice(engine, me, pc.source_card_name, pool, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player):
+            return True
         engine._finish_effect_choice(pc)
         return True
     idx = int(act['index'])
@@ -1587,9 +1718,8 @@ def _choice_koala_pick_play(engine: BattleEngine, me: PlayerZoneState, opp: Play
             next_pc = PendingChoice(effect_id='W01_KOALA_PICK_PLAY', choice_kind='CARD', owner_id=me.player_id, source_card_name=pc.source_card_name, prompt=f'《{pc.source_card_name}》: もう1体出しますか？（残りコスト{budget}）', candidates=next_cands, candidate_labels=[f'{c.name} (コスト{c.card_def.cost})' for c in next_cands], allow_pass=True, pass_label='これ以上出さない（残りを山札の下へ）', return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, pool=pool, meta={'budget': budget, 'picks_left': picks_left})
             engine._open_effect_choice(next_pc)
             return True
-    for c in pool:
-        c.tapped = False
-        me.deck.append(c)
+    if _open_w01_deck_bottom_order_choice(engine, me, pc.source_card_name, pool, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player):
+        return True
     engine._finish_effect_choice(pc)
     return True
 
@@ -1604,9 +1734,7 @@ def _koala_continue(engine: BattleEngine, owner: PlayerZoneState, source_card: C
             next_pc = PendingChoice(effect_id='W01_KOALA_PICK_PLAY', choice_kind='CARD', owner_id=owner.player_id, source_card_name=name, prompt=f'《{name}》: もう1体出しますか？（残りコスト{budget}）', candidates=next_cands, candidate_labels=[f'{c.name} (コスト{c.card_def.cost})' for c in next_cands], allow_pass=True, pass_label='これ以上出さない（残りを山札の下へ）', return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, owner, ctx), pool=pool, meta={'budget': budget, 'picks_left': picks_left})
             engine._open_effect_choice(next_pc)
             return True
-    for c in pool:
-        c.tapped = False
-        owner.deck.append(c)
+    _open_w01_deck_bottom_order_choice(engine, owner, name, pool, return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, owner, ctx))
     return True
 register_static_hook('dm25rp4_026', 'POWER_MOD', _koala_power_mod, workstream=WS)
 register_static_hook('dm25rp4_026', 'BREAKERS_MOD', _koala_breakers_mod, workstream=WS)
@@ -1821,13 +1949,45 @@ register_trigger_handler('dm25rp4_047', 'ON_PLAY', _shell_factory_on_play, works
 register_spec_override('dm25rp4_058', lambda cd, sp: patch_spec(sp, breakers=0, guard_strike=True, ssx_leave_tap_replace=True, actions=()), workstream=WS)
 
 def _kurt_repl_destroy(engine: BattleEngine, owner: PlayerZoneState, target: ElementStack, h_stack: ElementStack) -> bool:
+    skip_ids = getattr(target, '_skip_w01_leave_repl_ids', None) or set()
+    if h_stack.instance_id in skip_ids:
+        return False
     if target is h_stack and _stack_contains_card_id(target, 'dm25rp4_058') and (not target.tapped):
-        target.tapped = True
-        engine.state.event_log.append(f'  -> 《クルトの天宝》置換: 《{target.top_card.name}》をタップしてバトルゾーンにとどまる')
+        leave_ctx = getattr(engine.state, '_active_leave_ctx', None) or {}
+        leave_kind = str(leave_ctx.get('kind', 'DESTROY'))
+        ret_p, ret_d = _repl_ret_phase_dp(engine, owner)
+        pc = PendingChoice(effect_id='W01_KURT_LEAVE_REPL', choice_kind='MODE', owner_id=owner.player_id, source_card_name='クルトの天宝', prompt=f'《クルトの天宝》: 《{target.top_card.name}》が場を離れるかわりにタップしますか？（任意）', candidates=[target.top_card], target_instance_ids=[target.instance_id], candidate_labels=[f'[置換] 《{target.top_card.name}》をタップして場にとどまる'], allow_pass=True, pass_label='使わない（場から離れる）', return_phase=ret_p, return_decision_player=ret_d, meta={'h_stack_id': h_stack.instance_id, 'target_stack_id': target.instance_id, 'leave_kind': leave_kind})
+        engine._open_effect_choice(pc)
         return True
     return False
+
+def _choice_w01_kurt_leave_repl(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    h_id = pc.meta.get('h_stack_id')
+    t_id = pc.meta.get('target_stack_id')
+    target = me.find_stack(int(t_id)) if t_id is not None else None
+    if act.get('kind') != 'PASS':
+        if target is not None:
+            target.tapped = True
+            engine.state.event_log.append(f'  -> 《クルトの天宝》置換: 《{target.top_card.name}》をタップしてバトルゾーンにとどまる')
+        engine._finish_effect_choice(pc)
+        return True
+    if target is not None and h_id is not None:
+        skip_ids = getattr(target, '_skip_w01_leave_repl_ids', None)
+        if skip_ids is None:
+            skip_ids = set()
+            setattr(target, '_skip_w01_leave_repl_ids', skip_ids)
+        skip_ids.add(int(h_id))
+        try:
+            _reinvoke_leave(engine, me, opp, target, str(pc.meta.get('leave_kind', 'DESTROY')))
+        finally:
+            skip_ids.discard(int(h_id))
+    if engine.state.phase == 'EFFECT_CHOICE' and engine.state.pending_choice is not None:
+        return True
+    engine._finish_effect_choice(pc)
+    return True
 register_replacement_hook('dm25rp4_058', 'ON_DESTROY', _kurt_repl_destroy, workstream=WS)
 register_replacement_hook('dm25rp4_058', 'ON_LEAVE', _kurt_repl_destroy, workstream=WS)
+register_choice_handler('W01_KURT_LEAVE_REPL', _choice_w01_kurt_leave_repl)
 register_spec_override('dm25rp4_063', lambda cd, sp: patch_spec(sp, breakers=0, guard_strike=True, untargetable=False, ssx_cost_protection=True, actions=()), workstream=WS)
 
 def _soldier_untargetable(engine: BattleEngine, owner: PlayerZoneState, target: ElementStack, h_owner: PlayerZoneState, h_stack: ElementStack | None, source_cost: int | None=None) -> bool:
@@ -1902,16 +2062,49 @@ register_trigger_handler('dm25rp4_077', 'ON_EVOLVE', _smash_horn_on_evolve, work
 register_spec_override('dm25rp4_078', lambda cd, sp: patch_spec(sp, breakers=0, guard_strike=True, ssx_leave_to_mana_replace=True, actions=()), workstream=WS)
 
 def _melissa_repl_destroy(engine: BattleEngine, owner: PlayerZoneState, target: ElementStack, h_stack: ElementStack) -> bool:
+    skip_ids = getattr(target, '_skip_w01_leave_repl_ids', None) or set()
+    if h_stack.instance_id in skip_ids:
+        return False
     if target is h_stack and _stack_contains_card_id(target, 'dm25rp4_078'):
-        if target in owner.battle_zone:
-            owner.battle_zone.remove(target)
-        for c in target.all_cards():
-            engine._put_to_mana(owner, c, force_tapped=True)
-        engine.state.event_log.append(f'  -> 《メリッサの地版》置換: 《{target.top_card.name}》をかわりにタップしてマナゾーンへ')
+        leave_ctx = getattr(engine.state, '_active_leave_ctx', None) or {}
+        leave_kind = str(leave_ctx.get('kind', 'DESTROY'))
+        ret_p, ret_d = _repl_ret_phase_dp(engine, owner)
+        pc = PendingChoice(effect_id='W01_MELISSA_LEAVE_REPL', choice_kind='MODE', owner_id=owner.player_id, source_card_name='メリッサの地版', prompt=f'《メリッサの地版》: 《{target.top_card.name}》が場を離れるかわりにタップしてマナゾーンに置きますか？（任意）', candidates=[target.top_card], target_instance_ids=[target.instance_id], candidate_labels=[f'[置換] 《{target.top_card.name}》をタップしてマナゾーンへ置く'], allow_pass=True, pass_label='使わない（通常通り離れる）', return_phase=ret_p, return_decision_player=ret_d, meta={'h_stack_id': h_stack.instance_id, 'target_stack_id': target.instance_id, 'leave_kind': leave_kind})
+        engine._open_effect_choice(pc)
         return True
     return False
+
+def _choice_w01_melissa_leave_repl(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    h_id = pc.meta.get('h_stack_id')
+    t_id = pc.meta.get('target_stack_id')
+    target = me.find_stack(int(t_id)) if t_id is not None else None
+    if act.get('kind') != 'PASS':
+        if target is not None:
+            if target in me.battle_zone:
+                me.battle_zone.remove(target)
+            me.cannot_leave_until.pop(target.instance_id, None)
+            for c in target.all_cards():
+                engine._put_to_mana(me, c, force_tapped=True)
+            engine.state.event_log.append(f'  -> 《メリッサの地版》置換: 《{target.top_card.name}》をかわりにタップしてマナゾーンへ')
+        engine._finish_effect_choice(pc)
+        return True
+    if target is not None and h_id is not None:
+        skip_ids = getattr(target, '_skip_w01_leave_repl_ids', None)
+        if skip_ids is None:
+            skip_ids = set()
+            setattr(target, '_skip_w01_leave_repl_ids', skip_ids)
+        skip_ids.add(int(h_id))
+        try:
+            _reinvoke_leave(engine, me, opp, target, str(pc.meta.get('leave_kind', 'DESTROY')))
+        finally:
+            skip_ids.discard(int(h_id))
+    if engine.state.phase == 'EFFECT_CHOICE' and engine.state.pending_choice is not None:
+        return True
+    engine._finish_effect_choice(pc)
+    return True
 register_replacement_hook('dm25rp4_078', 'ON_DESTROY', _melissa_repl_destroy, workstream=WS)
 register_replacement_hook('dm25rp4_078', 'ON_LEAVE', _melissa_repl_destroy, workstream=WS)
+register_choice_handler('W01_MELISSA_LEAVE_REPL', _choice_w01_melissa_leave_repl)
 register_spec_override('dm26rp4_071', lambda cd, sp: patch_spec(sp, breakers=0, shield_trigger=True, actions=()), workstream=WS)
 
 def _fock_opp_destroy_untapped(engine: BattleEngine, owner: PlayerZoneState, name: str, ret_phase: str, ret_dp: int, *, interactive: bool=True) -> bool:

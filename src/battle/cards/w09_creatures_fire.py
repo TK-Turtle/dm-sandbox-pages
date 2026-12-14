@@ -25,7 +25,7 @@ def _is_dispector(cd: CardDef) -> bool:
     return _is_race(cd, 'ディスペクター')
 
 def _is_hyper_creature(cd: CardDef) -> bool:
-    return cd.card_type == CardType.CREATURE and bool(cd.hyper_text or cd.hyper_power is not None)
+    return cd.card_type == CardType.CREATURE and (_is_race(cd, '超化獣') or bool(cd.hyper_text or cd.hyper_power is not None))
 
 def _is_element_card(cd: CardDef) -> bool:
     return cd.card_type in _ELEMENT_TYPES
@@ -338,7 +338,7 @@ def _w09_joe_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZ
 register_choice_handler('W09_JOE_CHOICE', _w09_joe_choice)
 
 def _sync_w09_opt_discounts(engine: 'BattleEngine', owner: 'PlayerZoneState') -> None:
-    pending: dict[tuple[int, int], tuple[int, int, str]] = getattr(engine.state, '_w09_pending_opt_discounts', None) or {}
+    pending: dict[tuple[int, int], tuple[int, int, str, int]] = getattr(engine.state, '_w09_pending_opt_discounts', None) or {}
     if not pending:
         return
     gturn = engine.state.global_turn
@@ -346,8 +346,14 @@ def _sync_w09_opt_discounts(engine: 'BattleEngine', owner: 'PlayerZoneState') ->
     mana_uids = {c.uid for c in owner.mana_zone}
     bz_this_turn_uids = {s.top_card.uid for s in owner.battle_zone if s.entered_global_turn == gturn}
     grave_uids = {c.uid for c in owner.graveyard}
+    applied = getattr(engine.state, '_w09_opt_discount_applied', None)
+    if applied is None:
+        applied = {}
+        setattr(engine.state, '_w09_opt_discount_applied', applied)
     to_del: list[tuple[int, int]] = []
-    for k, (rec_turn, h_stack_id, opt_key) in list(pending.items()):
+    for k, rec in list(pending.items()):
+        rec_turn, h_stack_id, opt_key = (rec[0], rec[1], rec[2])
+        reduction = rec[3] if len(rec) > 3 else 0
         pid, cuid = k
         if rec_turn != gturn:
             to_del.append(k)
@@ -358,16 +364,59 @@ def _sync_w09_opt_discounts(engine: 'BattleEngine', owner: 'PlayerZoneState') ->
             hs = owner.find_stack(h_stack_id)
             if hs is not None:
                 mark_once_per_turn(engine, hs, owner.player_id, opt_key)
+                if reduction > 0 and cuid in bz_this_turn_uids:
+                    applied[owner.player_id, cuid] = (gturn, h_stack_id, opt_key, reduction)
             to_del.append(k)
     for k in to_del:
         pending.pop(k, None)
 
-def _record_w09_opt_discount(engine: 'BattleEngine', owner: 'PlayerZoneState', card: CardInstance, h_stack: ElementStack, opt_key: str) -> None:
+def _record_w09_opt_discount(engine: 'BattleEngine', owner: 'PlayerZoneState', card: CardInstance, h_stack: ElementStack, opt_key: str, reduction: int=0) -> None:
     pending = getattr(engine.state, '_w09_pending_opt_discounts', None)
     if pending is None:
         pending = {}
         setattr(engine.state, '_w09_pending_opt_discounts', pending)
-    pending[owner.player_id, card.uid] = (engine.state.global_turn, h_stack.instance_id, opt_key)
+    pending[owner.player_id, card.uid] = (engine.state.global_turn, h_stack.instance_id, opt_key, reduction)
+
+def _maybe_open_opt_discount_choice(engine: 'BattleEngine', owner: 'PlayerZoneState', source_stack: ElementStack | None, opt_key: str, card_label: str, ctx: dict[str, Any]) -> bool:
+    if source_stack is None or source_stack not in owner.battle_zone:
+        return True
+    _sync_w09_opt_discounts(engine, owner)
+    eid = ctx.get('played_stack_id') or ctx.get('entered_stack_id')
+    entered = owner.find_stack(int(eid)) if eid is not None else ctx.get('entered_stack')
+    if entered is None or entered is source_stack:
+        return True
+    applied: dict[tuple[int, int], tuple[int, int, str, int]] = getattr(engine.state, '_w09_opt_discount_applied', None) or {}
+    rec = applied.get((owner.player_id, entered.top_card.uid))
+    if rec is None:
+        return True
+    gturn, h_stack_id, rec_key, reduction = rec
+    if gturn != engine.state.global_turn or h_stack_id != source_stack.instance_id or rec_key != opt_key or (reduction <= 0):
+        return True
+    applied.pop((owner.player_id, entered.top_card.uid), None)
+    untapped_mana = [c for c in owner.mana_zone if not c.tapped]
+    if len(untapped_mana) < reduction:
+        return True
+    _open_choice(engine, owner.player_id, 'W09_OPT_DISCOUNT_CHOICE', 'MODE', card_label, f'{card_label}: コスト軽減(-{reduction})を使いますか？（使わない場合は追加マナ{reduction}をタップして温存）', candidate_labels=[f'{card_label}の軽減を使う（各ターン1度消費）', f'軽減を使わず温存する（追加マナ{reduction}をタップ）'], allow_pass=False, ctx=ctx, meta={'source_stack_id': source_stack.instance_id, 'opt_key': opt_key, 'reduction': reduction, 'card_label': card_label})
+    return True
+
+def _w09_opt_discount_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    idx = int(act.get('index', 0))
+    src = me.find_stack(pc.meta.get('source_stack_id'))
+    opt_key = str(pc.meta.get('opt_key', ''))
+    reduction = int(pc.meta.get('reduction', 0))
+    card_label = str(pc.meta.get('card_label', pc.source_card_name))
+    if idx == 1:
+        untapped = [c for c in me.mana_zone if not c.tapped]
+        for c in untapped[:reduction]:
+            c.tapped = True
+        if src is not None:
+            src.used_once_per_turn.pop(opt_key, None)
+        engine.state.event_log.append(f'  -> {card_label}: 軽減を使わず温存（追加マナ{min(reduction, len(untapped))}タップ）')
+    else:
+        engine.state.event_log.append(f'  -> {card_label}: コスト軽減(-{reduction})を使用')
+    engine._finish_effect_choice(pc)
+    return True
+register_choice_handler('W09_OPT_DISCOUNT_CHOICE', _w09_opt_discount_choice)
 
 def _sync_w09_sasageru(engine: 'BattleEngine', owner: 'PlayerZoneState') -> None:
     pending: dict[tuple[int, int], tuple[int, int]] = getattr(engine.state, '_w09_pending_sasageru', None) or {}
@@ -505,15 +554,66 @@ def _dramatic_musuko_can_attack(engine: 'BattleEngine', player: 'PlayerZoneState
         return True
     return None
 
+def _dramatic_maybe_open_joe_choice(engine: 'BattleEngine', owner: 'PlayerZoneState', target_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if target_stack is None or target_stack not in owner.battle_zone:
+        return False
+    if getattr(target_stack, '_w09_dramatic_joe_resolved', False):
+        return False
+    dmap = _dramatic_joe_map(engine)
+    rec = dmap.pop(target_stack.top_card.uid, None)
+    if rec is None or rec[0] != engine.state.global_turn or rec[1] <= 0:
+        return False
+    setattr(target_stack, '_w09_dramatic_joe_resolved', True)
+    reduction = rec[1]
+    untapped_mana = [c for c in owner.mana_zone if not c.tapped]
+    if len(untapped_mana) >= reduction:
+        _open_choice(engine, owner.player_id, 'W09_DRAMATIC_JOE_CHOICE', 'MODE', 'ドラマチック息子', f'ドラマチック息子(J・O・E 2付与): 《{target_stack.top_card.name}》にJ・O・E 2を使いますか？（使わない場合は追加マナ{reduction}をタップして場に残す）', candidate_labels=['J・O・E 2 を使う（ターン終了時に山札の下へ置き1枚ドロー）', f'通常召喚する（追加マナ{reduction}をタップして場に残す）'], allow_pass=False, ctx=ctx, meta={'target_stack_id': target_stack.instance_id, 'reduction': reduction})
+        return True
+    setattr(target_stack, '_w09_dramatic_joe_used', True)
+    engine.state.event_log.append(f'  -> ドラマチック息子(J・O・E 2): 《{target_stack.top_card.name}》をコスト-{reduction}で召喚（ターン終了時に山札の下へ）')
+    return False
+
+def _dramatic_joe_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    idx = int(act.get('index', 0))
+    tgt = me.find_stack(pc.meta.get('target_stack_id'))
+    reduction = int(pc.meta.get('reduction', 0))
+    if idx == 0:
+        if tgt is not None:
+            setattr(tgt, '_w09_dramatic_joe_used', True)
+            engine.state.event_log.append(f'  -> ドラマチック息子(J・O・E 2): 《{tgt.top_card.name}》はターン終了時に山札の下へ')
+    else:
+        untapped = [c for c in me.mana_zone if not c.tapped]
+        for c in untapped[:reduction]:
+            c.tapped = True
+        if tgt is not None:
+            setattr(tgt, '_w09_dramatic_joe_used', False)
+            engine.state.event_log.append(f'  -> ドラマチック息子(J・O・E 2未使用): 追加マナ{min(reduction, len(untapped))}タップで《{tgt.top_card.name}》を場に残す')
+    engine._finish_effect_choice(pc)
+    return True
+
+def _dramatic_musuko_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if source_stack is None or source_stack not in owner.battle_zone:
+        return True
+    eid = ctx.get('played_stack_id') or ctx.get('entered_stack_id')
+    entered = owner.find_stack(int(eid)) if eid is not None else ctx.get('entered_stack')
+    if entered is not None and entered is not source_stack:
+        _dramatic_maybe_open_joe_choice(engine, owner, entered, ctx)
+    return True
+
 def _dramatic_musuko_on_turn_end(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     dmap = _dramatic_joe_map(engine)
     gturn = engine.state.global_turn
     for s in list(owner.battle_zone):
         if s.entered_global_turn != gturn:
             continue
-        rec = dmap.get(s.top_card.uid)
-        if rec is None or rec[0] != gturn:
+        used_dramatic_joe = getattr(s, '_w09_dramatic_joe_used', None)
+        if used_dramatic_joe is False:
+            dmap.pop(s.top_card.uid, None)
             continue
+        if used_dramatic_joe is None:
+            rec = dmap.get(s.top_card.uid)
+            if rec is None or rec[0] != gturn:
+                continue
         dmap.pop(s.top_card.uid, None)
         if getattr(s, '_w09_joe_used', False):
             continue
@@ -527,18 +627,30 @@ def _dramatic_musuko_deck_top_summon(engine: 'BattleEngine', owner: 'PlayerZoneS
     top = owner.deck[0]
     if top.card_def.card_type != CardType.CREATURE or not _is_jokers(top.card_def):
         return True
+    if not _can_deploy_free_element(owner, top):
+        return True
     cost, req_civs = engine._compute_cost(owner, top, None)
     if not engine._can_pay_mana(owner, cost, req_civs):
         return True
     owner.deck.pop(0)
     engine._pay_mana(owner, cost, req_civs)
-    _deploy_free_element(engine, owner, top, from_zone='DECK_SUMMON')
-    engine.state.event_log.append(f'  -> ドラマチック息子: 山札の上からジョーカーズ《{top.name}》をコスト{cost}で召喚')
+
+    def _after_top_deploy(eng: 'BattleEngine', pl: 'PlayerZoneState', op: 'PlayerZoneState', deployed: ElementStack | None, evo_pc: PendingChoice) -> bool:
+        if deployed is not None:
+            eng.state.event_log.append(f'  -> ドラマチック息子: 山札の上からジョーカーズ《{top.name}》をコスト{cost}で召喚')
+            return _dramatic_maybe_open_joe_choice(eng, pl, deployed, ctx)
+        return False
+    paused, deployed = _open_evo_base_choice_or_deploy(engine, owner, top, source_card_name='ドラマチック息子', from_zone='DECK_SUMMON', ctx=ctx, on_done=_after_top_deploy)
+    if not paused and deployed is not None:
+        engine.state.event_log.append(f'  -> ドラマチック息子: 山札の上からジョーカーズ《{top.name}》をコスト{cost}で召喚')
+        _dramatic_maybe_open_joe_choice(engine, owner, deployed, ctx)
     return True
 register_static_hook('dm26rp3_003', 'COST_MOD', _dramatic_musuko_cost_mod, workstream=WS)
 register_static_hook('dm26rp3_003', 'CAN_ATTACK', _dramatic_musuko_can_attack, workstream=WS)
+register_trigger_handler('dm26rp3_003', 'ON_ALLY_PLAY', _dramatic_musuko_on_ally_play, workstream=WS)
 register_trigger_handler('dm26rp3_003', 'ON_TURN_END', _dramatic_musuko_on_turn_end, workstream=WS)
 register_trigger_handler('dm26rp3_003', 'ON_MAIN_DECK_TOP_SUMMON', _dramatic_musuko_deck_top_summon, workstream=WS)
+register_choice_handler('W09_DRAMATIC_JOE_CHOICE', _dramatic_joe_choice)
 register_spec_override('dm26rp3_018', lambda cd, sp: patch_spec(sp, guard_strike=True, speed_attacker=True, breakers=2, actions=()), workstream=WS)
 
 def _king_the_best_on_attack(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -625,16 +737,19 @@ register_choice_handler('W09_KETSUKACCHIN_SIDE', _ketsukacchin_side_choice)
 register_spec_override('dm26rp3_043', lambda cd, sp: patch_spec(sp, sasageru=0, actions=()), workstream=WS)
 
 def _sasageru2_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo: ElementStack | None, cost: int, civs: Civ, h_owner: 'PlayerZoneState', h_stack: ElementStack | None) -> int:
-    if h_stack is not None and player.player_id == h_owner.player_id:
-        _sync_w09_sasageru(engine, player)
-        if h_stack in player.battle_zone and card.card_def.card_type == CardType.CREATURE and _is_dispector(card.card_def):
-            pending = getattr(engine.state, '_w09_pending_sasageru', None)
-            if pending is None:
-                pending = {}
-                setattr(engine.state, '_w09_pending_sasageru', pending)
-            pending[player.player_id, card.uid] = (engine.state.global_turn, h_stack.instance_id)
-            return max(1, cost - 2)
+    if h_stack is not None and player.player_id == h_owner.player_id and (h_stack in player.battle_zone) and (card.card_def.card_type == CardType.CREATURE) and _is_dispector(card.card_def):
+        return max(1, cost - 2)
     return cost
+
+def _sasageru2_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if source_stack is None or source_stack not in owner.battle_zone or source_stack.is_sealed:
+        return True
+    eid = ctx.get('played_stack_id') or ctx.get('entered_stack_id')
+    entered = owner.find_stack(int(eid)) if eid is not None else ctx.get('entered_stack')
+    if entered is not None and entered is not source_stack and (not getattr(entered, '_skip_sasageru_destroy', False)) and _is_dispector(entered.top_card.card_def):
+        engine.state.event_log.append(f'  -> ササゲール2({source_stack.top_card.name}): ディスペクター召喚のコスト軽減に伴い自壊')
+        engine._destroy_stack(owner, source_stack)
+    return True
 
 def _rumble2_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if not owner.hand:
@@ -682,6 +797,7 @@ def _rumble2_leave_sa_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp:
     engine._finish_effect_choice(pc)
     return True
 register_static_hook('dm26rp3_043', 'COST_MOD', _sasageru2_cost_mod, workstream=WS)
+register_trigger_handler('dm26rp3_043', 'ON_ALLY_PLAY', _sasageru2_on_ally_play, workstream=WS)
 register_trigger_handler('dm26rp3_043', 'ON_PLAY', _rumble2_on_play, workstream=WS)
 register_trigger_handler('dm26rp3_043', 'ON_LEAVE', _rumble2_on_leave, workstream=WS)
 register_trigger_handler('dm26rp3_043', 'ON_DESTROY', _rumble2_on_leave, workstream=WS)
@@ -712,6 +828,7 @@ def _maxi2_on_opp_over_mana(engine: 'BattleEngine', owner: 'PlayerZoneState', so
         engine._destroy_stack(opp, target)
     return True
 register_static_hook('dm26rp3_044', 'COST_MOD', _sasageru2_cost_mod, workstream=WS)
+register_trigger_handler('dm26rp3_044', 'ON_ALLY_PLAY', _sasageru2_on_ally_play, workstream=WS)
 register_trigger_handler('dm26rp3_044', 'ON_OPP_OVER_MANA_PLAY', _maxi2_on_opp_over_mana, workstream=WS)
 register_spec_override('dm26rp3_067', lambda cd, sp: patch_spec(sp, shield_trigger=True, speed_attacker=True, breakers=1, actions=()), workstream=WS)
 
@@ -851,6 +968,29 @@ def _gachirobo2_can_attack(engine: 'BattleEngine', player: 'PlayerZoneState', ta
         return True
     return None
 
+def _gachirobo2_deploy_step(engine: 'BattleEngine', owner: 'PlayerZoneState', remaining: list[CardInstance], played_names: list[str], matched_cost: int, ctx: dict[str, Any]) -> bool:
+    while remaining:
+        c = remaining.pop(0)
+
+        def _after_evo(eng: 'BattleEngine', pl: 'PlayerZoneState', op: 'PlayerZoneState', deployed: ElementStack | None, evo_pc: PendingChoice, _card: CardInstance=c, _rest: list[CardInstance]=list(remaining), _names: list[str]=list(played_names)) -> bool:
+            if deployed is not None:
+                _names.append(_card.name)
+            else:
+                _card.tapped = False
+                pl.deck.append(_card)
+            next_ctx = {'return_phase': evo_pc.return_phase, 'return_decision_player': evo_pc.return_decision_player}
+            return _gachirobo2_deploy_step(eng, pl, _rest, _names, matched_cost, next_ctx)
+        paused, deployed = _open_evo_base_choice_or_deploy(engine, owner, c, source_card_name='ガチャンコ ガチロボ弐号機', from_zone='DECK', ctx=ctx, on_done=_after_evo)
+        if paused:
+            return True
+        if deployed is not None:
+            played_names.append(c.name)
+        else:
+            c.tapped = False
+            owner.deck.append(c)
+    engine.state.event_log.append(f'  -> ガチャンコ ガチロボ弐号機: コスト{matched_cost}一致！ {played_names} をバトルゾーンに出した')
+    return False
+
 def _gachirobo2_on_attack(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     n = min(3, len(owner.deck))
     if n <= 0:
@@ -859,14 +999,7 @@ def _gachirobo2_on_attack(engine: 'BattleEngine', owner: 'PlayerZoneState', sour
     all_creatures = all((c.card_def.card_type == CardType.CREATURE for c in revealed))
     same_cost = len({c.card_def.cost for c in revealed}) == 1
     if all_creatures and same_cost:
-        played_names: list[str] = []
-        for c in revealed:
-            if _deploy_free_element(engine, owner, c, from_zone='DECK') is not None:
-                played_names.append(c.name)
-            else:
-                c.tapped = False
-                owner.deck.append(c)
-        engine.state.event_log.append(f'  -> ガチャンコ ガチロボ弐号機: コスト{revealed[0].card_def.cost}一致！ {played_names} をバトルゾーンに出した')
+        _gachirobo2_deploy_step(engine, owner, list(revealed), [], revealed[0].card_def.cost, ctx)
     else:
         for c in revealed:
             c.tapped = False
@@ -1093,6 +1226,7 @@ def _yukime_shield_leave_repl(engine: 'BattleEngine', owner: 'PlayerZoneState', 
         owner.face_up_shield_uids.discard(card.uid)
         card.tapped = False
         owner.graveyard.append(card)
+        engine._on_cards_put_to_grave(owner, [card])
         engine.state.event_log.append(f'  -> シールド・ゴー置換(CR 702.99): 表向きシールド《{card.name}》はかわりに墓地へ')
         return True
     return False
@@ -1171,13 +1305,19 @@ def _jet_memotta_deck_top_summon(engine: 'BattleEngine', owner: 'PlayerZoneState
     top = owner.deck[0]
     if not (_is_hyper_creature(top.card_def) and top.card_def.cost <= 6):
         return True
-    if not mark_once_per_turn(engine, source_stack, owner.player_id, 'jet_memotta_free'):
-        return True
     if not _can_deploy_free_element(owner, top):
         return True
+    if not mark_once_per_turn(engine, source_stack, owner.player_id, 'jet_memotta_free'):
+        return True
     owner.deck.pop(0)
-    paused, _ = _open_evo_base_choice_or_deploy(engine, owner, top, source_card_name='爆焔ジェット・メモッタ', from_zone='DECK_SUMMON', ctx=ctx)
-    engine.state.event_log.append(f'  -> 爆焔ジェット・メモッタ: 山札の上から超化獣《{top.name}》をコスト0で召喚')
+
+    def _after_jet_evo(eng: 'BattleEngine', pl: 'PlayerZoneState', op: 'PlayerZoneState', deployed: ElementStack | None, evo_pc: PendingChoice) -> bool:
+        if deployed is not None:
+            eng.state.event_log.append(f'  -> 爆焔ジェット・メモッタ: 山札の上から超化獣《{top.name}》をコスト0で召喚')
+        return False
+    paused, deployed = _open_evo_base_choice_or_deploy(engine, owner, top, source_card_name='爆焔ジェット・メモッタ', from_zone='DECK_SUMMON', ctx=ctx, on_done=_after_jet_evo)
+    if not paused and deployed is not None:
+        engine.state.event_log.append(f'  -> 爆焔ジェット・メモッタ: 山札の上から超化獣《{top.name}》をコスト0で召喚')
     return True
 register_static_hook('dm26rp1_004', 'COST_MOD', _jet_memotta_cost_mod, workstream=WS)
 register_trigger_handler('dm26rp1_004', 'ON_MAIN_DECK_TOP_SUMMON', _jet_memotta_deck_top_summon, workstream=WS)
@@ -1661,10 +1801,16 @@ def _mars_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: Card
     if h_stack is not None and player.player_id == h_owner.player_id:
         _sync_w09_opt_discounts(engine, player)
         if card.card_def.card_type == CardType.CREATURE and bool(card.card_def.civs & (Civ.DARKNESS | Civ.FIRE | Civ.NATURE)) and (h_stack.used_once_per_turn.get('mars_discount') != engine.state.global_turn):
-            _record_w09_opt_discount(engine, player, card, h_stack, 'mars_discount')
-            return max(1, cost - 1)
+            discounted = max(1, cost - 1)
+            reduction = max(0, cost - discounted)
+            _record_w09_opt_discount(engine, player, card, h_stack, 'mars_discount', reduction=reduction)
+            return discounted
     return cost
+
+def _mars_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    return _maybe_open_opt_discount_choice(engine, owner, source_stack, 'mars_discount', '奇跡妖精マルス', ctx)
 register_static_hook('dm25rp1_071', 'COST_MOD', _mars_cost_mod, workstream=WS)
+register_trigger_handler('dm25rp1_071', 'ON_ALLY_PLAY', _mars_on_ally_play, workstream=WS)
 register_spec_override('spdeck13_007', lambda cd, sp: patch_spec(sp, shield_trigger=True, actions=()), workstream=WS)
 
 def _shouma_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -1744,10 +1890,16 @@ def _bolshack_taiyo_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', 
     if h_stack is not None and player.player_id == h_owner.player_id:
         _sync_w09_opt_discounts(engine, player)
         if card.card_def.card_type == CardType.CREATURE and 'ボルシャック' in card.card_def.name and (h_stack.used_once_per_turn.get('bolshack_taiyo_discount') != engine.state.global_turn):
-            _record_w09_opt_discount(engine, player, card, h_stack, 'bolshack_taiyo_discount')
-            return min(cost, max(2, cost - 3))
+            discounted = min(cost, max(2, cost - 3))
+            reduction = max(0, cost - discounted)
+            _record_w09_opt_discount(engine, player, card, h_stack, 'bolshack_taiyo_discount', reduction=reduction)
+            return discounted
     return cost
+
+def _bolshack_taiyo_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    return _maybe_open_opt_discount_choice(engine, owner, source_stack, 'bolshack_taiyo_discount', 'ボルシャック・太陽・ルピア', ctx)
 register_static_hook('promoy24_085', 'COST_MOD', _bolshack_taiyo_cost_mod, workstream=WS)
+register_trigger_handler('promoy24_085', 'ON_ALLY_PLAY', _bolshack_taiyo_on_ally_play, workstream=WS)
 register_spec_override('dm26rp4_005', lambda cd, sp: patch_spec(sp, speed_attacker=True, breakers=2, night_rush_cost=3, night_rush_civs=Civ.DARKNESS | Civ.FIRE, actions=()), workstream=WS)
 
 def _burn_rescue_can_play_creature(engine: 'BattleEngine', player: 'PlayerZoneState', h_owner: 'PlayerZoneState', h_stack: ElementStack | None) -> bool | None:

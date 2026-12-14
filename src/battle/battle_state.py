@@ -91,6 +91,7 @@ class PlayerZoneState:
     temp_summonable_uids: set[int] = field(default_factory=set)
     next_creature_cost_discount: int = 0
     gamma_discount_used_turn: int = -1
+    abyss_or_evo_tapped_turn: int = -1
     final_rev_used_turn: int = -1
     extreme_final_rev_used: bool = False
     shield_under_cards: dict[int, list[CardInstance]] = field(default_factory=dict)

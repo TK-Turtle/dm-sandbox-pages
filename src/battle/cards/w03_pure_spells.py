@@ -741,7 +741,9 @@ def _apply_stack_action(engine: BattleEngine, caster: PlayerZoneState, opp: Play
         ctx[str(p['store_stack_key'])] = (target_owner.player_id, stack.instance_id)
     if op == 'DESTROY':
         engine._destroy_stack(target_owner, stack)
-        if ctx.get('sst_dodonga_active') and target_owner.player_id != caster.player_id:
+        _dod_map = getattr(st, 'w03_dodonga_sst_turn_by_player', None) or {}
+        _dod_active = bool(ctx.get('sst_dodonga_active')) or _dod_map.get(caster.player_id) == st.global_turn
+        if _dod_active and target_owner.player_id != caster.player_id and (stack not in target_owner.battle_zone):
             if not ctx.get('allow_interactive', True):
                 if opp.shields:
                     sh = opp.shields.pop(0)
@@ -801,6 +803,19 @@ def _apply_stack_action(engine: BattleEngine, caster: PlayerZoneState, opp: Play
         if p.get('on_break_shieldize'):
             setattr(stack, 'w03_on_break_shieldize_turn', st.global_turn)
         engine._check_state_based_actions()
+        _dod_map = getattr(st, 'w03_dodonga_sst_turn_by_player', None) or {}
+        _dod_active = bool(ctx.get('sst_dodonga_active')) or _dod_map.get(caster.player_id) == st.global_turn
+        if _dod_active and target_owner.player_id != caster.player_id and (stack not in target_owner.battle_zone):
+            if not ctx.get('allow_interactive', True):
+                if opp.shields:
+                    sh = opp.shields.pop(0)
+                    opp.face_up_shield_uids.discard(sh.uid)
+                    sh.tapped = False
+                    opp.graveyard.append(sh)
+                    engine._on_cards_put_to_grave(opp, [sh])
+                    st.event_log.append(f'  -> ドドンガ轟キャイエス({{xB}}): 相手シールド《{sh.name}》を墓地へ')
+            else:
+                ctx['_dodonga_pending_burn'] = int(ctx.get('_dodonga_pending_burn', 0)) + 1
     elif op in ('DECK_TOP_OR_BOTTOM', 'DECK_TOP_OR_BOTTOM_OPP_CHOOSE'):
         _move_stack_to_deck(engine, target_owner, stack, top=bool(p.get('top', False)), reason=reason)
 
@@ -1104,12 +1119,16 @@ def _step_play_free(engine: BattleEngine, me: PlayerZoneState, sc: CardInstance 
 
 def _maybe_open_neo_evo_choice(engine: BattleEngine, caster: PlayerZoneState, sc: CardInstance | None, card: CardInstance, from_zone: str, deploy_opts: dict[str, Any], q: list, ctx: dict) -> bool:
     cd = card.card_def
-    if not cd.is_neo_creature() or not ctx.get('allow_interactive', True):
+    is_neo = cd.is_neo_creature()
+    is_pure = cd.is_pure_evolution()
+    if not is_neo and (not is_pure) or not ctx.get('allow_interactive', True):
         return False
     bases = [s for s in caster.battle_zone if not s.is_sealed and s.can_be_evolved_on(cd, is_creature_override=engine._is_stack_creature(caster, s))]
     if not bases:
         return False
-    return _open_w03_choice(engine, caster, sc, choice_kind='TARGET_CREATURE', prompt=f'《{card.name}》: NEO進化元にするクリーチャーを選んでください（スキップで非進化）', candidates=[s.top_card for s in bases], labels=[f'[NEO進化] {s.top_card.name}の上 (P{engine._stack_effective_power(caster, s)})' for s in bases], target_ids=[s.instance_id for s in bases], allow_pass=True, pass_label='進化せずに出す', handler_key='NEO_EVO_PICK', handler_data={'card': card, 'from_zone': from_zone, 'deploy_opts': deploy_opts}, queue=q, ctx=ctx)
+    if is_pure and len(bases) == 1:
+        return False
+    return _open_w03_choice(engine, caster, sc, choice_kind='TARGET_CREATURE', prompt=f'《{card.name}》: NEO進化元にするクリーチャーを選んでください（スキップで非進化）' if is_neo else f'《{card.name}》: 進化元にするクリーチャーを選んでください', candidates=[s.top_card for s in bases], labels=[f"[{('NEO進化' if is_neo else '進化')}] {s.top_card.name}の上 (P{engine._stack_effective_power(caster, s)})" for s in bases], target_ids=[s.instance_id for s in bases], allow_pass=bool(is_neo), pass_label='進化せずに出す', handler_key='NEO_EVO_PICK', handler_data={'card': card, 'from_zone': from_zone, 'deploy_opts': deploy_opts}, queue=q, ctx=ctx)
 
 @_choice_resolver('NEO_EVO_PICK')
 def _res_neo_evo_pick(engine, caster, me, opp, sc, pc, act, hdata, q, ctx) -> bool:
@@ -1164,6 +1183,8 @@ def _step_look_top(engine: BattleEngine, me: PlayerZoneState, sc: CardInstance |
     if mode == 'CREATURES_TO_HAND_REST_BOTTOM':
         cands = [c for c in rev if c.card_def.card_type == CardType.CREATURE]
         if not cands:
+            if len(rev) >= 2 and ctx.get('allow_interactive', True):
+                return _open_bottom_order_choice(engine, me, sc, rev, q, ctx)
             _dispose_cards(engine, me, rev, 'BOTTOM')
             return False
         if not ctx.get('allow_interactive', True):
@@ -1195,6 +1216,8 @@ def _step_look_top(engine: BattleEngine, me: PlayerZoneState, sc: CardInstance |
         cands = list(rev)
     if not cands:
         rest_dest = str(p.get('rest_dest', 'BOTTOM'))
+        if rest_dest == 'BOTTOM' and len(rev) >= 2 and ctx.get('allow_interactive', True):
+            return _open_bottom_order_choice(engine, me, sc, rev, q, ctx)
         _dispose_cards(engine, me, rev, rest_dest)
         return False
     pick_count = int(p.get('pick_count', 1))
@@ -1275,7 +1298,53 @@ def _res_look_top_pick(engine, caster, me, opp, sc, pc, act, hdata, q, ctx) -> b
             return True
         _play_free_card(engine, caster, chosen, 'DECK', grant_blocker_mode='THIS_TURN', grant_sa=True, eot_mana=True)
         return False
+    if mode in ('PICK1_HAND_REST_BOTTOM', 'PICK1_CREATURE_HAND_REST_BOTTOM', 'CREATURES_TO_HAND_REST_BOTTOM') and len(pool) >= 2 and ctx.get('allow_interactive', True):
+        if picked and p.get('store_picked_key'):
+            ctx[str(p['store_picked_key'])] = picked[0]
+        for c in picked:
+            caster.hand.append(c)
+        return _open_bottom_order_choice(engine, caster, sc, pool, q, ctx)
     _apply_look_top_picks(engine, caster, picked, pool, mode, p, ctx)
+    return False
+
+@_step_fn('BOTTOM_ORDER')
+def _step_bottom_order(engine: BattleEngine, me: PlayerZoneState, sc: CardInstance | None, p: dict[str, Any], q: list, ctx: dict) -> bool:
+    return _open_bottom_order_choice(engine, me, sc, list(p.get('pool') or []), q, ctx)
+
+def _open_bottom_order_choice(engine: BattleEngine, caster: PlayerZoneState, sc: CardInstance | None, cards: list[CardInstance], q: list, ctx: dict, *, after_deploy: dict[str, Any] | None=None) -> bool:
+    rem = list(cards)
+    if len(rem) <= 1 or not ctx.get('allow_interactive', True):
+        _dispose_cards(engine, caster, rem, 'BOTTOM')
+        if after_deploy is not None:
+            chosen = after_deploy['card']
+            opts = dict(after_deploy['opts'])
+            if _maybe_open_neo_evo_choice(engine, caster, sc, chosen, 'DECK', opts, q, ctx):
+                return True
+            _play_free_card(engine, caster, chosen, 'DECK', grant_blocker_mode=str(opts.get('grant_blocker_mode', '')), grant_sa=bool(opts.get('grant_sa', False)), eot_mana=bool(opts.get('eot_mana', False)))
+        return False
+    return _open_w03_choice(engine, caster, sc, choice_kind='CARD', prompt=f"{(sc.name if sc else '呪文')}: 山札の下に置く順番を選んでください（選んだ順に下へ・残り{len(rem)}枚）", candidates=rem, labels=[f'[山札下へ] {c.name}（コスト{c.card_def.cost}）' for c in rem], allow_pass=False, handler_key='BOTTOM_ORDER_PICK', handler_data={'pool': rem, 'after_deploy': after_deploy}, queue=q, ctx=ctx)
+
+@_choice_resolver('BOTTOM_ORDER_PICK')
+def _res_bottom_order_pick(engine, caster, me, opp, sc, pc, act, hdata, q, ctx) -> bool:
+    pool: list[CardInstance] = list(hdata['pool'])
+    after_deploy = hdata.get('after_deploy')
+    idx = int(act['index'])
+    if 0 <= idx < len(pool):
+        c = pool.pop(idx)
+        c.tapped = False
+        caster.deck.append(c)
+    if len(pool) >= 2:
+        return _open_bottom_order_choice(engine, caster, sc, pool, q, ctx, after_deploy=after_deploy)
+    if pool:
+        last_c = pool.pop(0)
+        last_c.tapped = False
+        caster.deck.append(last_c)
+    if after_deploy is not None:
+        chosen = after_deploy['card']
+        opts = dict(after_deploy['opts'])
+        if _maybe_open_neo_evo_choice(engine, caster, sc, chosen, 'DECK', opts, q, ctx):
+            return True
+        _play_free_card(engine, caster, chosen, 'DECK', grant_blocker_mode=str(opts.get('grant_blocker_mode', '')), grant_sa=bool(opts.get('grant_sa', False)), eot_mana=bool(opts.get('eot_mana', False)))
     return False
 
 @_step_fn('DESTROY_BUDGET')
@@ -1463,6 +1532,9 @@ _override('dm26rp3_019', shield_trigger=True, super_shield_trigger=True, st_plus
 def _h_dm26rp3_019(engine, me, sc, st_el, ctx) -> bool:
     if _is_sst_active(engine, me, sc, ctx):
         ctx['sst_dodonga_active'] = True
+        dod_map = dict(getattr(engine.state, 'w03_dodonga_sst_turn_by_player', None) or {})
+        dod_map[me.player_id] = engine.state.global_turn
+        setattr(engine.state, 'w03_dodonga_sst_turn_by_player', dod_map)
     q: list[tuple[str, dict[str, Any]]] = [('DISCARD_SELF', {'store_cost_key': 'disc_cost'}), ('DESTROY_BUDGET', {'by_power': False, 'creature_only': True, 'budget_from_ctx': 'disc_cost', 'max_picks': 2}), ('DRAW', {'count': 2})]
     _run_queue(engine, me, sc, q, ctx)
     return True
