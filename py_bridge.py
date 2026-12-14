@@ -86,10 +86,11 @@ def _alloc_iid(player: Any) -> int:
 def _mk_test_card(cid: str, name: str, text: str='', *, card_type: CardType=CardType.CREATURE, civs: Civ=Civ.FIRE, cost: int=3, power: int=3000, breakers: int=1, has_sa: bool=False, is_blocker: bool=False) -> CardDef:
     return CardDef(card_id=cid, numeric_id=999, name=name, card_type=card_type, civs=civs, cost=cost, power=power, breakers=breakers, has_sa=has_sa, is_blocker=is_blocker, text=text)
 
-def _setup_scenario(scenario: str, p0_deck: str, p1_deck: str, seed: int) -> BattleEngine:
-    eng = BattleEngine(human_deck_id=p0_deck, ai_deck_id=p1_deck, seed=seed)
-    eng.state.players[0].name = 'P1 (先攻)'
-    eng.state.players[1].name = 'P2 (後攻)'
+def _setup_scenario(scenario: str, p0_deck: str, p1_deck: str, seed: int, first_player: int=0) -> BattleEngine:
+    fp = 1 if scenario == 'normal' and int(first_player) == 1 else 0
+    eng = BattleEngine(human_deck_id=p0_deck, ai_deck_id=p1_deck, seed=seed, first_player=fp)
+    eng.state.players[0].name = 'P1 (先攻)' if fp == 0 else 'P1 (後攻)'
+    eng.state.players[1].name = 'P2 (後攻)' if fp == 0 else 'P2 (先攻)'
     if scenario == 'normal':
         return eng
     defs_2b = _get_2block()
@@ -150,9 +151,9 @@ def _setup_scenario(scenario: str, p0_deck: str, p1_deck: str, seed: int) -> Bat
         return eng
     return eng
 
-def new_game_json(p0_deck: str='area26_deari_redzone', p1_deck: str='area26_golgy_oger', seed: int=42, scenario: str='normal', reveal_shields: bool=True) -> str:
+def new_game_json(p0_deck: str='area26_deari_redzone', p1_deck: str='area26_golgy_oger', seed: int=42, scenario: str='normal', reveal_shields: bool=True, first_player: int=0) -> str:
     global _ENGINE, _HISTORY
-    _ENGINE = _setup_scenario(scenario, p0_deck, p1_deck, int(seed))
+    _ENGINE = _setup_scenario(scenario, p0_deck, p1_deck, int(seed), first_player=int(first_player))
     _HISTORY = []
     return get_hotseat_state_json(reveal_shields=reveal_shields)
 
@@ -363,7 +364,7 @@ def _expand_deck_spec(deck_spec: str | list[dict[str, Any]]) -> list[CardDef]:
         cards.extend([cd] * cnt)
     return cards
 
-def new_custom_game_json(p0_spec_json: str, p1_spec_json: str, seed: int=42, reveal_shields: bool=True) -> str:
+def new_custom_game_json(p0_spec_json: str, p1_spec_json: str, seed: int=42, reveal_shields: bool=True, first_player: int=0) -> str:
     global _ENGINE, _HISTORY
     try:
         p0_spec = json.loads(p0_spec_json)
@@ -374,9 +375,10 @@ def new_custom_game_json(p0_spec_json: str, p1_spec_json: str, seed: int=42, rev
             return json.dumps({'error': f'P1のデッキは40枚にしてください（現在 {len(p0_cards)}枚）'}, ensure_ascii=False)
         if len(p1_cards) != 40:
             return json.dumps({'error': f'P2のデッキは40枚にしてください（現在 {len(p1_cards)}枚）'}, ensure_ascii=False)
-        eng = BattleEngine.from_card_defs(p0_cards, p1_cards, seed=int(seed))
-        eng.state.players[0].name = 'P1 (先攻)'
-        eng.state.players[1].name = 'P2 (後攻)'
+        fp = 1 if int(first_player) == 1 else 0
+        p0_lbl = 'P1 (先攻)' if fp == 0 else 'P1 (後攻)'
+        p1_lbl = 'P2 (後攻)' if fp == 0 else 'P2 (先攻)'
+        eng = BattleEngine.from_card_defs(p0_cards, p1_cards, seed=int(seed), p0_name=p0_lbl, p1_name=p1_lbl, first_player=fp)
         _ENGINE = eng
         _HISTORY = []
         return get_hotseat_state_json(reveal_shields=reveal_shields)

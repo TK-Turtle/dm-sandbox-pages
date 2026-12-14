@@ -153,6 +153,7 @@ class ElementStack:
     seals: list[CardInstance] = field(default_factory=list)
     crossed_to_id: int | None = None
     hyper_mode_until_turn: int = -1
+    z_rush_global_turn: int = 0
     ex_life_shield_uid: int | None = None
     d_switch_used: bool = False
     original_card_def: CardDef | None = None
@@ -193,7 +194,9 @@ class ElementStack:
     def is_sealed(self) -> bool:
         return len(self.seals) > 0
 
-    def is_hyper_active(self, current_owner_turn: int) -> bool:
+    def is_hyper_active(self, current_owner_turn: int, current_global_turn: int=0) -> bool:
+        if current_global_turn > 0 and self.z_rush_global_turn == current_global_turn:
+            return True
         return self.hyper_mode_until_turn >= current_owner_turn
 
     def all_cards(self) -> list[CardInstance]:

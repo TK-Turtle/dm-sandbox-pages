@@ -142,6 +142,7 @@ class BattleState:
     next_trigger_id: int = 1
     post_triggers_continuation: dict[str, Any] | None = None
     resolving_zone: list[CardInstance] = field(default_factory=list)
+    shield_left_global_turn: int = 0
 
     @classmethod
     def create(cls, human_deck_id: str='deari_ddd_v1', ai_deck_id: str='golgy_oger_v1', seed: int=42, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH, first_player: int=0) -> BattleState:
