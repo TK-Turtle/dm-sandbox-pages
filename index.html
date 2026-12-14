@@ -3,13 +3,12 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
-<meta name="googlebot" content="noindex, nofollow" />
-<title>DM 2ブロック サンドボックス ポータル</title>
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
+<meta name="referrer" content="no-referrer" />
+<title>認証</title>
 <style>  :root {
     --bg: #0c0f17;
-    --bg-glow: radial-gradient(circle at 20% 15%, rgba(59, 130, 246, 0.14), transparent 45%),
-               radial-gradient(circle at 82% 80%, rgba(168, 85, 247, 0.12), transparent 48%);
     --panel: #121722;
     --panel-alt: #181f2e;
     --panel-hover: #1e273a;
@@ -18,14 +17,10 @@
     --text: #eef2ff;
     --muted: #94a3b8;
     --accent: #3b82f6;
-    --accent-hover: #2563eb;
-    --accent-soft: rgba(59, 130, 246, 0.16);
     --purple: #a855f7;
-    --purple-soft: rgba(168, 85, 247, 0.16);
     --danger: #f87171;
     --danger-bg: rgba(239, 68, 68, 0.12);
     --danger-border: rgba(239, 68, 68, 0.45);
-    --ok: #22c55e;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -34,7 +29,6 @@
     min-height: 100%;
     font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
     background-color: var(--bg);
-    background-image: var(--bg-glow);
     color: var(--text);
     -webkit-font-smoothing: antialiased;
   }
@@ -54,7 +48,7 @@
   }
   .gate-card {
     width: 100%;
-    max-width: 420px;
+    max-width: 380px;
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 16px;
@@ -62,42 +56,16 @@
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
     text-align: center;
   }
-  .gate-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    background: var(--accent-soft);
-    border: 1px solid rgba(59, 130, 246, 0.35);
-    color: #93c5fd;
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    margin-bottom: 16px;
-  }
   .gate-title {
-    margin: 0 0 8px;
-    font-size: 22px;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-  }
-  .gate-sub {
-    margin: 0 0 24px;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--muted);
+    margin: 0 0 22px;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
   }
   .gate-form {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    text-align: left;
-  }
-  .gate-label {
-    font-size: 12px;
-    font-weight: 700;
-    color: #cbd5e1;
   }
   .gate-input {
     width: 100%;
@@ -131,7 +99,6 @@
   .gate-submit:hover { filter: brightness(1.08); }
   .gate-submit:active { transform: translateY(1px); }
   .gate-error {
-    min-height: 20px;
     padding: 8px 10px;
     border-radius: 8px;
     background: var(--danger-bg);
@@ -141,11 +108,6 @@
     font-weight: 600;
     text-align: center;
   }
-  .gate-next-note {
-    margin-top: 14px;
-    font-size: 12px;
-    color: #93c5fd;
-  }
   @keyframes gate-shake {
     0%, 100% { transform: translateX(0); }
     18% { transform: translateX(-8px); }
@@ -154,18 +116,16 @@
     72% { transform: translateX(6px); }
     88% { transform: translateX(-3px); }
   }
-  .shake {
-    animation: gate-shake 0.42s ease-in-out;
-  }
+  .shake { animation: gate-shake 0.42s ease-in-out; }
   .portal-shell {
     width: 100%;
-    max-width: 920px;
+    max-width: 860px;
     margin: 0 auto;
     flex: 1;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 24px;
+    gap: 22px;
   }
   .portal-header {
     display: flex;
@@ -173,27 +133,14 @@
     justify-content: space-between;
     gap: 16px;
     flex-wrap: wrap;
-    padding: 18px 22px;
+    padding: 16px 20px;
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 14px;
   }
-  .portal-brand-title {
-    margin: 0;
-    font-size: 20px;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-  }
-  .portal-brand-sub {
-    margin: 4px 0 0;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
+  .portal-title { margin: 0; font-size: 18px; font-weight: 800; }
   .btn-lock {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 9px 14px;
+    padding: 8px 14px;
     border-radius: 9px;
     border: 1px solid var(--border-strong);
     background: var(--panel-alt);
@@ -201,14 +148,8 @@
     font-size: 12.5px;
     font-weight: 700;
     cursor: pointer;
-    transition: background 0.15s, border-color 0.15s;
-    white-space: nowrap;
   }
-  .btn-lock:hover {
-    background: #232d42;
-    border-color: #f87171;
-    color: #fecaca;
-  }
+  .btn-lock:hover { border-color: var(--danger); color: #fecaca; }
   .portal-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -217,88 +158,32 @@
   .portal-card {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 26px 24px;
+    gap: 12px;
+    padding: 24px 22px;
     border-radius: 16px;
     background: var(--panel);
     border: 1px solid var(--border);
     color: var(--text);
     text-decoration: none;
-    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
-    position: relative;
-    overflow: hidden;
+    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
   }
-  .portal-card:hover {
-    transform: translateY(-3px);
-    background: var(--panel-hover);
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
-  }
+  .portal-card:hover { transform: translateY(-3px); background: var(--panel-hover); }
   .portal-card.battle:hover { border-color: var(--accent); }
   .portal-card.inspector:hover { border-color: var(--purple); }
-  .card-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 24px;
-  }
-  .portal-card.battle .card-icon {
-    background: var(--accent-soft);
-    border: 1px solid rgba(59, 130, 246, 0.35);
-  }
-  .portal-card.inspector .card-icon {
-    background: var(--purple-soft);
-    border: 1px solid rgba(168, 85, 247, 0.35);
-  }
-  .card-title {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 800;
-  }
-  .card-desc {
-    margin: 0;
-    font-size: 13.5px;
-    line-height: 1.65;
-    color: var(--muted);
-    flex: 1;
-  }
-  .card-cta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-    font-weight: 700;
-    margin-top: 4px;
-  }
-  .portal-card.battle .card-cta { color: #93c5fd; }
+  .card-title { margin: 0; font-size: 17px; font-weight: 800; }
+  .card-desc { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); flex: 1; }
+  .card-cta { font-size: 13px; font-weight: 700; color: #93c5fd; }
   .portal-card.inspector .card-cta { color: #d8b4fe; }
-  .portal-footer {
-    text-align: center;
-    font-size: 11.5px;
-    color: var(--muted);
-  }
   @media (max-width: 680px) {
-    body { padding: 14px 12px; }
-    .gate-card { padding: 26px 20px; }
-    .portal-header { padding: 14px 16px; }
-    .portal-brand-title { font-size: 17px; }
-    .portal-grid { grid-template-columns: 1fr; gap: 14px; }
-    .portal-card { padding: 20px 18px; }
+    .portal-grid { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
 <main id="gateSection" class="gate-wrapper">
   <section id="gateCard" class="gate-card" aria-labelledby="gateTitle">
-    <div class="gate-badge">🔒 DM 2BLOCK SANDBOX</div>
     <h1 id="gateTitle" class="gate-title">合言葉を入力してください</h1>
-    <p class="gate-sub">
-      2ブロック構築戦シミュレーターおよびカード監査ページを利用するには、合言葉による認証が必要です。
-    </p>
     <form id="passphraseForm" class="gate-form" novalidate>
-      <label class="gate-label" for="passphraseInput">合言葉</label>
       <input
         id="passphraseInput"
         class="gate-input"
@@ -306,69 +191,39 @@
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
-        placeholder="合言葉を入力"
+        aria-label="合言葉"
         required
       />
       <div id="gateError" class="gate-error hidden" role="alert"></div>
-      <button id="btnUnlock" type="submit" class="gate-submit">解錠して入る</button>
+      <button id="btnUnlock" type="submit" class="gate-submit">送信</button>
     </form>
-    <div id="gateNextNote" class="gate-next-note hidden"></div>
   </section>
 </main>
-<div id="portalSection" class="portal-shell hidden">
-  <header class="portal-header">
-    <div>
-      <h1 class="portal-brand-title">DM 2ブロック サンドボックス ポータル</h1>
-      <p class="portal-brand-sub">対戦シミュレーターと全カード実装監査・デッキビルダーの統合トップページ</p>
-    </div>
-    <button id="btnLockPortal" type="button" class="btn-lock" title="認証を解除して合言葉入力画面に戻る">
-      🔒 ロック（再入力）
-    </button>
-  </header>
-  <section class="portal-grid" aria-label="機能メニュー">
-    <a id="portalCardBattle" href="./battle.html" class="portal-card battle">
-      <div class="card-icon">⚔️</div>
-      <h2 class="card-title">対戦シミュレーター</h2>
-      <p class="card-desc">2ブロック構築戦 AI対戦・棋譜再生・PPOモデル対戦</p>
-      <span class="card-cta">対戦ページを開く →</span>
-    </a>
-    <a id="portalCardInspector" href="./card_inspector.html" class="portal-card inspector">
-      <div class="card-icon">🔎</div>
-      <h2 class="card-title">カード監査・デッキビルダー</h2>
-      <p class="card-desc">全カード実装監査・効果確認・デッキ作成</p>
-      <span class="card-cta">カード監査ページを開く →</span>
-    </a>
-  </section>
-  <footer class="portal-footer">
-    認証状態はこのブラウザタブのセッション中のみ保持されます。
-  </footer>
-</div>
+<div id="portalRoot" class="portal-shell hidden"></div>
 <script>
 (function () {
   const AUTH_KEY = "dm_sandbox_auth_v1";
   const AUTH_VAL = "zetsu_ok";
   const CORRECT_PASSPHRASE = "絶";
   const NEXT_ROUTES = {
-    battle: { path: "./battle.html", label: "対戦シミュレーター" },
-    inspector: { path: "./card_inspector.html", label: "カード監査・デッキビルダー" }
+    battle: "./battle.html",
+    inspector: "./card_inspector.html"
   };
   const gateSection = document.getElementById("gateSection");
   const gateCard = document.getElementById("gateCard");
-  const portalSection = document.getElementById("portalSection");
+  const portalRoot = document.getElementById("portalRoot");
   const form = document.getElementById("passphraseForm");
   const inputEl = document.getElementById("passphraseInput");
   const errorEl = document.getElementById("gateError");
-  const nextNoteEl = document.getElementById("gateNextNote");
-  const lockBtn = document.getElementById("btnLockPortal");
-  function getNextTarget() {
+  function getNextUrl() {
     try {
       const params = new URLSearchParams(window.location.search);
       const nextKey = (params.get("next") || "").trim();
-      const route = NEXT_ROUTES[nextKey];
-      if (!route) return null;
+      const base = NEXT_ROUTES[nextKey];
+      if (!base) return null;
       const rawQs = params.get("qs") || "";
       const safeQs = rawQs.startsWith("?") ? rawQs : "";
-      return { url: route.path + safeQs, label: route.label };
+      return base + safeQs;
     } catch (e) {
       return null;
     }
@@ -381,24 +236,46 @@
     }
   }
   function showGate() {
-    portalSection.classList.add("hidden");
+    document.title = "認証";
+    portalRoot.innerHTML = "";
+    portalRoot.classList.add("hidden");
     gateSection.classList.remove("hidden");
     errorEl.classList.add("hidden");
     errorEl.textContent = "";
     inputEl.value = "";
-    const target = getNextTarget();
-    if (target) {
-      nextNoteEl.textContent = "解錠後、「" + target.label + "」へ自動的に移動します。";
-      nextNoteEl.classList.remove("hidden");
-    } else {
-      nextNoteEl.classList.add("hidden");
-      nextNoteEl.textContent = "";
-    }
     inputEl.focus();
   }
-  function showPortal() {
+  function renderPortal() {
+    document.title = "メニュー";
+    portalRoot.innerHTML =
+      '<header class="portal-header">' +
+        '<h1 class="portal-title">メニュー</h1>' +
+        '<button id="btnLockPortal" type="button" class="btn-lock">ロック（再入力）</button>' +
+      '</header>' +
+      '<section class="portal-grid">' +
+        '<a id="portalCardBattle" href="./battle.html" class="portal-card battle">' +
+          '<h2 class="card-title">対戦画面</h2>' +
+          '<p class="card-desc">AI対戦・棋譜再生・モデル対戦</p>' +
+          '<span class="card-cta">開く →</span>' +
+        '</a>' +
+        '<a id="portalCardInspector" href="./card_inspector.html" class="portal-card inspector">' +
+          '<h2 class="card-title">監査画面</h2>' +
+          '<p class="card-desc">実装監査・効果確認・デッキ作成</p>' +
+          '<span class="card-cta">開く →</span>' +
+        '</a>' +
+      '</section>';
     gateSection.classList.add("hidden");
-    portalSection.classList.remove("hidden");
+    portalRoot.classList.remove("hidden");
+    const lockBtn = document.getElementById("btnLockPortal");
+    if (lockBtn) {
+      lockBtn.addEventListener("click", function () {
+        try { sessionStorage.removeItem(AUTH_KEY); } catch (e) {}
+        if (window.location.search) {
+          try { window.history.replaceState(null, "", "./index.html"); } catch (e) {}
+        }
+        showGate();
+      });
+    }
   }
   function triggerShakeError(message) {
     errorEl.textContent = message;
@@ -411,41 +288,24 @@
   }
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
-    const entered = inputEl.value.trim();
-    if (entered === CORRECT_PASSPHRASE) {
-      try {
-        sessionStorage.setItem(AUTH_KEY, AUTH_VAL);
-      } catch (e) {
-      }
-      const target = getNextTarget();
-      if (target) {
-        window.location.replace(target.url);
+    if (inputEl.value.trim() === CORRECT_PASSPHRASE) {
+      try { sessionStorage.setItem(AUTH_KEY, AUTH_VAL); } catch (e) {}
+      const nextUrl = getNextUrl();
+      if (nextUrl) {
+        window.location.replace(nextUrl);
         return;
       }
-      showPortal();
+      renderPortal();
     } else {
-      triggerShakeError("合言葉が正しくありません。もう一度入力してください。");
+      triggerShakeError("合言葉が正しくありません。");
     }
-  });
-  lockBtn.addEventListener("click", function () {
-    try {
-      sessionStorage.removeItem(AUTH_KEY);
-    } catch (e) {
-    }
-    if (window.location.search) {
-      try {
-        window.history.replaceState(null, "", "./index.html");
-      } catch (e) {
-      }
-    }
-    showGate();
   });
   if (isAuthenticated()) {
-    const target = getNextTarget();
-    if (target) {
-      window.location.replace(target.url);
+    const nextUrl = getNextUrl();
+    if (nextUrl) {
+      window.location.replace(nextUrl);
     } else {
-      showPortal();
+      renderPortal();
     }
   } else {
     showGate();

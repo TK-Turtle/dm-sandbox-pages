@@ -461,10 +461,17 @@ def _resolve_ppo_agent(model_id: str) -> tuple[str | None, Any | None]:
         return (first_key, _PPO_AGENTS[first_key])
     return (None, None)
 
+def _safe_finite_float(val: Any, default: float=0.0) -> float:
+    try:
+        f = float(val)
+        return f if f == f and f != float('inf') and (f != float('-inf')) else default
+    except (TypeError, ValueError):
+        return default
+
 def _summarize_belief(belief_vec: list[float] | None) -> dict[str, float] | None:
     if not belief_vec or len(belief_vec) < 5:
         return None
-    return {'opp_shield_st': round(float(belief_vec[0]), 3), 'opp_shield_gs': round(float(belief_vec[1]), 3), 'opp_shield_defense_ratio': round(float(belief_vec[3]), 3), 'opp_hand_defense_ratio': round(float(belief_vec[4]), 3)}
+    return {'opp_shield_st': round(_safe_finite_float(belief_vec[0]), 3), 'opp_shield_gs': round(_safe_finite_float(belief_vec[1]), 3), 'opp_shield_defense_ratio': round(_safe_finite_float(belief_vec[3]), 3), 'opp_hand_defense_ratio': round(_safe_finite_float(belief_vec[4]), 3)}
 
 def inspect_ppo_eval_json(model_id: str='', top_k: int=5) -> str:
     if _ENGINE is None:
@@ -492,7 +499,8 @@ def ai_step_json(ai_type: str='ppo', model_id: str='', deterministic: bool=True,
         resolved_id, agent = _resolve_ppo_agent(model_id)
         if agent is None:
             return json.dumps({'error': f"PPOモデル({model_id or 'auto'})が読み込まれていません"}, ensure_ascii=False)
-        ev = agent.evaluate_state(_ENGINE, player_idx=dp, deterministic=bool(deterministic), temperature=float(temperature), top_k=5)
+        safe_temp = max(0.0, _safe_finite_float(temperature, 0.0))
+        ev = agent.evaluate_state(_ENGINE, player_idx=dp, deterministic=bool(deterministic) or safe_temp <= 0.0, temperature=safe_temp if safe_temp > 0.0 else 1.0, top_k=5)
         chosen_action = str(ev['action'])
         ai_decision = {'ai_type': 'ppo', 'model_id': resolved_id, 'player_id': dp, 'action': chosen_action, 'label': ev['label'], 'top_actions': ev['top_actions'], 'obs_value': ev['obs_value'], 'win_prob': ev['win_prob'], 'belief_summary': _summarize_belief(ev.get('belief')), 'obs_version': ev['obs_version']}
     elif mode in ('weighted', 'rule'):

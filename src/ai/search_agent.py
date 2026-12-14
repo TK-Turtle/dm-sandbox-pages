@@ -110,7 +110,7 @@ class DeckPlaybook:
                 else:
                     out[str(k)] = {dk: float(v) for dk in default_keys}
             return out
-        return cls(deck_id=str(data.get('deck_id', 'unknown')), mana_charge_scores=_parse_nested(data.get('mana_charge_scores'), ('early', 'late')), play_priority_scores=_parse_nested(data.get('play_priority_scores'), ('early', 'mid', 'late')), action_kind_priors=_parse_nested(data.get('action_kind_priors'), ('MAIN',)), episodes_learned=int(data.get('episodes_learned', 0)), win_rate=float(data.get('win_rate', 0.5)), wins=int(data.get('wins', 0)), mana_charge_stats={str(cid): {str(b): [int(pair[0]), int(pair[1])] for b, pair in buckets.items()} for cid, buckets in (stats.get('mana_charge') or {}).items()}, play_priority_stats={str(cid): {str(b): [int(pair[0]), int(pair[1])] for b, pair in buckets.items()} for cid, buckets in (stats.get('play_priority') or {}).items()}, action_kind_stats={str(ph): {str(k): [int(pair[0]), int(pair[1])] for k, pair in kinds.items()} for ph, kinds in (stats.get('action_kind') or {}).items()})
+        return cls(deck_id=str(data.get('deck_id', 'unknown')), mana_charge_scores=_parse_nested(data.get('mana_charge_scores'), ('early', 'late')), play_priority_scores=_parse_nested(data.get('play_priority_scores'), ('early', 'mid', 'late')), action_kind_priors=_parse_nested(data.get('action_kind_priors'), ('MAIN',)), episodes_learned=int(data.get('episodes_learned', 0)), win_rate=float(data.get('win_rate', 0.5)), wins=int(data['wins']) if 'wins' in data and data['wins'] is not None else int(round(int(data.get('episodes_learned', 0)) * float(data.get('win_rate', 0.5)))), mana_charge_stats={str(cid): {str(b): [int(pair[0]), int(pair[1])] for b, pair in buckets.items()} for cid, buckets in (stats.get('mana_charge') or {}).items()}, play_priority_stats={str(cid): {str(b): [int(pair[0]), int(pair[1])] for b, pair in buckets.items()} for cid, buckets in (stats.get('play_priority') or {}).items()}, action_kind_stats={str(ph): {str(k): [int(pair[0]), int(pair[1])] for k, pair in kinds.items()} for ph, kinds in (stats.get('action_kind') or {}).items()})
 
     def save(self, path: Path | None=None) -> Path:
         target = path if path is not None else DEFAULT_PLAYBOOKS_DIR / f'{self.deck_id}_playbook.json'
@@ -225,8 +225,6 @@ class PolicyValueEstimator:
     def _query_ppo(self, engine: BattleEngine, legal: list[dict[str, Any]], *, allow_predict_fallback: bool) -> tuple[dict[str, float], float | None] | None:
         if self.ppo_model is None:
             return None
-        if engine.state.phase in ('BLOCK_DECLARE', 'RESOLVE_CHOICE', 'EFFECT_CHOICE'):
-            return None
         from src.ai.ppo_agent import build_battle_action_mask, build_battle_action_mask_legacy_64, encode_battle_observation_for_model, encode_battle_observation_legacy_288
         use_legacy = self._is_legacy_288_model()
         mask, action_map = build_battle_action_mask_legacy_64(legal) if use_legacy else build_battle_action_mask(legal)
@@ -258,11 +256,11 @@ class PolicyValueEstimator:
                         probs_np = exps / max(float(np.sum(exps)), 1e-12)
                     if is_asym:
                         raw_obs_v = self.ppo_model.predict_obs_value(obs_vec) if hasattr(self.ppo_model, 'predict_obs_value') else None
-                        v_ppo = float(math.tanh(raw_obs_v)) if raw_obs_v is not None else None
+                        v_ppo = float(np.clip(raw_obs_v, -1.0, 1.0)) if raw_obs_v is not None else None
                     else:
                         val_tensor = policy.predict_values(obs_tensor)
                         raw_v = float(val_tensor.detach().cpu().numpy().reshape(-1)[0])
-                        v_ppo = float(math.tanh(raw_v))
+                        v_ppo = float(np.clip(raw_v, -1.0, 1.0))
                 action_probs: dict[str, float] = {}
                 for aid, cands in action_map.items():
                     p_slot = float(probs_np[aid]) if 0 <= aid < len(probs_np) else 0.0
@@ -437,29 +435,38 @@ class PolicyValueEstimator:
         return (priors, val, ppo_used)
 
 def determinize_engine(engine: BattleEngine, perspective_player: int, rng: random.Random) -> BattleEngine:
+    from src.env.opponent_belief import sample_opponent_hidden_cards
     cloned = copy.deepcopy(engine)
     st = cloned.state
     st.event_log.clear()
     me = st.players[perspective_player]
     opp = st.players[1 - perspective_player]
-    n_my_shields = len(me.shields)
-    my_hidden: list[CardInstance] = list(me.shields) + list(me.deck)
+    my_face_up_uids = set(getattr(me, 'face_up_shield_uids', set()) or set())
+    my_face_down_indices: list[int] = []
+    my_hidden: list[CardInstance] = []
+    for idx_sh, c in enumerate(me.shields):
+        if c.uid not in my_face_up_uids:
+            my_face_down_indices.append(idx_sh)
+            my_hidden.append(c)
+    my_hidden.extend(me.deck)
     for c in my_hidden:
         c.tapped = False
     my_hidden.sort(key=lambda c: (c.card_id, c.uid))
     rng.shuffle(my_hidden)
-    me.shields = my_hidden[:n_my_shields]
-    me.deck = my_hidden[n_my_shields:]
+    for pos, sh_idx in enumerate(my_face_down_indices):
+        me.shields[sh_idx] = my_hidden[pos]
+    me.deck = my_hidden[len(my_face_down_indices):]
+    opp_face_up_uids = set(getattr(opp, 'face_up_shield_uids', set()) or set())
+    opp_face_down_indices = [idx_sh for idx_sh, c in enumerate(opp.shields) if c.uid not in opp_face_up_uids]
     n_opp_hand = len(opp.hand)
-    n_opp_shields = len(opp.shields)
-    opp_hidden: list[CardInstance] = list(opp.hand) + list(opp.shields) + list(opp.deck)
-    for c in opp_hidden:
-        c.tapped = False
-    opp_hidden.sort(key=lambda c: (c.card_id, c.uid))
-    rng.shuffle(opp_hidden)
+    n_opp_fd_shields = len(opp_face_down_indices)
+    sampled_deck_id, opp_hidden = sample_opponent_hidden_cards(cloned, perspective_player=perspective_player, rng=rng)
     opp.hand = opp_hidden[:n_opp_hand]
-    opp.shields = opp_hidden[n_opp_hand:n_opp_hand + n_opp_shields]
-    opp.deck = opp_hidden[n_opp_hand + n_opp_shields:]
+    for pos, sh_idx in enumerate(opp_face_down_indices):
+        opp.shields[sh_idx] = opp_hidden[n_opp_hand + pos]
+    opp.deck = opp_hidden[n_opp_hand + n_opp_fd_shields:]
+    opp.deck_id = sampled_deck_id
+    opp.mana_table = None
     return cloned
 
 @dataclass
@@ -617,28 +624,31 @@ class IntraTurnSearch:
                 path.append((node, act_key))
                 sim_engine.step(act_key)
                 depth += 1
+                if is_own_turn:
+                    while depth < self.depth_limit and sim_engine.state.phase != 'GAME_OVER' and (sim_engine.state.global_turn == root_turn) and (sim_engine.state.decision_player != perspective_player):
+                        opp_act = self._choose_opponent_response(sim_engine)
+                        sim_engine.step(opp_act)
+                        depth += 1
+                nxt_st = sim_engine.state
+                if nxt_st.phase == 'GAME_OVER' or nxt_st.global_turn != root_turn or nxt_st.decision_player != perspective_player:
+                    leaf_val = self.estimator.evaluate_state(sim_engine, perspective_player)
+                    break
                 if act_key not in node.children:
-                    nxt_st = sim_engine.state
-                    if nxt_st.phase == 'GAME_OVER' or nxt_st.global_turn != root_turn or (not is_own_turn and nxt_st.decision_player != perspective_player):
+                    nxt_legal = sim_engine.get_legal_actions()
+                    if not nxt_legal:
                         leaf_val = self.estimator.evaluate_state(sim_engine, perspective_player)
                         break
-                    if nxt_st.decision_player == perspective_player:
-                        nxt_legal = sim_engine.get_legal_actions()
-                        if not nxt_legal:
-                            leaf_val = self.estimator.evaluate_state(sim_engine, perspective_player)
-                            break
-                        tt_key = self._compute_state_key(sim_engine, perspective_player)
-                        cached = transposition_table.get(tt_key)
-                        nxt_keys = {a['action'] for a in nxt_legal}
-                        if cached is not None and set(cached[0].keys()) == nxt_keys:
-                            c_priors, c_val = cached
-                        else:
-                            c_priors, c_val, _ = self.estimator.predict_priors_and_value(sim_engine, nxt_legal, perspective_player, is_root=False, allow_ppo=ppo_used)
-                            transposition_table[tt_key] = (c_priors, c_val)
-                        node.children[act_key] = _SearchNode(priors=c_priors, legal_actions=nxt_legal, visit_count=1, value_sum=c_val)
-                        leaf_val = c_val
-                        break
-                    continue
+                    tt_key = self._compute_state_key(sim_engine, perspective_player)
+                    cached = transposition_table.get(tt_key)
+                    nxt_keys = {a['action'] for a in nxt_legal}
+                    if cached is not None and set(cached[0].keys()) == nxt_keys:
+                        c_priors, c_val = cached
+                    else:
+                        c_priors, c_val, _ = self.estimator.predict_priors_and_value(sim_engine, nxt_legal, perspective_player, is_root=False, allow_ppo=ppo_used)
+                        transposition_table[tt_key] = (c_priors, c_val)
+                    node.children[act_key] = _SearchNode(priors=c_priors, legal_actions=nxt_legal, visit_count=1, value_sum=c_val)
+                    leaf_val = c_val
+                    break
                 node = node.children[act_key]
             if leaf_val is None:
                 leaf_val = self.estimator.evaluate_state(sim_engine, perspective_player)

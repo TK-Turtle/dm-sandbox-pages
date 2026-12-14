@@ -1,12 +1,14 @@
 from __future__ import annotations
 import math
+import random
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 import numpy as np
 from src.engine.models import CIV_ORDER, CardDef, CardInstance, CardType
-from src.engine.state import DEFAULT_CARDS_PATH, DEFAULT_DECKS_PATH, load_card_catalog, load_deck_configs
+from src.engine.state import DEFAULT_CARDS_PATH, DEFAULT_DECKS_PATH, load_deck_configs
+CARD_FEAT_DIM = 48
 from src.env.god_observation import _card_flags
 from src.env.observation import CARD_ID_BITS, OBS_DIM
 if TYPE_CHECKING:
@@ -17,6 +19,10 @@ OPP_PUBLIC_BAG_DIM = 64
 OPP_BZ_PERSISTENT_SLOTS = 8
 OPP_BZ_PERSISTENT_FEAT_DIM = 12
 OPP_BZ_PERSISTENT_DIM = OPP_BZ_PERSISTENT_SLOTS * OPP_BZ_PERSISTENT_FEAT_DIM
+CARD_ID_BITS_V3 = 10
+OPP_PUBLIC_DENSE_DIM = CARD_FEAT_DIM * 2
+OPP_BZ_PERSISTENT_V3_FEAT_DIM = 1 + CARD_ID_BITS_V3 + 5
+OPP_BZ_PERSISTENT_V3_DIM = OPP_BZ_PERSISTENT_SLOTS * OPP_BZ_PERSISTENT_V3_FEAT_DIM
 MAX_TRACKED_DECKS = 12
 MAX_TRACKED_ARCHETYPES = 6
 BAYESIAN_POSTERIOR_DIM = MAX_TRACKED_DECKS + MAX_TRACKED_ARCHETYPES + 2
@@ -26,7 +32,9 @@ TRACKED_KEY_CARD_IDS: tuple[str, ...] = ('uru_jewel', 'rrr_spell', 'sakusaku_uts
 NUM_TRACKED_KEY_CARDS = len(TRACKED_KEY_CARD_IDS)
 REMAINING_PROB_DIM = NUM_REMAINING_CATEGORIES * 3 + NUM_TRACKED_KEY_CARDS
 OPP_BELIEF_OBS_DIM = OPP_PUBLIC_SUMMARY_DIM + OPP_PUBLIC_BAG_DIM + OPP_BZ_PERSISTENT_DIM + BAYESIAN_POSTERIOR_DIM + REMAINING_PROB_DIM
+OPP_BELIEF_V3_OBS_DIM = OPP_PUBLIC_SUMMARY_DIM + OPP_PUBLIC_DENSE_DIM + OPP_BZ_PERSISTENT_V3_DIM + BAYESIAN_POSTERIOR_DIM + REMAINING_PROB_DIM
 BATTLE_OBS_V2_DIM = OBS_DIM + OPP_BELIEF_OBS_DIM
+BATTLE_OBS_V3_EXT_DIM = OBS_DIM + OPP_BELIEF_V3_OBS_DIM
 _LOG_COMB_TABLE: dict[tuple[int, int], float] = {(m, c): math.log(math.comb(m, c)) for m in range(9) for c in range(m + 1)}
 
 def _log_comb(n: int, k: int) -> float:
@@ -67,6 +75,7 @@ class OpponentDeckCatalog:
     deck_to_archetype_idx: tuple[int, ...]
     card_categories: dict[str, tuple[int, ...]]
     tracked_key_index: dict[str, int]
+    dynamic_key_card_ids: tuple[str, ...] = ()
 
 def _card_category_indices(card_def: CardDef) -> tuple[int, ...]:
     is_st, is_gs, is_def_t, is_ns, is_ddd, is_rev, is_blk, is_sa_mf = _card_flags(card_def)
@@ -88,6 +97,25 @@ def _card_category_indices(card_def: CardDef) -> tuple[int, ...]:
     if card_def.is_key_card:
         cats.append(7)
     return tuple(cats)
+
+def _discover_dynamic_key_cards(hypotheses: list[DeckHypothesis], card_categories: dict[str, tuple[int, ...]], limit: int=NUM_TRACKED_KEY_CARDS) -> tuple[str, ...]:
+    scores: dict[str, float] = {}
+    for hyp in hypotheses:
+        for cid, cnt in hyp.card_counts.items():
+            cats = card_categories.get(cid, ())
+            weight = 0.0
+            if 7 in cats:
+                weight += 3.0
+            if 2 in cats:
+                weight += 2.5
+            if 0 in cats or 1 in cats:
+                weight += 1.5
+            if 6 in cats:
+                weight += 2.0
+            if weight > 0.0:
+                scores[cid] = scores.get(cid, 0.0) + weight * cnt
+    ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
+    return tuple((cid for cid, _ in ranked[:limit]))
 
 @lru_cache(maxsize=8)
 def load_opponent_deck_catalog(cards_path: str=str(DEFAULT_CARDS_PATH), decks_path: str=str(DEFAULT_DECKS_PATH)) -> OpponentDeckCatalog:
@@ -112,7 +140,8 @@ def load_opponent_deck_catalog(cards_path: str=str(DEFAULT_CARDS_PATH), decks_pa
         hypotheses.append(DeckHypothesis(deck_id=str(deck_id), archetype=arch, total_cards=max(1, total_cards), card_counts=card_counts, category_totals=tuple(cat_totals), tracked_key_totals=tracked_totals))
     arch_to_idx = {arch: idx for idx, arch in enumerate(archetype_order)}
     deck_to_arch_idx = tuple((arch_to_idx[h.archetype] for h in hypotheses))
-    return OpponentDeckCatalog(decks=tuple(hypotheses), deck_ids=tuple((h.deck_id for h in hypotheses)), archetypes=tuple(archetype_order), deck_to_archetype_idx=deck_to_arch_idx, card_categories=card_categories, tracked_key_index=tracked_key_index)
+    dynamic_keys = _discover_dynamic_key_cards(hypotheses, card_categories)
+    return OpponentDeckCatalog(decks=tuple(hypotheses), deck_ids=tuple((h.deck_id for h in hypotheses)), archetypes=tuple(archetype_order), deck_to_archetype_idx=deck_to_arch_idx, card_categories=card_categories, tracked_key_index=tracked_key_index, dynamic_key_card_ids=dynamic_keys)
 
 def collect_opponent_public_cards(opp: PlayerZoneState) -> list[CardInstance]:
     public_cards: list[CardInstance] = []
@@ -241,9 +270,10 @@ def compute_opponent_belief(public_card_counts: dict[str, int], *, hidden_shield
                 tracked_rem_norm[tk_idx] += prob * min(1.0, rem_k / 4.0)
     return OpponentBeliefSummary(deck_ids=cat.deck_ids, deck_posterior=tuple(deck_probs), archetypes=cat.archetypes, archetype_posterior=tuple(arch_probs), normalized_entropy=float(norm_entropy), contradiction_fallback=contradiction_fallback, category_remaining_ratio=tuple(cat_ratio), category_shield_hit_prob=tuple(cat_shield_hit), category_remaining_count_norm=tuple(cat_count_norm), tracked_key_remaining_norm=tuple(tracked_rem_norm))
 
-def compute_opponent_belief_from_engine(engine: BattleEngine, *, catalog: OpponentDeckCatalog | None=None) -> OpponentBeliefSummary:
+def compute_opponent_belief_from_engine(engine: BattleEngine, *, catalog: OpponentDeckCatalog | None=None, perspective_player: int | None=None) -> OpponentBeliefSummary:
     st = engine.state
-    opp = st.players[1 - st.decision_player]
+    pid = st.decision_player if perspective_player is None else int(perspective_player)
+    opp = st.players[1 - pid]
     public_cards = collect_opponent_public_cards(opp)
     public_counts = count_public_cards_by_id(public_cards)
     face_up_sh_count = sum((1 for sh in opp.shields if sh.uid in opp.face_up_shield_uids))
@@ -251,22 +281,53 @@ def compute_opponent_belief_from_engine(engine: BattleEngine, *, catalog: Oppone
     hidden_total = hidden_sh_count + len(opp.deck) + len(opp.hand)
     return compute_opponent_belief(public_counts, hidden_shield_count=hidden_sh_count, hidden_total_count=hidden_total, catalog=catalog)
 
-def _write_card_id_bits(arr: np.ndarray, offset: int, numeric_id: int) -> None:
-    val = max(0, int(numeric_id))
-    for b in range(CARD_ID_BITS):
-        arr[offset + b] = 1.0 if val >> b & 1 else 0.0
-
-def encode_opponent_belief_extension(engine: BattleEngine, *, catalog: OpponentDeckCatalog | None=None) -> np.ndarray:
-    ext = np.zeros(OPP_BELIEF_OBS_DIM, dtype=np.float32)
+def sample_opponent_hidden_cards(engine: BattleEngine, perspective_player: int, rng: random.Random, *, catalog: OpponentDeckCatalog | None=None, uid_base: int=900000) -> tuple[str, list[CardInstance]]:
+    from src.battle.battle_state import load_battle_card_catalog
+    cat = catalog or load_opponent_deck_catalog()
     st = engine.state
-    opp = st.players[1 - st.decision_player]
+    opp = st.players[1 - int(perspective_player)]
     public_cards = collect_opponent_public_cards(opp)
     public_counts = count_public_cards_by_id(public_cards)
     face_up_sh_count = sum((1 for sh in opp.shields if sh.uid in opp.face_up_shield_uids))
     hidden_sh_count = max(0, len(opp.shields) - face_up_sh_count)
-    hidden_total = hidden_sh_count + len(opp.deck) + len(opp.hand)
-    belief = compute_opponent_belief(public_counts, hidden_shield_count=hidden_sh_count, hidden_total_count=hidden_total, catalog=catalog)
-    idx = 0
+    needed = len(opp.hand) + hidden_sh_count + len(opp.deck)
+    if needed <= 0 or not cat.decks:
+        return ('unknown', [])
+    belief = compute_opponent_belief(public_counts, hidden_shield_count=hidden_sh_count, hidden_total_count=needed, catalog=cat)
+    r = rng.random()
+    acc = 0.0
+    chosen_idx = len(cat.decks) - 1
+    for idx, prob in enumerate(belief.deck_posterior):
+        acc += prob
+        if r <= acc:
+            chosen_idx = idx
+            break
+    hyp = cat.decks[chosen_idx]
+    card_catalog = load_battle_card_catalog()
+    remaining_cids: list[str] = []
+    for cid in sorted(hyp.card_counts.keys()):
+        rem = max(0, hyp.card_counts[cid] - public_counts.get(cid, 0))
+        if rem > 0 and cid in card_catalog:
+            remaining_cids.extend([cid] * rem)
+    if len(remaining_cids) < needed:
+        fallback_pool = [cid for cid in sorted(hyp.card_counts.keys()) if cid in card_catalog]
+        if not fallback_pool:
+            fallback_pool = sorted(card_catalog.keys())
+        pad_idx = 0
+        while len(remaining_cids) < needed and fallback_pool:
+            remaining_cids.append(fallback_pool[pad_idx % len(fallback_pool)])
+            pad_idx += 1
+    rng.shuffle(remaining_cids)
+    selected_cids = remaining_cids[:needed]
+    sampled: list[CardInstance] = [CardInstance(uid=uid_base + i, card_def=card_catalog[cid], tapped=False) for i, cid in enumerate(selected_cids)]
+    return (hyp.deck_id, sampled)
+
+def _write_card_id_bits(arr: np.ndarray, offset: int, numeric_id: int, num_bits: int=CARD_ID_BITS) -> None:
+    val = max(0, int(numeric_id))
+    for b in range(num_bits):
+        arr[offset + b] = 1.0 if val >> b & 1 else 0.0
+
+def _encode_public_summary(ext: np.ndarray, idx: int, opp: PlayerZoneState, public_cards: list[CardInstance], face_up_sh_count: int, hidden_total: int) -> int:
     n_opp_mana = len(opp.mana_zone)
     for c_i, civ in enumerate(CIV_ORDER):
         cnt = sum((1 for c in opp.mana_zone if c.card_def.civs & civ))
@@ -300,22 +361,9 @@ def encode_opponent_belief_extension(engine: BattleEngine, *, catalog: OpponentD
     ext[idx + 1] = min(len(public_cards) / 40.0, 1.0)
     ext[idx + 2] = min(hidden_total / 40.0, 1.0)
     idx += 3
-    for card in public_cards:
-        nid = int(card.card_def.numeric_id)
-        if 0 <= nid < OPP_PUBLIC_BAG_DIM:
-            ext[idx + nid] += 0.25
-    idx += OPP_PUBLIC_BAG_DIM
-    for slot, stack in enumerate(opp.battle_zone[:OPP_BZ_PERSISTENT_SLOTS]):
-        base = idx + slot * OPP_BZ_PERSISTENT_FEAT_DIM
-        cd = stack.top_card.card_def
-        ext[base] = 1.0
-        _write_card_id_bits(ext, base + 1, cd.numeric_id)
-        ext[base + 7] = min(cd.cost / 12.0, 1.0)
-        ext[base + 8] = min(stack.effective_power() / 20000.0, 1.0)
-        ext[base + 9] = 1.0 if stack.tapped else 0.0
-        ext[base + 10] = 1.0 if stack.has_blocker() else 0.0
-        ext[base + 11] = min(stack.total_cards / 10.0, 1.0)
-    idx += OPP_BZ_PERSISTENT_DIM
+    return idx
+
+def _encode_posterior_and_remaining(ext: np.ndarray, idx: int, belief: OpponentBeliefSummary) -> int:
     for d_i, p in enumerate(belief.deck_posterior[:MAX_TRACKED_DECKS]):
         ext[idx + d_i] = float(p)
     idx += MAX_TRACKED_DECKS
@@ -333,7 +381,71 @@ def encode_opponent_belief_extension(engine: BattleEngine, *, catalog: OpponentD
     for tk_i in range(NUM_TRACKED_KEY_CARDS):
         ext[idx + tk_i] = belief.tracked_key_remaining_norm[tk_i]
     idx += NUM_TRACKED_KEY_CARDS
+    return idx
+
+def encode_opponent_belief_extension(engine: BattleEngine, *, catalog: OpponentDeckCatalog | None=None) -> np.ndarray:
+    ext = np.zeros(OPP_BELIEF_OBS_DIM, dtype=np.float32)
+    st = engine.state
+    opp = st.players[1 - st.decision_player]
+    public_cards = collect_opponent_public_cards(opp)
+    public_counts = count_public_cards_by_id(public_cards)
+    face_up_sh_count = sum((1 for sh in opp.shields if sh.uid in opp.face_up_shield_uids))
+    hidden_sh_count = max(0, len(opp.shields) - face_up_sh_count)
+    hidden_total = hidden_sh_count + len(opp.deck) + len(opp.hand)
+    belief = compute_opponent_belief(public_counts, hidden_shield_count=hidden_sh_count, hidden_total_count=hidden_total, catalog=catalog)
+    idx = _encode_public_summary(ext, 0, opp, public_cards, face_up_sh_count, hidden_total)
+    for card in public_cards:
+        nid = int(card.card_def.numeric_id)
+        if nid >= 0:
+            ext[idx + nid % OPP_PUBLIC_BAG_DIM] += 0.25
+    idx += OPP_PUBLIC_BAG_DIM
+    for slot, stack in enumerate(opp.battle_zone[:OPP_BZ_PERSISTENT_SLOTS]):
+        base = idx + slot * OPP_BZ_PERSISTENT_FEAT_DIM
+        cd = stack.top_card.card_def
+        ext[base] = 1.0
+        _write_card_id_bits(ext, base + 1, cd.numeric_id, num_bits=CARD_ID_BITS)
+        ext[base + 7] = min(cd.cost / 12.0, 1.0)
+        ext[base + 8] = min(stack.effective_power() / 20000.0, 1.0)
+        ext[base + 9] = 1.0 if stack.tapped else 0.0
+        ext[base + 10] = 1.0 if stack.has_blocker() else 0.0
+        ext[base + 11] = min(stack.total_cards / 10.0, 1.0)
+    idx += OPP_BZ_PERSISTENT_DIM
+    idx = _encode_posterior_and_remaining(ext, idx, belief)
     assert idx == OPP_BELIEF_OBS_DIM
+    np.clip(ext, 0.0, 1.0, out=ext)
+    return ext
+
+def encode_opponent_belief_extension_v3(engine: BattleEngine, *, catalog: OpponentDeckCatalog | None=None) -> np.ndarray:
+    ext = np.zeros(OPP_BELIEF_V3_OBS_DIM, dtype=np.float32)
+    st = engine.state
+    opp = st.players[1 - st.decision_player]
+    public_cards = collect_opponent_public_cards(opp)
+    public_counts = count_public_cards_by_id(public_cards)
+    face_up_sh_count = sum((1 for sh in opp.shields if sh.uid in opp.face_up_shield_uids))
+    hidden_sh_count = max(0, len(opp.shields) - face_up_sh_count)
+    hidden_total = hidden_sh_count + len(opp.deck) + len(opp.hand)
+    belief = compute_opponent_belief(public_counts, hidden_shield_count=hidden_sh_count, hidden_total_count=hidden_total, catalog=catalog)
+    idx = _encode_public_summary(ext, 0, opp, public_cards, face_up_sh_count, hidden_total)
+    if public_cards:
+        from src.env.card_features import get_default_card_feature_table
+        feat_table = get_default_card_feature_table()
+        feats = np.stack([feat_table.get_for_card_def(c.card_def) for c in public_cards], axis=0)
+        ext[idx:idx + CARD_FEAT_DIM] = np.mean(feats, axis=0)
+        ext[idx + CARD_FEAT_DIM:idx + OPP_PUBLIC_DENSE_DIM] = np.max(feats, axis=0)
+    idx += OPP_PUBLIC_DENSE_DIM
+    for slot, stack in enumerate(opp.battle_zone[:OPP_BZ_PERSISTENT_SLOTS]):
+        base = idx + slot * OPP_BZ_PERSISTENT_V3_FEAT_DIM
+        cd = stack.top_card.card_def
+        ext[base] = 1.0
+        _write_card_id_bits(ext, base + 1, cd.numeric_id, num_bits=CARD_ID_BITS_V3)
+        ext[base + 11] = min(cd.cost / 12.0, 1.0)
+        ext[base + 12] = min(stack.effective_power() / 20000.0, 1.0)
+        ext[base + 13] = 1.0 if stack.tapped else 0.0
+        ext[base + 14] = 1.0 if stack.has_blocker() else 0.0
+        ext[base + 15] = min(stack.total_cards / 10.0, 1.0)
+    idx += OPP_BZ_PERSISTENT_V3_DIM
+    idx = _encode_posterior_and_remaining(ext, idx, belief)
+    assert idx == OPP_BELIEF_V3_OBS_DIM
     np.clip(ext, 0.0, 1.0, out=ext)
     return ext
 

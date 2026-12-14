@@ -1,4 +1,5 @@
 from __future__ import annotations
+import re
 from dataclasses import dataclass, field
 from enum import Enum, IntFlag
 from typing import Any
@@ -17,6 +18,9 @@ CIV_CODE_MAP: dict[str, Civ] = {'L': Civ.LIGHT, 'W': Civ.WATER, 'D': Civ.DARKNES
 CIV_ORDER: tuple[Civ, ...] = (Civ.LIGHT, Civ.WATER, Civ.DARKNESS, Civ.FIRE, Civ.NATURE)
 CIV_LABEL_JP: dict[Civ, str] = {Civ.LIGHT: '光', Civ.WATER: '水', Civ.DARKNESS: '闇', Civ.FIRE: '火', Civ.NATURE: '自然'}
 CIV_LABEL_SHORT: dict[Civ, str] = {Civ.LIGHT: 'L', Civ.WATER: 'W', Civ.DARKNESS: 'D', Civ.FIRE: 'F', Civ.NATURE: 'N'}
+_JP_CIV_MAP: dict[str, Civ] = {'光': Civ.LIGHT, '水': Civ.WATER, '闇': Civ.DARKNESS, '火': Civ.FIRE, '自然': Civ.NATURE}
+_FULLWIDTH_DIGITS = str.maketrans('０１２３４５６７８９', '0123456789')
+_EVO_CLAUSE_RE = re.compile('(?:^|\\n|■)\\s*(超無限|超|究極|G-NEO|S-NEO|NEO|スター|マナ|墓地|手札|S-MAX)?進化(?:\\([^)]*\\)|（[^）]*）)?：([^\\n。]+)')
 
 def civs_from_codes(codes: list[str] | tuple[str, ...]) -> Civ:
     result = Civ.NONE
@@ -145,17 +149,23 @@ class ElementStack:
     tapped: bool = False
     entered_turn: int = 1
     entered_global_turn: int = 0
+    entered_seq: int = 0
     temp_sa_turn: int = -1
     cant_leave_until_turn: int = -1
     untap_on_first_attack_end: bool = False
     first_attack_done_turn: int = -1
+    attacks_this_turn: int = 0
     last_card_count_snapshot: int = 1
     used_mana_summon_turn: int = -1
     power_mod_turn: int = 0
     cannot_attack_until_global_turn: int = -1
+    cannot_attack_by_opp_until_global_turn: int = -1
+    cannot_block_until_global_turn: int = -1
+    can_attack_player_this_turn: bool = False
     just_diver_until_global_turn: int = -1
     powered_breaker_until_turn: int = -1
     extra_breakers_until_turn: int = -1
+    extra_breakers_until_global_turn: int = -1
     extra_breakers_value: int = 0
     freeze_until_global_turn: int = -1
     cannot_untap_until_global_turn: int = -1
@@ -171,10 +181,13 @@ class ElementStack:
     original_card_def: CardDef | None = None
     memotta_linked_shield_uid: int | None = None
     granted_blocker: bool = False
+    granted_blocker_until_global_turn: int = -1
     granted_mf_until_turn: int = -1
     granted_slayer_until_turn: int = -1
     granted_unblockable_until_turn: int = -1
     granted_win_all_battles_until_turn: int = -1
+    spell_untargetable_until_turn: int = -1
+    w03_eot_mana_turn: int = -1
     granted_untap_eot: bool = False
     used_shield_leave_turn: int = -1
 
@@ -233,23 +246,80 @@ class ElementStack:
             icons.update(card.card_def.super_soul_x_icons)
         return icons
 
-    def has_blocker(self) -> bool:
-        return self.top_card.card_def.is_blocker or self.granted_blocker or 'ssx_blocker' in self.effective_super_soul_x()
+    def has_blocker(self, global_turn: int | None=None) -> bool:
+        if self.top_card.card_def.is_blocker or self.granted_blocker or 'ssx_blocker' in self.effective_super_soul_x():
+            return True
+        if global_turn is not None and global_turn <= self.granted_blocker_until_global_turn:
+            return True
+        return False
 
-    def can_be_evolved_on(self, evo_card: CardDef) -> bool:
-        if not (self.is_creature or self.top_card.card_def.has_sinkarize):
+    def can_be_evolved_on(self, evo_card: CardDef, *, is_creature_override: bool | None=None, effective_civs: Civ | None=None, effective_races: tuple[str, ...] | list[str] | None=None, effective_cost: int | None=None) -> bool:
+        if self.is_sealed:
             return False
-        if evo_card.evo_civs != Civ.NONE and (not bool(self.top_card.card_def.civs & evo_card.evo_civs)):
+        base_is_creature = self.is_creature if is_creature_override is None else bool(is_creature_override)
+        base_civs = self.top_card.card_def.civs if effective_civs is None else effective_civs
+        base_races = self.top_card.card_def.races if effective_races is None else tuple(effective_races)
+        base_cost = self.top_card.card_def.cost if effective_cost is None else int(effective_cost)
+        clause = ''
+        for m in _EVO_CLAUSE_RE.finditer(evo_card.text or ''):
+            prefix_kind = m.group(1) or ''
+            if prefix_kind == 'S-MAX':
+                continue
+            clause = m.group(2).strip()
+            break
+        cond_prefix = clause
+        if cond_prefix:
+            cond_prefix = re.split('の上に|1体|１体|1つ|１つ', cond_prefix, maxsplit=1)[0].strip()
+        if 'エレメント' in cond_prefix:
+            pass
+        elif 'タマシード' in cond_prefix and 'クリーチャー' in cond_prefix:
+            if not (base_is_creature or self.is_tamaseed or self.top_card.card_def.has_sinkarize):
+                return False
+        elif 'タマシード' in cond_prefix:
+            if not self.is_tamaseed:
+                return False
+        elif not (base_is_creature or self.top_card.card_def.has_sinkarize):
             return False
-        import re as _re
-        m_race = _re.search('(?:G-NEO|S-NEO|NEO)?進化：([^。\\n（）()]+?)(?:・)?クリーチャー', evo_card.text)
-        if m_race:
-            cond = m_race.group(1)
-            stripped = _re.sub('[光水闇火自然、・またはの]', '', cond).strip()
-            if stripped and '自分' not in stripped and ('相手' not in stripped) and ('コスト' not in stripped):
-                tokens = [t.strip() for t in _re.split('[、・]|または', stripped) if t.strip()]
-                if tokens and (not any((tok in r for r in self.top_card.card_def.races for tok in tokens))):
-                    return False
+        if evo_card.evo_civs != Civ.NONE:
+            if not bool(base_civs & evo_card.evo_civs):
+                return False
+        elif cond_prefix:
+            parsed_civs = Civ.NONE
+            for jp_civ, civ_flag in _JP_CIV_MAP.items():
+                if re.search(f'(?:^|[、・の\\s]|または){jp_civ}(?:[、・の\\s]|または|$)', cond_prefix):
+                    parsed_civs |= civ_flag
+            if parsed_civs != Civ.NONE and (not bool(base_civs & parsed_civs)):
+                return False
+        if not cond_prefix:
+            return True
+        norm_prefix = cond_prefix.translate(_FULLWIDTH_DIGITS)
+        if '多色' in norm_prefix and civ_count(base_civs) < 2:
+            return False
+        if '単色' in norm_prefix and civ_count(base_civs) != 1:
+            return False
+        m_cost_ge = re.search('コスト(\\d+)以上', norm_prefix)
+        if m_cost_ge and base_cost < int(m_cost_ge.group(1)):
+            return False
+        m_cost_le = re.search('コスト(\\d+)以下', norm_prefix)
+        if m_cost_le and base_cost > int(m_cost_le.group(1)):
+            return False
+        if not m_cost_ge and (not m_cost_le):
+            m_cost_eq = re.search('コスト(\\d+)(?:の|・|$)', norm_prefix)
+            if m_cost_eq and base_cost != int(m_cost_eq.group(1)):
+                return False
+        race_text = norm_prefix
+        boilerplate_patterns = ('バトルゾーンまたは墓地の?', '自分の?バトルゾーンの?', '自分の?墓地の?', '自分の?手札の?', '自分の?マナゾーンの?', 'バトルゾーンにある', '墓地にある', '手札にある', 'マナゾーンにある', 'バトルゾーンの?', '墓地の?', '手札の?', 'マナゾーンの?', '自分の?', '相手の?', 'コスト\\d+(?:以上|以下)?の?', '多色の?', '単色の?', '無色の?', '進化の?', 'クリーチャー', 'タマシード', 'エレメント')
+        for pat in boilerplate_patterns:
+            race_text = re.sub(pat, '、', race_text)
+        raw_parts = [p.strip(' 、・の') for p in re.split('または|、', race_text)]
+        race_tokens: list[str] = []
+        for part in raw_parts:
+            if not part or part in _JP_CIV_MAP:
+                continue
+            race_tokens.append(part)
+        if race_tokens:
+            if not any((tok in r for r in base_races for tok in race_tokens)):
+                return False
         return True
 
     def raw_power(self) -> int:
@@ -266,8 +336,11 @@ class ElementStack:
             return False
         if not allow_first_turn_attack and current_turn <= 1:
             return False
-        if not ignore_cannot_attack and global_turn is not None and (global_turn <= self.cannot_attack_until_global_turn):
-            return False
+        if not ignore_cannot_attack and global_turn is not None:
+            if global_turn <= self.cannot_attack_until_global_turn:
+                return False
+            if global_turn <= self.cannot_attack_by_opp_until_global_turn:
+                return False
         if self.entered_turn < current_turn:
             return True
         if self.is_evolution:
@@ -277,6 +350,7 @@ class ElementStack:
     def evolve_with(self, new_top: CardInstance) -> None:
         self.under_cards.insert(0, self.top_card)
         self.top_card = new_top
+        self.original_card_def = None
         self.last_card_count_snapshot = self.total_cards
 
     def add_under_cards(self, cards: list[CardInstance]) -> None:

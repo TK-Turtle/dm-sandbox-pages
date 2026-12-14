@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 import numpy as np
-from src.battle.effect_dsl import compile_card_effect_spec
+from src.battle.effect_executor import get_compiled_spec
 from src.engine.models import CIV_ORDER, CardType
 if TYPE_CHECKING:
     from src.battle.battle_engine import BattleEngine
@@ -9,17 +9,38 @@ BELIEF_TARGET_DIM = 16
 GOD_OBS_DIM = 48
 BELIEF_TARGET_NAMES: tuple[str, ...] = ('opp_shield_st_norm', 'opp_shield_gs_norm', 'opp_shield_defense_trigger_norm', 'opp_shield_defense_ratio', 'opp_hand_defense_ratio', 'opp_hand_has_ninja_strike', 'opp_hand_has_ddd', 'opp_hand_has_rev_change', 'opp_hand_low_cost_norm', 'opp_hand_blocker_norm', 'opp_hand_sa_mf_norm', 'opp_hand_civ_light', 'opp_hand_civ_water', 'opp_hand_civ_darkness', 'opp_hand_civ_fire', 'opp_hand_civ_nature')
 assert len(BELIEF_TARGET_NAMES) == BELIEF_TARGET_DIM
+_DEFENSIVE_OPS = frozenset({'DESTROY_OPP', 'BOUNCE_OPP', 'TAP_OPP', 'SEND_OPP_MANA', 'SHIELDIZE_OPP', 'POWER_MINUS_OPP'})
+
+def _spec_has_defensive_op(spec) -> bool:
+    for act in getattr(spec, 'actions', ()) or ():
+        if getattr(act, 'op', None) in _DEFENSIVE_OPS:
+            return True
+    for act in getattr(spec, 'st_plus_actions', ()) or ():
+        if getattr(act, 'op', None) in _DEFENSIVE_OPS:
+            return True
+    for act in getattr(spec, 'hyper_actions', ()) or ():
+        if getattr(act, 'op', None) in _DEFENSIVE_OPS:
+            return True
+    for mode in getattr(spec, 'modes', ()) or ():
+        mode_actions = getattr(mode, 'actions', None)
+        if mode_actions is None and isinstance(mode, (list, tuple)):
+            mode_actions = mode
+        for act in mode_actions or ():
+            if getattr(act, 'op', None) in _DEFENSIVE_OPS:
+                return True
+    return False
 
 def _card_flags(card_def) -> tuple[bool, bool, bool, bool, bool, bool, bool, bool]:
-    spec = compile_card_effect_spec(card_def.name, card_def.card_type.value, card_def.text or '')
-    st = bool(spec.shield_trigger or spec.super_shield_trigger)
-    gs = bool(spec.guard_strike)
-    defense_trig = st and (bool(spec.blocker or card_def.is_blocker) or any((a.op in ('DESTROY_OPP', 'BOUNCE_OPP', 'TAP_OPP', 'SEND_OPP_MANA', 'SHIELDIZE_OPP', 'POWER_MINUS_OPP') for a in spec.actions)))
-    ns = spec.ninja_strike_mana is not None
-    ddd = bool(card_def.has_ddd() or spec.ddd_alt_cost)
+    spec = get_compiled_spec(card_def)
+    spell_text = getattr(card_def, 'spell_side_text', '') or getattr(spec, 'spell_side_text', '') or ''
+    st = bool(spec.shield_trigger or spec.super_shield_trigger or getattr(spec, 'shield_trigger_plus', False) or ('S・トリガー' in spell_text) or ('Ｓ・トリガー' in spell_text) or ('シールド・トリガー' in spell_text))
+    gs = bool(spec.guard_strike or 'G・ストライク' in spell_text or 'Ｇ・ストライク' in spell_text)
+    blk = bool(card_def.is_blocker or spec.blocker or getattr(spec, 'ssx_blocker', False))
+    defense_trig = st and (blk or _spec_has_defensive_op(spec))
+    ns = spec.ninja_strike_mana is not None or getattr(spec, 'ninja_change_cost', None) is not None
+    ddd = bool(card_def.has_ddd() or spec.ddd_alt_cost or spec.ddd_cost is not None)
     rev = bool(spec.has_rev_change)
-    blk = bool(card_def.is_blocker or spec.blocker)
-    sa_mf = bool(card_def.has_sa or card_def.has_mf or spec.speed_attacker or spec.mach_fighter)
+    sa_mf = bool(card_def.has_sa or card_def.has_mf or spec.speed_attacker or spec.mach_fighter or getattr(spec, 'ssx_speed_attacker', False))
     return (st, gs, defense_trig, ns, ddd, rev, blk, sa_mf)
 
 def encode_god_observation(engine: BattleEngine) -> np.ndarray:
