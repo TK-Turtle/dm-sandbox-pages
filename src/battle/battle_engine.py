@@ -2033,9 +2033,21 @@ class BattleEngine:
         elif trig.trigger_type in ('ON_ATTACK_END', 'ON_TURN_START', 'ON_TURN_END', 'ON_OPP_TURN_END', 'ON_TAP', 'ON_UNTAP', 'ON_BLOCK', 'ON_BREAK', 'ON_OPP_ATTACK', 'ON_OPP_BLOCK', 'ON_SHIELD_LEAVE', 'ON_OPP_PLAY', 'ON_OPP_FREE_PLAY', 'ON_OPP_NON_SUMMON_PLAY', 'ON_OPP_NON_HAND_PLAY', 'ON_OPP_OVER_MANA_PLAY', 'ON_OPP_DESTROY', 'ON_BATTLE_WIN', 'ON_SHIELD_ADD', 'ON_GRAVE_PUT', 'ON_ALLY_DESTROY', 'ON_UNDER_LEAVE', 'ON_CAST_SPELL', 'ON_OPP_DISCARD', 'ON_MANA_PUT', 'ON_TARGETED', 'ON_GRAVE_LEAVE', 'ON_BLOCKED', 'ON_OPP_SHIELD_LEAVE', 'ON_SELF_DISCARD', 'ON_DRAW', 'ON_MILL', 'ON_LEAVE', 'ON_OTHER_LEAVE', 'ON_BATTLE', 'ON_EVOLVE', 'ON_ALLY_PLAY', 'ON_ANY_DESTROY'):
             execute_triggered_effects(self, owner.player_id, trig.source_card.card_def, trig.trigger_type, source_stack=stack, source_card=trig.source_card, return_phase=ret_phase, return_decision_player=st.decision_player, force_hyper=bool(trig.payload.get('was_hyper', False)))
 
-    def _drain_pending_triggers(self, *, ap_only: bool=False) -> bool:
+    def _drain_pending_triggers(self, *, ap_only: bool=False, spells_only: bool=False) -> bool:
         st = self.state
-        while (st.pending_triggers or (not ap_only and st.pending_slayer_destroys)) and st.phase != 'GAME_OVER':
+        while (any((t.trigger_type == 'SPELL_RESOLVE' for t in st.pending_triggers)) if spells_only else st.pending_triggers or (not ap_only and st.pending_slayer_destroys)) and st.phase != 'GAME_OVER':
+            if spells_only:
+                sp_ap = [i for i, t in enumerate(st.pending_triggers) if t.trigger_type == 'SPELL_RESOLVE' and t.owner_id == st.turn_player]
+                sp_all = sp_ap if sp_ap else [i for i, t in enumerate(st.pending_triggers) if t.trigger_type == 'SPELL_RESOLVE']
+                if not sp_all:
+                    return False
+                ret_phase = st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else st.return_phase
+                trig = st.pending_triggers.pop(sp_all[0])
+                self._execute_single_trigger(trig, ret_phase=ret_phase)
+                self._check_state_based_actions()
+                if st.phase == 'GAME_OVER' or (st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None) or (st.phase == 'RESOLVE_CHOICE' and st.pending_effect is not None):
+                    return True
+                continue
             if not st.pending_triggers and st.pending_slayer_destroys and (not ap_only):
                 slayers = list(st.pending_slayer_destroys)
                 st.pending_slayer_destroys.clear()
@@ -2113,6 +2125,20 @@ class BattleEngine:
             return
         cont_keys = ('resume_attack', 'resume_stage', 'attacker_id', 'target_id', 'blocker_id', 'resume_end_turn', 'resume_eot_stage', 'pp_p_remaining', 'remaining_yamata', 'remaining_broken', 'after_shield_break_cont', 'prev_post_cont')
         local_cont = {k: pc.meta.get(k) for k in cont_keys if pc.meta.get(k) is not None}
+        if st.shield_break_stack:
+            if local_cont.get('resume_stage') in ('RESUME_DSL_ACTIONS', 'RESUME_MODE_SELECT'):
+                self._run_continuation(local_cont)
+                return
+            if any((t.trigger_type == 'SPELL_RESOLVE' for t in st.pending_triggers)):
+                if self._drain_pending_triggers(spells_only=True):
+                    return
+            if st.post_triggers_continuation is not None and st.post_triggers_continuation.get('resume_stage') in ('RESUME_DSL_ACTIONS', 'RESUME_MODE_SELECT'):
+                mid_cont = st.post_triggers_continuation
+                st.post_triggers_continuation = None
+                self._run_continuation(mid_cont)
+                return
+            self._resume_shield_break_stack()
+            return
         if st.pending_triggers or st.pending_slayer_destroys:
             if local_cont and st.post_triggers_continuation is None:
                 st.post_triggers_continuation = local_cont
@@ -2157,14 +2183,32 @@ class BattleEngine:
                 st.post_triggers_continuation = None
                 self._run_continuation(nxt_cont)
             return
+        if stage == 'RESUME_DSL_ACTIONS':
+            from src.battle.effect_executor import _execute_action_list
+            owner = st.players[int(cont['dsl_owner_id'])]
+            src_sid = cont.get('dsl_source_stack_id')
+            src_stk = owner.find_stack(int(src_sid)) if src_sid is not None else None
+            opened = _execute_action_list(self, owner, str(cont['dsl_source_name']), list(cont.get('dsl_actions') or []), src_stk, source_card=cont.get('dsl_source_card'), allow_interactive=True, return_phase=str(cont['dsl_return_phase']), return_decision_player=cont.get('dsl_return_decision_player'), resume_attack_ctx=cont.get('dsl_resume_attack_ctx'), prev_succeeded=bool(cont.get('dsl_prev_succeeded', True)), mode_ctx=cont.get('dsl_mode_ctx'))
+            if not opened:
+                if st.shield_break_stack:
+                    self._resume_shield_break_stack()
+                elif st.post_triggers_continuation:
+                    nxt_cont = st.post_triggers_continuation
+                    st.post_triggers_continuation = None
+                    self._run_continuation(nxt_cont)
+            return
         if stage == 'CONTINUE_SHIELD_BREAK':
-            defender = st.players[1 - st.turn_player]
+            if st.shield_break_stack:
+                self._resume_shield_break_stack()
+                return
+            def_id = int(cont.get('defender_id', 1 - st.turn_player))
+            defender = st.players[def_id]
             rem_broken = list(cont.get('remaining_broken') or [])
             after_cont = dict(cont.get('after_shield_break_cont') or {})
             if rem_broken:
-                opened = self._open_next_shield_break_choice(defender, rem_broken, resume_meta=after_cont)
-                if opened:
-                    return
+                st.shield_break_stack.append({'defender_id': defender.player_id, 'remaining_broken': rem_broken, 'return_phase': st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else st.return_phase, 'return_decision_player': st.turn_player, 'after_cont': after_cont})
+                self._resume_shield_break_stack()
+                return
             prev_post = after_cont.get('prev_post_cont')
             ap_only_flag = bool(prev_post and prev_post.get('ap_only_triggers') or after_cont.get('ap_only_triggers'))
             if st.pending_triggers:
@@ -2491,14 +2535,22 @@ class BattleEngine:
             self._finish_effect_choice(pc)
             return
         if effect_id == 'INTERRUPT_SHIELD_BREAK':
-            remaining_broken: list[CardInstance] = list(pc.pool)
+            if st.shield_break_stack:
+                frame = st.shield_break_stack[-1]
+                remaining_broken: list[CardInstance] = frame['remaining_broken']
+            else:
+                remaining_broken = list(pc.pool)
+                frame = {'defender_id': me.player_id, 'remaining_broken': remaining_broken, 'return_phase': pc.return_phase, 'return_decision_player': pc.return_decision_player, 'after_cont': {k: pc.meta.get(k) for k in ('resume_stage', 'attacker_id', 'target_id', 'remaining_yamata', 'prev_post_cont') if pc.meta.get(k) is not None}}
+                st.shield_break_stack.append(frame)
             if act['kind'] == 'PASS':
-                for c in remaining_broken:
+                rem_copy = list(remaining_broken)
+                remaining_broken.clear()
+                for c in rem_copy:
                     c.tapped = False
                     me.hand.append(c)
-                if remaining_broken:
-                    st.event_log.append(f'[{me.name}] ST/GS宣言終了（残り{len(remaining_broken)}枚を手札へ）')
-                self._finish_effect_choice(pc)
+                if rem_copy:
+                    st.event_log.append(f'[{me.name}] ST/GS宣言終了（残り{len(rem_copy)}枚を手札へ）')
+                self._resume_shield_break_stack()
                 return
             chosen = pc.candidates[act['index']]
             choice_kind_tag = pc.meta.get('item_kinds', [])[act['index']]
@@ -2512,15 +2564,11 @@ class BattleEngine:
                 if opp_creatures:
                     gs_meta = dict(pc.meta)
                     gs_meta['interrupt_type'] = 'GUARD_STRIKE'
-                    gs_meta['remaining_broken'] = remaining_broken
-                    self._open_effect_choice(PendingChoice(effect_id='INTERRUPT_GS_TARGET', choice_kind='TARGET_CREATURE', source_card_name=chosen.name, prompt='G・ストライク: このターン攻撃できなくする相手クリーチャーを1体選んでください', candidates=[s.top_card for s in opp_creatures], target_instance_ids=[s.instance_id for s in opp_creatures], candidate_labels=[f'[攻撃不可] {s.top_card.name}（P:{s.effective_power()}）' for s in opp_creatures], allow_pass=False, return_phase=pc.return_phase, pool=remaining_broken, meta=gs_meta, owner_id=me.player_id, return_decision_player=pc.return_decision_player))
+                    self._open_effect_choice(PendingChoice(effect_id='INTERRUPT_GS_TARGET', choice_kind='TARGET_CREATURE', source_card_name=chosen.name, prompt='G・ストライク: このターン攻撃できなくする相手クリーチャーを1体選んでください', candidates=[s.top_card for s in opp_creatures], target_instance_ids=[s.instance_id for s in opp_creatures], candidate_labels=[f'[攻撃不可] {s.top_card.name}（P:{s.effective_power()}）' for s in opp_creatures], allow_pass=False, return_phase=frame['return_phase'], pool=list(remaining_broken), meta=gs_meta, owner_id=me.player_id, return_decision_player=frame['return_decision_player']))
                     return
-                self._open_next_shield_break_choice(me, remaining_broken, pc)
+                self._resume_shield_break_stack()
                 return
             chosen.tapped = False
-            after_cont = {k: pc.meta.get(k) for k in ('resume_stage', 'attacker_id', 'target_id', 'remaining_yamata', 'prev_post_cont') if pc.meta.get(k) is not None}
-            if not after_cont and st.post_triggers_continuation is not None:
-                after_cont = dict(st.post_triggers_continuation)
             if chosen.card_def.card_type == CardType.SPELL:
                 if not self._can_player_cast_spell(me):
                     me.hand.append(chosen)
@@ -2530,27 +2578,26 @@ class BattleEngine:
                     st.resolving_zone.append(chosen)
                     _st_sp = get_compiled_spec(chosen.card_def)
                     is_st_plus = _st_sp.super_shield_trigger and len(me.shields) == 0 or (_st_sp.shield_trigger_plus and st.turn_player != me.player_id and (me.shields_broken_this_turn >= 2))
+                    frame['resolving_spell_card'] = chosen
+                    frame['resolving_spell_owner_id'] = me.player_id
+                    frame['pending_st_plus_card'] = chosen if is_st_plus else None
                     st.event_log.append(f'[{me.name}] S・トリガー発動: 《{chosen.name}》')
-                    st.phase = pc.return_phase
-                    st.decision_player = pc.return_decision_player if pc.return_decision_player is not None else st.turn_player
-                    if remaining_broken:
-                        st.post_triggers_continuation = {'resume_stage': 'CONTINUE_SHIELD_BREAK', 'remaining_broken': remaining_broken, 'after_shield_break_cont': after_cont}
-                    elif after_cont and st.post_triggers_continuation is None:
-                        st.post_triggers_continuation = after_cont
+                    st.phase = frame['return_phase']
+                    st.decision_player = frame['return_decision_player'] if frame['return_decision_player'] is not None else st.turn_player
                     self._apply_simple_card_effect(me, chosen, None)
-                    if chosen in st.resolving_zone:
-                        st.resolving_zone.remove(chosen)
-                        chosen.tapped = False
-                        me.graveyard.append(chosen)
-                    if is_st_plus:
-                        self._enqueue_trigger(owner_id=me.player_id, trigger_type='ST_PLUS_RESOLVE', source_card=chosen)
                     if st.phase in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+                        return
+                    if any((t.trigger_type == 'SPELL_RESOLVE' for t in st.pending_triggers)):
+                        if self._drain_pending_triggers(spells_only=True):
+                            return
+                    if self._finalize_frame_resolving_spell(frame):
                         return
             elif chosen.card_def.card_type == CardType.CASTLE:
                 st.event_log.append(f'[{me.name}] S・トリガー発動(G城): 《{chosen.name}》')
                 me.shields.append(chosen)
                 me.face_up_shield_uids.add(chosen.uid)
-                self._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=chosen)
+                if get_trigger_handler(chosen.card_id, 'ON_PLAY') is not None:
+                    self._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=chosen)
             elif len(me.battle_zone) < MAX_BZ_SLOTS or self._find_neo_evo_targets(me, chosen.card_def):
                 if chosen.card_def.card_type == CardType.CREATURE and (not self._can_player_play_creature(me)):
                     me.hand.append(chosen)
@@ -2559,31 +2606,12 @@ class BattleEngine:
                     st.event_log.append(f'[{me.name}] S・トリガー発動: 《{chosen.name}》')
                     _st_sp = get_compiled_spec(chosen.card_def)
                     is_st_plus = _st_sp.super_shield_trigger and len(me.shields) == 0 or (_st_sp.shield_trigger_plus and st.turn_player != me.player_id and (me.shields_broken_this_turn >= 2))
-                    neo_meta = dict(after_cont)
-                    if remaining_broken:
-                        neo_meta['neo_remaining_broken'] = remaining_broken
-                        neo_meta['neo_after_shield_break_cont'] = after_cont
-                    _, opened_neo = self._deploy_creature_with_neo_choice(me, chosen, from_zone='SHIELD', is_st_plus=is_st_plus, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_meta=neo_meta, log_prefix='S・トリガー')
+                    _, opened_neo = self._deploy_creature_with_neo_choice(me, chosen, from_zone='SHIELD', is_st_plus=is_st_plus, return_phase=frame['return_phase'], return_decision_player=frame['return_decision_player'], resume_meta=None, log_prefix='S・トリガー')
                     if opened_neo:
                         return
             else:
                 me.hand.append(chosen)
-            if remaining_broken:
-                opened = self._open_next_shield_break_choice(me, remaining_broken, resume_meta=after_cont)
-                if opened:
-                    return
-                st.decision_player = pc.return_decision_player if pc.return_decision_player is not None else st.turn_player
-                st.phase = pc.return_phase
-                prev_post = after_cont.get('prev_post_cont')
-                ap_only_flag = bool(prev_post and prev_post.get('ap_only_triggers') or after_cont.get('ap_only_triggers'))
-                if st.pending_triggers:
-                    st.post_triggers_continuation = after_cont if after_cont else prev_post
-                    if self._drain_pending_triggers(ap_only=ap_only_flag):
-                        return
-                    st.post_triggers_continuation = None
-                self._run_continuation(after_cont)
-                return
-            self._finish_effect_choice(pc)
+            self._resume_shield_break_stack()
             return
         if effect_id == 'INTERRUPT_GS_TARGET':
             if act['kind'] != 'PASS':
@@ -2593,9 +2621,8 @@ class BattleEngine:
                     self._notify_creature_targeted_by_opp(opp, target)
                     target.cannot_attack_until_global_turn = st.global_turn
                     st.event_log.append(f'  -> G・ストライク効果: 《{target.top_card.name}》はこのターン攻撃できない')
-            remaining_broken = list(pc.meta.get('remaining_broken') or [])
-            if remaining_broken:
-                self._open_next_shield_break_choice(me, remaining_broken, pc)
+            if st.shield_break_stack:
+                self._resume_shield_break_stack()
                 return
             self._finish_effect_choice(pc)
             return
@@ -4228,7 +4255,67 @@ class BattleEngine:
             trig = 'SPELL_RESOLVE' if card.card_def.card_type == CardType.SPELL else 'ON_PLAY'
             execute_triggered_effects(self, me.player_id, card.card_def, trig, source_stack=stack, source_card=card, allow_final_revolution=allow_final_revolution, allow_ddd_only=from_ddd, force_hyper=force_hyper)
 
-    def _open_next_shield_break_choice(self, defender: PlayerZoneState, broken_cards: list[CardInstance], prev_pc: PendingChoice | None=None, resume_meta: dict[str, Any] | None=None) -> bool:
+    def _finalize_frame_resolving_spell(self, frame: dict[str, Any]) -> bool:
+        st = self.state
+        sp_card: CardInstance | None = frame.get('resolving_spell_card')
+        sp_owner_id: int | None = frame.get('resolving_spell_owner_id')
+        st_plus_card: CardInstance | None = frame.get('pending_st_plus_card')
+        if st_plus_card is not None and sp_owner_id is not None:
+            frame['pending_st_plus_card'] = None
+            execute_st_plus_actions(self, sp_owner_id, st_plus_card.card_def, source_stack=None, return_phase=frame['return_phase'], return_decision_player=frame['return_decision_player'])
+            if st.phase in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+                return True
+        if sp_card is not None and sp_owner_id is not None:
+            frame['resolving_spell_card'] = None
+            frame['resolving_spell_owner_id'] = None
+            if sp_card in st.resolving_zone:
+                st.resolving_zone.remove(sp_card)
+                sp_card.tapped = False
+                st.players[sp_owner_id].graveyard.append(sp_card)
+        return False
+
+    def _resume_shield_break_stack(self) -> bool:
+        st = self.state
+        while st.shield_break_stack and st.phase != 'GAME_OVER':
+            frame = st.shield_break_stack[-1]
+            if self._finalize_frame_resolving_spell(frame):
+                return True
+            if st.phase == 'GAME_OVER':
+                return True
+            defender = st.players[int(frame['defender_id'])]
+            rem: list[CardInstance] = frame['remaining_broken']
+            if rem:
+                opened = self._open_next_shield_break_choice(defender, rem, resume_meta=frame.get('after_cont'), return_phase=frame['return_phase'], return_decision_player=frame['return_decision_player'])
+                if opened:
+                    return True
+                rem.clear()
+            done_frame = st.shield_break_stack.pop()
+            if st.shield_break_stack:
+                inner_cont = dict(done_frame.get('after_cont') or {})
+                if inner_cont.get('resume_stage') in ('RESUME_DSL_ACTIONS', 'RESUME_MODE_SELECT'):
+                    self._run_continuation(inner_cont)
+                    return True
+                continue
+            st.phase = done_frame['return_phase']
+            st.decision_player = done_frame['return_decision_player'] if done_frame['return_decision_player'] is not None else st.turn_player
+            after_cont = dict(done_frame.get('after_cont') or {})
+            prev_post = after_cont.get('prev_post_cont')
+            ap_only_flag = bool(prev_post and prev_post.get('ap_only_triggers') or after_cont.get('ap_only_triggers'))
+            if st.pending_triggers or st.pending_slayer_destroys:
+                st.post_triggers_continuation = after_cont if after_cont else prev_post
+                if self._drain_pending_triggers(ap_only=ap_only_flag):
+                    return True
+                st.post_triggers_continuation = None
+            if after_cont.get('resume_stage') or after_cont.get('resume_attack') or after_cont.get('resume_end_turn') or after_cont.get('resume_eot_stage'):
+                self._run_continuation(after_cont)
+                return True
+            if prev_post:
+                self._run_continuation(prev_post)
+                return True
+            return False
+        return st.phase == 'GAME_OVER'
+
+    def _open_next_shield_break_choice(self, defender: PlayerZoneState, broken_cards: list[CardInstance], prev_pc: PendingChoice | None=None, resume_meta: dict[str, Any] | None=None, return_phase: str | None=None, return_decision_player: int | None=None) -> bool:
         st = self.state
         cands: list[CardInstance] = []
         labels: list[str] = []
@@ -4247,14 +4334,14 @@ class BattleEngine:
             for c in broken_cards:
                 c.tapped = False
                 defender.hand.append(c)
-            if prev_pc is not None:
+            if prev_pc is not None and (not st.shield_break_stack):
                 self._finish_effect_choice(prev_pc)
             return False
         meta: dict[str, Any] = dict(prev_pc.meta) if prev_pc is not None else dict(resume_meta or {})
         meta['interrupt_type'] = 'SHIELD_TRIGGER' if 'ST' in item_kinds else 'GUARD_STRIKE'
         meta['item_kinds'] = item_kinds
-        ret_phase = prev_pc.return_phase if prev_pc is not None else 'ATTACK_DECLARE'
-        ret_dp = prev_pc.return_decision_player if prev_pc is not None else st.turn_player
+        ret_phase = return_phase if return_phase is not None else prev_pc.return_phase if prev_pc is not None else 'ATTACK_DECLARE'
+        ret_dp = return_decision_player if return_decision_player is not None else prev_pc.return_decision_player if prev_pc is not None else st.turn_player
         self._open_effect_choice(PendingChoice(effect_id='INTERRUPT_SHIELD_BREAK', choice_kind='SELECT_CARD', source_card_name=cands[0].name, prompt='ブレイクされたシールドから使用するS・トリガー / G・ストライクを選んでください（任意）', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=labels, allow_pass=True, pass_label='使わない（手札に加える）', return_phase=ret_phase, pool=list(broken_cards), meta=meta, owner_id=defender.player_id, return_decision_player=ret_dp))
         return True
 
@@ -4353,16 +4440,31 @@ class BattleEngine:
             elif self._stack_has_dsl_trigger(attacker_player, attacker, 'ON_BREAK'):
                 self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='ON_BREAK', source_card=attacker.top_card, source_stack_id=attacker.instance_id)
         eff_resume = dict(resume_meta or {})
-        if st.post_triggers_continuation is not None and 'prev_post_cont' not in eff_resume:
+        if not st.shield_break_stack and st.post_triggers_continuation is not None and ('prev_post_cont' not in eff_resume):
             eff_resume['prev_post_cont'] = dict(st.post_triggers_continuation)
         ap_only_flag = bool(st.post_triggers_continuation and st.post_triggers_continuation.get('ap_only_triggers') or eff_resume.get('ap_only_triggers'))
         if not special_broken:
+            if st.shield_break_stack:
+                return False
             if st.pending_triggers:
                 if eff_resume:
                     st.post_triggers_continuation = eff_resume
                 return self._drain_pending_triggers(ap_only=ap_only_flag)
             return False
-        return self._open_next_shield_break_choice(defender, special_broken, resume_meta=eff_resume)
+        if st.shield_break_stack:
+            ret_phase = st.shield_break_stack[-1]['return_phase']
+            ret_dp = st.shield_break_stack[-1]['return_decision_player']
+            frame_after = dict(resume_meta or {})
+        else:
+            ret_phase = st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else st.return_phase
+            if ret_phase in ('EFFECT_CHOICE', 'RESOLVE_CHOICE'):
+                ret_phase = 'ATTACK_DECLARE'
+            ret_dp = st.turn_player
+            frame_after = eff_resume
+            if st.post_triggers_continuation is not None and frame_after.get('prev_post_cont') == st.post_triggers_continuation:
+                st.post_triggers_continuation = None
+        st.shield_break_stack.append({'defender_id': defender.player_id, 'remaining_broken': list(special_broken), 'return_phase': ret_phase, 'return_decision_player': ret_dp, 'after_cont': frame_after})
+        return self._resume_shield_break_stack()
 
     def _find_ddd_candidates(self, me: PlayerZoneState, *, excluded_uids: set[int] | None=None) -> list[tuple[CardInstance, str]]:
         excl = excluded_uids or set()

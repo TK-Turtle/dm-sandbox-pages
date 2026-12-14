@@ -1341,7 +1341,7 @@ def _h_dm25rp4_010(engine, me, sc, st_el, ctx) -> bool:
         engine._set_stack_tapped(opp, s, True)
     engine._draw(me, 1)
     if me.shields and engine.state.phase != 'GAME_OVER':
-        engine._break_shields(opp, me, len(me.shields), 'ペテンズ・ゲート', allow_choose=False)
+        engine._break_shields(me, me, len(me.shields), 'ペテンズ・ゲート', allow_choose=False)
     return True
 register_trigger_handler('dm25rp4_010', 'SPELL_RESOLVE', _h_dm25rp4_010, workstream=WORKSTREAM)
 _override('dm25rp4_011', shield_trigger=True)

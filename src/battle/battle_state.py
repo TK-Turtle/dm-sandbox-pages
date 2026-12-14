@@ -149,6 +149,7 @@ class BattleState:
     pending_slayer_destroys: list[tuple[int, int, str]] = field(default_factory=list)
     next_trigger_id: int = 1
     post_triggers_continuation: dict[str, Any] | None = None
+    shield_break_stack: list[dict[str, Any]] = field(default_factory=list)
     resolving_zone: list[CardInstance] = field(default_factory=list)
     shield_left_global_turn: int = 0
 
