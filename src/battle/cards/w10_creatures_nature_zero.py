@@ -105,17 +105,50 @@ def _find_stack_by_id(player: 'PlayerZoneState', instance_id: int | None) -> Ele
         return None
     return next((s for s in player.battle_zone if s.instance_id == instance_id), None)
 
+def _is_pass_act(act: dict[str, Any]) -> bool:
+    return act.get('kind') == 'PASS' or act.get('type') == 'PASS' or act.get('action') == 'PASS'
+
+def _detach_cross_gears(engine: 'BattleEngine', owner: 'PlayerZoneState', stack: ElementStack) -> None:
+    for g in owner.battle_zone:
+        if g.is_cross_gear and g.crossed_to_id == stack.instance_id:
+            g.crossed_to_id = None
+            engine.state.event_log.append(f'  -> クロスギア(CR 303.5): 《{g.top_card.name}》は未クロス状態で場に残る')
+
+def _should_open_replace_choice(engine: 'BattleEngine') -> bool:
+    return bool(getattr(engine.state, 'interactive_replacements', False))
+
+def _resolve_mana_put_card(owner: 'PlayerZoneState', ctx: dict[str, Any]) -> CardInstance | None:
+    mana_owner_id = ctx.get('mana_owner_id')
+    if mana_owner_id is not None and int(mana_owner_id) != owner.player_id:
+        return None
+    placed: CardInstance | None = ctx.get('card')
+    if placed is not None:
+        return placed if placed in owner.mana_zone else None
+    card_uid = ctx.get('card_uid')
+    if card_uid is not None:
+        uid_int = int(card_uid)
+        return next((c for c in owner.mana_zone if c.uid == uid_int), None)
+    return owner.mana_zone[-1] if owner.mana_zone else None
+
 def _power_gachinko_judge(engine: 'BattleEngine', owner: 'PlayerZoneState', opp: 'PlayerZoneState', source_name: str) -> bool:
-    if not owner.deck or not opp.deck:
-        return False
-    my_c = owner.deck.pop(0)
-    opp_c = opp.deck.pop(0)
-    owner.deck.append(my_c)
-    opp.deck.append(opp_c)
-    my_pw = int(my_c.card_def.power or 0) if my_c.card_def.card_type == CardType.CREATURE else 0
-    opp_pw = int(opp_c.card_def.power or 0) if opp_c.card_def.card_type == CardType.CREATURE else 0
+    if owner.deck:
+        my_c = owner.deck.pop(0)
+        owner.deck.append(my_c)
+        my_pw = int(my_c.card_def.power or 0) if my_c.card_def.card_type == CardType.CREATURE else 0
+        my_lbl = f'《{my_c.name}》({my_pw})'
+    else:
+        my_pw = 0
+        my_lbl = '(山札0枚:0)'
+    if opp.deck:
+        opp_c = opp.deck.pop(0)
+        opp.deck.append(opp_c)
+        opp_pw = int(opp_c.card_def.power or 0) if opp_c.card_def.card_type == CardType.CREATURE else 0
+        opp_lbl = f'《{opp_c.name}》({opp_pw})'
+    else:
+        opp_pw = 0
+        opp_lbl = '(山札0枚:0)'
     won = my_pw >= opp_pw
-    engine.state.event_log.append(f"  -> パワー・ガチンコ・ジャッジ({source_name}): {owner.name}《{my_c.name}》({my_pw}) vs {opp.name}《{opp_c.name}》({opp_pw}) -> {('勝利' if won else '敗北')}")
+    engine.state.event_log.append(f"  -> パワー・ガチンコ・ジャッジ({source_name}): {owner.name}{my_lbl} vs {opp.name}{opp_lbl} -> {('勝利' if won else '敗北')}")
     return won
 
 def _ctx_from_pc(pc: PendingChoice) -> dict[str, Any]:
@@ -134,8 +167,7 @@ def _sandaiteio_resolve_next(engine: 'BattleEngine', owner: 'PlayerZoneState', q
             if interactive and len(cands) > 1:
                 return _open_choice(engine, owner.player_id, 'W10_SANDAITEIO_OPP_TO_MANA', 'STACK', source_name, '持ち主のマナゾーンに置く相手のクリーチャーを1体選んでください', candidates=[s.top_card for s in cands], target_instance_ids=[s.instance_id for s in cands], allow_pass=False, ctx=ctx, meta={'queue': queue, 'source_name': source_name})
             tgt = max(cands, key=lambda s: engine._stack_effective_power(opp, s))
-            engine._notify_creature_targeted_by_opp(opp, tgt)
-            engine._remove_specific_opp_element(owner, opp, tgt, 'mana', f'{source_name}効果')
+            engine._remove_specific_opp_element(owner, opp, tgt, 'mana', f'{source_name}効果', is_targeted=True)
         elif mode == 1:
             if owner.deck:
                 top = owner.deck.pop(0)
@@ -186,8 +218,7 @@ def _sandaiteio_opp_to_mana_choice(engine: 'BattleEngine', me: 'PlayerZoneState'
     if 0 <= idx < len(pc.target_instance_ids):
         tgt = _find_stack_by_id(opp, pc.target_instance_ids[idx])
         if tgt is not None:
-            engine._notify_creature_targeted_by_opp(opp, tgt)
-            engine._remove_specific_opp_element(me, opp, tgt, 'mana', f'{pc.source_card_name}効果')
+            engine._remove_specific_opp_element(me, opp, tgt, 'mana', f'{pc.source_card_name}効果', is_targeted=True)
     queue: list[int] = list(pc.meta.get('queue', []))
     name = str(pc.meta.get('source_name', pc.source_card_name))
     return _sandaiteio_resolve_next(engine, me, queue, name, _ctx_from_pc(pc), pc_to_finish=pc)
@@ -218,11 +249,12 @@ def _gekiatsu_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: 
     if hook_stack is None or player is not hook_owner:
         return None
     if _is_jokers(card.card_def):
-        return (cost, Civ.NONE)
+        min_civ_cost = bin(int(req_civs)).count('1') if req_civs != Civ.NONE else 0
+        return (max(cost, min_civ_cost), Civ.NONE)
     return None
 
 def _gekiatsu_on_shield_add(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
-    target_pid = ctx.get('target_player_id')
+    target_pid = ctx.get('target_player_id', ctx.get('shield_owner_id'))
     if target_pid is not None and int(target_pid) != 1 - owner.player_id:
         return True
     name = source_card.name if source_card else '激アツポンの助'
@@ -250,6 +282,32 @@ def _granted_sasageru2_map(engine: 'BattleEngine') -> dict[tuple[int, int], int]
         setattr(engine.state, '_w10_granted_sasageru2', m)
     return m
 
+def _sasageru2_available_stacks(engine: 'BattleEngine', player: 'PlayerZoneState') -> list[tuple[ElementStack, int]]:
+    granted = _granted_sasageru2_map(engine)
+    gturn = engine.state.global_turn
+    out: list[tuple[ElementStack, int]] = []
+    for s in player.battle_zone:
+        if s.is_sealed:
+            continue
+        cid = canonical_card_id(s.top_card.card_id)
+        val = 2 if cid in ('dm26rp3_020', 'dm26rp3_073') else 0
+        if granted.get((player.player_id, s.instance_id)) == gturn:
+            val += 2
+        if val > 0:
+            out.append((s, val))
+    return out
+
+def consume_sasageru_elements(engine: 'BattleEngine', player: 'PlayerZoneState', chosen_stacks: list[ElementStack]) -> int:
+    total_reduction = 0
+    avail = {s.instance_id: v for s, v in _sasageru2_available_stacks(engine, player)}
+    for st_obj in list(chosen_stacks):
+        val = avail.get(st_obj.instance_id, 0)
+        if val <= 0 or st_obj not in player.battle_zone:
+            continue
+        engine._destroy_stack(player, st_obj, defer_triggers=True)
+        total_reduction += val
+    return total_reduction
+
 def _sasageru2_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo_target: ElementStack | None, cost: int, req_civs: Civ, hook_owner: 'PlayerZoneState', hook_stack: ElementStack | None) -> int | None:
     if hook_stack is None or player is not hook_owner:
         return None
@@ -257,13 +315,25 @@ def _sasageru2_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card:
         return None
     if not _is_race(card.card_def, 'ディスペクター'):
         return None
-    return max(1, cost - 2)
+    if getattr(engine.state, '_w10_sasageru_decline', False):
+        return None
+    reduction = 2
+    granted = _granted_sasageru2_map(engine)
+    gturn = engine.state.global_turn
+    if granted.get((player.player_id, hook_stack.instance_id)) == gturn:
+        reduction += 2
+    first_sas = next((s for s in player.battle_zone if not s.is_sealed and canonical_card_id(s.top_card.card_id) in ('dm26rp3_020', 'dm26rp3_073')), None)
+    if first_sas is hook_stack:
+        for other in player.battle_zone:
+            if other.is_sealed or canonical_card_id(other.top_card.card_id) in ('dm26rp3_020', 'dm26rp3_073'):
+                continue
+            if granted.get((player.player_id, other.instance_id)) == gturn:
+                reduction += 2
+    return max(1, cost - reduction)
 
 def _kondama_on_mana_put(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
-    placed: CardInstance | None = ctx.get('card')
-    if placed is None and owner.mana_zone:
-        placed = owner.mana_zone[-1]
-    if placed is None or placed not in owner.mana_zone or owner.is_mana_face_down(placed):
+    placed = _resolve_mana_put_card(owner, ctx)
+    if placed is None or owner.is_mana_face_down(placed):
         return True
     if _is_race(placed.card_def, 'ディスタス') or _is_race(placed.card_def, 'ディスペクター'):
         placed.tapped = False
@@ -297,18 +367,24 @@ register_trigger_handler('dm26rp3_020', 'ON_MANA_PUT', _kondama_on_mana_put, wor
 register_trigger_handler('dm26rp3_020', 'ON_TURN_START', _kondama_on_turn_start, workstream=WS)
 register_choice_handler('W10_KONDAMA_SASAGERU', _kondama_sasageru_choice)
 
-def _execute_j_change(engine: 'BattleEngine', owner: 'PlayerZoneState', source_stack: ElementStack, pick: CardInstance, source_name: str) -> None:
+def _execute_j_change(engine: 'BattleEngine', owner: 'PlayerZoneState', source_stack: ElementStack, pick: CardInstance, source_name: str) -> bool:
     if source_stack not in owner.battle_zone or pick not in owner.mana_zone:
-        return
+        return False
+    was_attacker = engine.state.pending_attacker_id == source_stack.instance_id
     owner.mana_zone.remove(pick)
+    engine._restore_copied_card(source_stack)
     owner.battle_zone.remove(source_stack)
     owner.cannot_leave_until.pop(source_stack.instance_id, None)
+    _detach_cross_gears(engine, owner, source_stack)
     for c in source_stack.all_cards():
         c.tapped = False
         engine._put_to_mana(owner, c)
     pick.tapped = True
     engine.state.event_log.append(f'  -> Jチェンジ({source_name}): マナの《{pick.name}》と入れ替え')
-    engine._deploy_creature_with_neo_choice(owner, pick, from_zone='MANA', tapped=True, log_prefix=f'Jチェンジ({source_name})')
+    new_stack, opened_neo = engine._deploy_creature_with_neo_choice(owner, pick, from_zone='MANA', tapped=True, log_prefix=f'Jチェンジ({source_name})')
+    if was_attacker and new_stack is not None:
+        engine.state.pending_attacker_id = new_stack.instance_id
+    return opened_neo
 
 def _make_j_change_on_attack(max_cost: int):
 
@@ -327,20 +403,24 @@ def _make_j_change_on_attack(max_cost: int):
     return _on_attack
 
 def _j_change_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
-    if act.get('type') != 'PASS':
+    opened_neo = False
+    if not _is_pass_act(act):
         idx = int(act.get('index', -1))
         src = _find_stack_by_id(me, pc.meta.get('source_stack_id'))
         if src is not None and 0 <= idx < len(pc.candidates):
-            _execute_j_change(engine, me, src, pc.candidates[idx], str(pc.meta.get('source_name', pc.source_card_name)))
-    engine._finish_effect_choice(pc)
+            opened_neo = _execute_j_change(engine, me, src, pc.candidates[idx], str(pc.meta.get('source_name', pc.source_card_name)))
+    if not opened_neo:
+        engine._finish_effect_choice(pc)
     return True
 register_choice_handler('W10_J_CHANGE', _j_change_choice)
 
 def _qji_on_destroy_replace(engine: 'BattleEngine', owner: 'PlayerZoneState', stack: ElementStack, hook_stack: ElementStack | None) -> bool:
     if hook_stack is None or stack is not hook_stack or stack not in owner.battle_zone:
         return False
+    engine._restore_copied_card(stack)
     owner.battle_zone.remove(stack)
     owner.cannot_leave_until.pop(stack.instance_id, None)
+    _detach_cross_gears(engine, owner, stack)
     for c in stack.all_cards():
         c.tapped = False
         engine._put_to_mana(owner, c)
@@ -397,8 +477,10 @@ def _zoro_delayed_store(engine: 'BattleEngine') -> dict[int, list[CardInstance]]
 def _zoro_eternal_omega_destroy(engine: 'BattleEngine', owner: 'PlayerZoneState', stack: ElementStack, hook_stack: ElementStack | None) -> bool:
     if hook_stack is None or stack is not hook_stack or stack not in owner.battle_zone:
         return False
+    engine._restore_copied_card(stack)
     owner.battle_zone.remove(stack)
     owner.cannot_leave_until.pop(stack.instance_id, None)
+    _detach_cross_gears(engine, owner, stack)
     for c in stack.all_cards():
         c.tapped = False
         owner.hand.append(c)
@@ -430,6 +512,7 @@ def _zoro_release_delayed_on_opp_turn_start(engine: 'BattleEngine', owner: 'Play
     return True
 register_spec_override('dm26rp2_s001', lambda cd, sp: patch_spec(sp, world_breaker=True, breakers=5, has_rev_change=True, rev_change_civs=Civ.NONE, rev_change_min_power=12000, eternal_omega=True, actions=()), workstream=WS)
 register_replacement_hook('dm26rp2_s001', 'ON_DESTROY', _zoro_eternal_omega_destroy, workstream=WS)
+register_replacement_hook('dm26rp2_s001', 'ON_LEAVE_REPLACE', _zoro_eternal_omega_destroy, workstream=WS)
 register_replacement_hook('dm26rp2_s001', 'ON_OPP_ENTER', _zoro_replace_opp_enter, workstream=WS)
 register_trigger_handler('dm26rp2_s001', 'ON_OPP_TURN_START', _zoro_release_delayed_on_opp_turn_start, workstream=WS)
 
@@ -458,12 +541,7 @@ def _onimaru_v_start_opp_sacs(engine: 'BattleEngine', owner: 'PlayerZoneState', 
             return _open_choice(engine, opp.player_id, 'W10_ONIMARU_V_OPP_SAC', 'CARD', source_name, f'持ち主のマナゾーンに置く自身のクリーチャーまたはシールドを1つ選んでください（残り{remaining}回）', candidates=cands, candidate_labels=labels, allow_pass=False, ctx=ctx, meta={'remaining': remaining, 'kinds': kinds, 'owner_id': owner.player_id, 'source_name': source_name})
         if opp_cr:
             sac = min(opp_cr, key=lambda s: engine._stack_effective_power(opp, s))
-            opp.battle_zone.remove(sac)
-            opp.cannot_leave_until.pop(sac.instance_id, None)
-            for c in sac.all_cards():
-                c.tapped = False
-                engine._put_to_mana(opp, c)
-            engine.state.event_log.append(f'  -> {source_name}効果: {opp.name}は《{sac.top_card.name}》をマナゾーンに置いた')
+            engine._remove_specific_opp_element(owner, opp, sac, 'mana', f'{source_name}効果', is_targeted=False)
         elif opp_sh:
             sh = engine._pop_shield_card(opp, 0, to_hand=False, allow_st=False)
             if sh is not None:
@@ -477,14 +555,14 @@ def _onimaru_v_start_opp_sacs(engine: 'BattleEngine', owner: 'PlayerZoneState', 
 def _onimaru_v_on_attack_end(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = _opp(engine, owner)
     name = source_card.name if source_card else '勝利宣言 鬼丸「V」'
-    if not owner.deck or not opp.deck:
+    if not owner.deck and (not opp.deck):
         return True
     interactive = bool(ctx.get('allow_interactive', True))
     if interactive:
         won = _power_gachinko_judge(engine, owner, opp, name)
         if not won:
             return True
-        if owner.deck and opp.deck:
+        if owner.deck or opp.deck:
             return _open_choice(engine, owner.player_id, 'W10_ONIMARU_V_CONTINUE', 'MODE', name, 'パワー・ガチンコ・ジャッジに勝利しました（現在1勝）。続けますか？', candidate_labels=['続ける（もう一度パワー・ガチンコ・ジャッジ）', '中止して1回効果を使う'], allow_pass=False, ctx=ctx, meta={'wins': 1, 'source_name': name})
         return _onimaru_v_start_opp_sacs(engine, owner, 1, name, ctx)
     wins = 0
@@ -503,10 +581,10 @@ def _onimaru_v_continue_choice(engine: 'BattleEngine', me: 'PlayerZoneState', op
     wins = int(pc.meta.get('wins', 0))
     name = str(pc.meta.get('source_name', pc.source_card_name))
     ctx = _ctx_from_pc(pc)
-    if idx == 0 and me.deck and opp.deck:
+    if idx == 0 and (me.deck or opp.deck):
         if _power_gachinko_judge(engine, me, opp, name):
             wins += 1
-            if me.deck and opp.deck:
+            if me.deck or opp.deck:
                 return _open_choice(engine, me.player_id, 'W10_ONIMARU_V_CONTINUE', 'MODE', name, f'パワー・ガチンコ・ジャッジに勝利しました（現在{wins}勝）。続けますか？', candidate_labels=['続ける（もう一度パワー・ガチンコ・ジャッジ）', f'中止して{wins}回効果を使う'], allow_pass=False, ctx=ctx, meta={'wins': wins, 'source_name': name})
     return _onimaru_v_start_opp_sacs(engine, me, wins, name, ctx, pc_to_finish=pc)
 
@@ -522,12 +600,7 @@ def _onimaru_v_opp_sac_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp
         if kind == 'CREATURE':
             st_obj = _find_stack_by_id(me, ident)
             if st_obj is not None:
-                me.battle_zone.remove(st_obj)
-                me.cannot_leave_until.pop(st_obj.instance_id, None)
-                for c in st_obj.all_cards():
-                    c.tapped = False
-                    engine._put_to_mana(me, c)
-                engine.state.event_log.append(f'  -> {name}効果: {me.name}は《{st_obj.top_card.name}》をマナゾーンに置いた')
+                engine._remove_specific_opp_element(orig_owner, me, st_obj, 'mana', f'{name}効果', is_targeted=False)
         elif kind == 'SHIELD':
             sh_i = next((i for i, sc in enumerate(me.shields) if sc.uid == ident), None)
             if sh_i is not None:
@@ -547,7 +620,7 @@ register_choice_handler('W10_ONIMARU_V_OPP_SAC', _onimaru_v_opp_sac_choice)
 
 def _gachi_deadman_on_turn_start(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = _opp(engine, owner)
-    if not owner.deck or not opp.deck:
+    if not owner.deck and (not opp.deck):
         return True
     name = source_card.name if source_card else '虹暴の面 ガチ=ザ＝デッドマン'
     if ctx.get('allow_interactive', True):
@@ -559,7 +632,7 @@ def _gachi_deadman_on_turn_start(engine: 'BattleEngine', owner: 'PlayerZoneState
     return True
 
 def _gachi_deadman_gj_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
-    if int(act.get('index', 1)) == 0 and me.deck and opp.deck:
+    if int(act.get('index', 1)) == 0 and (me.deck or opp.deck):
         if _power_gachinko_judge(engine, me, opp, pc.source_card_name) and me.deck:
             top = me.deck.pop(0)
             engine._put_to_mana(me, top)
@@ -604,7 +677,7 @@ def _awaza_breakers_mod(engine: 'BattleEngine', owner: 'PlayerZoneState', s: Ele
         return None
     if _has_nature_mana_arms_3(owner):
         return max(base, 2)
-    return None
+    return max(base, 1)
 register_spec_override('dm26rp2_044', lambda cd, sp: patch_spec(sp, shield_trigger=True, breakers=1, must_be_attacked=True, may_enter_tapped=True, mana_arms_threshold=0, mana_arms_civ=Civ.NONE, actions=()), workstream=WS)
 register_static_hook('dm26rp2_044', 'POWER_MOD', _awaza_power_mod, workstream=WS)
 register_static_hook('dm26rp2_044', 'BREAKERS_MOD', _awaza_breakers_mod, workstream=WS)
@@ -615,10 +688,12 @@ def _paras_piero_on_attack(engine: 'BattleEngine', owner: 'PlayerZoneState', sou
         return True
     name = source_card.name if source_card else '鎧亜寄生パラス・ピエロ'
     if ctx.get('allow_interactive', True):
-        return _open_choice(engine, owner.player_id, 'W10_PARAS_PIERO_BOOST', 'MODE', name, '攻撃時効果: 山札の上から1枚をマナゾーンに置きますか？', candidate_labels=['マナゾーンに置く', '置かない'], allow_pass=False, ctx=ctx)
+        return _open_choice(engine, owner.player_id, 'W10_PARAS_PIERO_BOOST', 'MODE', name, '攻撃時効果: 山札の上から1枚をマナゾーンに置きますか？', candidate_labels=['マナゾーンに置く', '置かない'], allow_pass=False, ctx=ctx, meta={'source_stack_id': source_stack.instance_id if source_stack is not None else None})
     top = owner.deck.pop(0)
     engine._put_to_mana(owner, top)
     engine.state.event_log.append(f'  -> {name}効果: 《{top.name}》をマナゾーンに置いた')
+    if source_stack is not None:
+        engine.state.pending_triggers = [t for t in engine.state.pending_triggers if not (t.trigger_type == 'ON_MANA_PUT' and t.owner_id == owner.player_id and (t.source_stack_id == source_stack.instance_id) and (t.payload.get('card_uid') == top.uid))]
     if _mana_card_has_civ(owner, top, Civ.WATER) and owner.deck:
         engine._draw(owner, 1)
         engine.state.event_log.append(f'  -> スペース・チャージ水({name}): カードを1枚引いた')
@@ -629,15 +704,16 @@ def _paras_piero_boost_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp
         top = me.deck.pop(0)
         engine._put_to_mana(me, top)
         engine.state.event_log.append(f'  -> {pc.source_card_name}効果: 《{top.name}》をマナゾーンに置いた')
+        src_sid = pc.meta.get('source_stack_id')
+        if src_sid is not None:
+            engine.state.pending_triggers = [t for t in engine.state.pending_triggers if not (t.trigger_type == 'ON_MANA_PUT' and t.owner_id == me.player_id and (t.source_stack_id == src_sid) and (t.payload.get('card_uid') == top.uid))]
         if _mana_card_has_civ(me, top, Civ.WATER) and me.deck:
             return _open_choice(engine, me.player_id, 'W10_PARAS_PIERO_SC_WATER', 'MODE', pc.source_card_name, 'スペース・チャージ水: カードを1枚引きますか？', candidate_labels=['カードを1枚引く', '引かない'], allow_pass=False, ctx=_ctx_from_pc(pc))
     engine._finish_effect_choice(pc)
     return True
 
 def _paras_piero_on_mana_put(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
-    placed: CardInstance | None = ctx.get('card')
-    if placed is None and owner.mana_zone:
-        placed = owner.mana_zone[-1]
+    placed = _resolve_mana_put_card(owner, ctx)
     if placed is None or not _mana_card_has_civ(owner, placed, Civ.WATER) or (not owner.deck):
         return True
     name = source_card.name if source_card else '鎧亜寄生パラス・ピエロ'
@@ -665,8 +741,12 @@ def _erikatchu_on_opp_non_hand_play(engine: 'BattleEngine', owner: 'PlayerZoneSt
     opp = _opp(engine, owner)
     target: ElementStack | None = ctx.get('entered_stack')
     if target is None:
-        opp_cr = [s for s in opp.battle_zone if _is_creature_stack(engine, opp, s)]
-        target = opp_cr[-1] if opp_cr else None
+        entered_sid = ctx.get('entered_stack_id')
+        if entered_sid is not None:
+            target = _find_stack_by_id(opp, int(entered_sid))
+        else:
+            opp_cr = [s for s in opp.battle_zone if _is_creature_stack(engine, opp, s)]
+            target = opp_cr[-1] if opp_cr else None
     if target is None or target not in opp.battle_zone or (not _is_creature_stack(engine, opp, target)):
         return True
     name = source_card.name if source_card else '雪精 エリカッチュ。'
@@ -731,11 +811,36 @@ def _inca_shield_go_on_destroy(engine: 'BattleEngine', owner: 'PlayerZoneState',
     source_card.tapped = False
     owner.shields.append(source_card)
     owner.face_up_shield_uids.add(source_card.uid)
+    fu_set = getattr(engine.state, '_w10_inca_face_up_uids', None)
+    if fu_set is None:
+        fu_set = set()
+        setattr(engine.state, '_w10_inca_face_up_uids', fu_set)
+    fu_set.add(source_card.uid)
     engine.state.event_log.append(f'  -> シールド・ゴー({source_card.name}): 墓地から表向きでシールドゾーンに置いた')
     return True
 register_spec_override('dm26rp2_075', lambda cd, sp: patch_spec(sp, must_be_attacked=True, may_enter_tapped=True, shield_go=False, actions=()), workstream=WS)
+
+def _inca_on_shield_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    card: CardInstance | None = ctx.get('card') or source_card
+    if card is None:
+        return True
+    was_face_up = bool(ctx.get('was_face_up', False))
+    if not was_face_up and card.uid not in getattr(engine.state, '_w10_inca_face_up_uids', set()):
+        return True
+    getattr(engine.state, '_w10_inca_face_up_uids', set()).discard(card.uid)
+    for zone in (owner.hand, owner.mana_zone, owner.deck):
+        if card in zone:
+            zone.remove(card)
+            owner.face_down_mana_uids.discard(card.uid)
+            card.tapped = False
+            owner.graveyard.append(card)
+            engine._on_cards_put_to_grave(owner, [card])
+            engine.state.event_log.append(f'  -> シールド・ゴー({card.name}): 表向きでシールドを離れるかわりに墓地に置いた')
+            break
+    return True
 register_trigger_handler('dm26rp2_075', 'ON_PLAY', _may_enter_tapped_on_play, workstream=WS)
 register_trigger_handler('dm26rp2_075', 'ON_DESTROY', _inca_shield_go_on_destroy, workstream=WS)
+register_trigger_handler('dm26rp2_075', 'ON_SHIELD_LEAVE', _inca_on_shield_leave, workstream=WS)
 
 def _million_vegeta_leave_replace(engine: 'BattleEngine', owner: 'PlayerZoneState', stack: ElementStack, hook_stack: ElementStack | None) -> bool:
     if hook_stack is None or hook_stack not in owner.battle_zone or hook_stack.is_sealed:
@@ -746,6 +851,12 @@ def _million_vegeta_leave_replace(engine: 'BattleEngine', owner: 'PlayerZoneStat
         return False
     if getattr(engine.state, '_w10_million_vegeta_decline', False):
         return False
+    declined_ids: set[int] = getattr(engine.state, '_w10_mv_declined_stack_ids', set())
+    if stack.instance_id in declined_ids:
+        return False
+    if _should_open_replace_choice(engine):
+        _open_choice(engine, owner.player_id, 'W10_MILLION_VEGETA_REPLACE', 'CARD', hook_stack.top_card.name, f'暴龍のT ミリオンベジータ置換: 《{stack.top_card.name}》を守るため墓地に置くマナを選んでください（1/3枚目・任意）', candidates=list(owner.mana_zone), allow_pass=True, pass_label='置換しない（離れさせる）', meta={'target_stack_id': stack.instance_id, 'picked_uids': [], 'remaining': 3})
+        return True
     ordered = sorted(owner.mana_zone, key=lambda c: (not c.tapped, c.card_def.cost))
     to_drop = ordered[:3]
     for mc in to_drop:
@@ -753,16 +864,62 @@ def _million_vegeta_leave_replace(engine: 'BattleEngine', owner: 'PlayerZoneStat
         owner.face_down_mana_uids.discard(mc.uid)
         mc.tapped = False
         owner.graveyard.append(mc)
+    engine._on_cards_put_to_grave(owner, to_drop)
     engine.state.event_log.append(f'  -> 暴龍のT ミリオンベジータ置換: マナ3枚を墓地に置き《{stack.top_card.name}》は場にとどまる')
+    return True
+
+def _million_vegeta_replace_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    tgt_id = pc.meta.get('target_stack_id')
+    picked_uids: list[int] = list(pc.meta.get('picked_uids', []))
+    rem = int(pc.meta.get('remaining', 3))
+    if _is_pass_act(act):
+        tgt = _find_stack_by_id(me, tgt_id)
+        if tgt is not None:
+            declined = getattr(engine.state, '_w10_mv_declined_stack_ids', None)
+            if declined is None:
+                declined = set()
+                setattr(engine.state, '_w10_mv_declined_stack_ids', declined)
+            declined.add(tgt.instance_id)
+            try:
+                engine._destroy_stack(me, tgt)
+            finally:
+                declined.discard(tgt.instance_id)
+        engine._finish_effect_choice(pc)
+        return True
+    idx = int(act.get('index', -1))
+    if 0 <= idx < len(pc.candidates):
+        picked_uids.append(pc.candidates[idx].uid)
+        rem -= 1
+    if rem > 0:
+        avail = [c for c in me.mana_zone if c.uid not in picked_uids]
+        if len(avail) >= rem:
+            return _open_choice(engine, me.player_id, 'W10_MILLION_VEGETA_REPLACE', 'CARD', pc.source_card_name, f'暴龍のT ミリオンベジータ置換: 墓地に置くマナを選んでください（{4 - rem}/3枚目）', candidates=avail, allow_pass=False, ctx=_ctx_from_pc(pc), meta={'target_stack_id': tgt_id, 'picked_uids': picked_uids, 'remaining': rem})
+    dropped: list[CardInstance] = []
+    for uid in picked_uids:
+        mc = next((c for c in me.mana_zone if c.uid == uid), None)
+        if mc is not None:
+            me.mana_zone.remove(mc)
+            me.face_down_mana_uids.discard(mc.uid)
+            mc.tapped = False
+            me.graveyard.append(mc)
+            dropped.append(mc)
+    if dropped:
+        engine._on_cards_put_to_grave(me, dropped)
+        tgt = _find_stack_by_id(me, tgt_id)
+        tname = tgt.top_card.name if tgt is not None else 'クリーチャー'
+        engine.state.event_log.append(f'  -> 暴龍のT ミリオンベジータ置換: マナ{len(dropped)}枚を墓地に置き《{tname}》は場にとどまる')
+    engine._finish_effect_choice(pc)
     return True
 register_spec_override('dm26rp1_s008', lambda cd, sp: patch_spec(sp, mach_fighter=True, breakers=4, summon_from_mana=True, meta_no_non_hand_enter=True, actions=()), workstream=WS)
 register_replacement_hook('dm26rp1_s008', 'ON_DESTROY', _million_vegeta_leave_replace, workstream=WS)
+register_replacement_hook('dm26rp1_s008', 'ON_LEAVE_REPLACE', _million_vegeta_leave_replace, workstream=WS)
+register_choice_handler('W10_MILLION_VEGETA_REPLACE', _million_vegeta_replace_choice)
 
 def _leopards_horn_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo_target: ElementStack | None, cost: int, req_civs: Civ, hook_owner: 'PlayerZoneState', hook_stack: ElementStack | None) -> tuple[int, Civ] | None:
     if hook_stack is not None:
         return None
     total_creatures = sum((1 for pl in engine.state.players for s in pl.battle_zone if _is_creature_stack(engine, pl, s)))
-    if total_creatures >= 7:
+    if total_creatures >= 7 and (not getattr(engine.state, '_w10_decline_g_zero', False)):
         return (0, Civ.NONE)
     return None
 
@@ -777,20 +934,21 @@ register_static_hook('dm26rp1_006', 'COST_MOD', _leopards_horn_cost_mod, workstr
 register_static_hook('dm26rp1_006', 'MANA_VALUE_MOD', _leopards_horn_mana_value_mod, workstream=WS)
 
 def _juton_on_shield_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    dest = ctx.get('dest')
+    if dest is not None and str(dest).upper() not in ('HAND', 'GRAVE', 'GRAVEYARD'):
+        return True
     moved_card: CardInstance | None = ctx.get('card')
+    if moved_card is None:
+        card_uid = ctx.get('card_uid')
+        if card_uid is not None:
+            uid_int = int(card_uid)
+            moved_card = next((c for c in owner.hand if c.uid == uid_int), None) or next((c for c in owner.graveyard if c.uid == uid_int), None)
+    if moved_card is None:
+        return True
     zone_src = ''
-    if moved_card is not None:
-        if moved_card in owner.hand:
-            zone_src = 'HAND'
-        elif moved_card in owner.graveyard:
-            zone_src = 'GRAVE'
-        else:
-            return True
-    elif owner.hand:
-        moved_card = owner.hand[-1]
+    if moved_card in owner.hand:
         zone_src = 'HAND'
-    elif owner.graveyard:
-        moved_card = owner.graveyard[-1]
+    elif moved_card in owner.graveyard:
         zone_src = 'GRAVE'
     else:
         return True
@@ -829,42 +987,51 @@ def _gargatan_step2(engine: 'BattleEngine', owner: 'PlayerZoneState', source_nam
         if ctx.get('allow_interactive', True):
             return _open_choice(engine, owner.player_id, 'W10_GARGATAN_OPP_MANA', 'STACK', source_name, f'コスト{my_cnt}以下の相手のクリーチャーを1体選び、持ち主のマナゾーンに置けます（任意）', candidates=[s.top_card for s in cands], target_instance_ids=[s.instance_id for s in cands], allow_pass=True, pass_label='選ばない', ctx=ctx)
         tgt = max(cands, key=lambda s: engine._stack_effective_power(opp, s))
-        engine._notify_creature_targeted_by_opp(opp, tgt)
-        engine._remove_specific_opp_element(owner, opp, tgt, 'mana', f'{source_name}効果')
+        engine._remove_specific_opp_element(owner, opp, tgt, 'mana', f'{source_name}効果', is_targeted=True)
     if pc_to_finish is not None:
         engine._finish_effect_choice(pc_to_finish)
     return True
 
 def _gargatan_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
-    name = source_card.name if source_card else 'ジェネラル・ガルガタン'
+    name = str(ctx.get('source_name') or (source_card.name if source_card else 'ジェネラル・ガルガタン'))
+    if ctx.get('w10_gargatan_step2_only'):
+        return _gargatan_step2(engine, owner, name, ctx)
     mana_cands = [c for c in owner.mana_zone if not owner.is_mana_face_down(c) and c.card_def.card_type == CardType.CREATURE and (c.card_def.cost <= 2)]
     if mana_cands:
         if ctx.get('allow_interactive', True):
-            return _open_choice(engine, owner.player_id, 'W10_GARGATAN_SUMMON', 'CARD', name, 'マナゾーンから出すコスト2以下のクリーチャーを選んでください（任意）', candidates=mana_cands, allow_pass=True, pass_label='出さない', ctx=ctx, meta={'source_name': name})
+            return _open_choice(engine, owner.player_id, 'W10_GARGATAN_SUMMON', 'CARD', name, 'マナゾーンから出すコスト2以下のクリーチャーを選んでください（任意）', candidates=mana_cands, allow_pass=True, pass_label='出さない', ctx=ctx, meta={'source_name': name, 'source_card': source_card})
         pick = max(mana_cands, key=lambda c: c.card_def.cost)
         owner.mana_zone.remove(pick)
-        engine._deploy_creature_with_neo_choice(owner, pick, from_zone='MANA', log_prefix=f'{name}効果')
+        _, opened_neo = engine._deploy_creature_with_neo_choice(owner, pick, from_zone='MANA', log_prefix=f'{name}効果')
+        if opened_neo:
+            if source_card is not None:
+                engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_PLAY', source_card=source_card, source_stack_id=None, payload={'w10_gargatan_step2_only': True, 'source_name': name})
+            return True
     return _gargatan_step2(engine, owner, name, ctx)
 
 def _gargatan_summon_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
     name = str(pc.meta.get('source_name', pc.source_card_name))
-    if act.get('type') != 'PASS':
+    if not _is_pass_act(act):
         idx = int(act.get('index', -1))
         if 0 <= idx < len(pc.candidates):
             pick = pc.candidates[idx]
             if pick in me.mana_zone:
                 me.mana_zone.remove(pick)
-                engine._deploy_creature_with_neo_choice(me, pick, from_zone='MANA', log_prefix=f'{name}効果')
+                _, opened_neo = engine._deploy_creature_with_neo_choice(me, pick, from_zone='MANA', log_prefix=f'{name}効果', return_phase=pc.return_phase, return_decision_player=pc.return_decision_player)
+                if opened_neo:
+                    src_card = pc.meta.get('source_card') or next((s.top_card for s in me.battle_zone if canonical_card_id(s.top_card.card_id) == 'dm26rp1_022'), None)
+                    if src_card is not None:
+                        engine._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=src_card, source_stack_id=None, payload={'w10_gargatan_step2_only': True, 'source_name': name})
+                    return True
     return _gargatan_step2(engine, me, name, _ctx_from_pc(pc), pc_to_finish=pc)
 
 def _gargatan_opp_mana_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
-    if act.get('type') != 'PASS':
+    if not _is_pass_act(act):
         idx = int(act.get('index', -1))
         if 0 <= idx < len(pc.target_instance_ids):
             tgt = _find_stack_by_id(opp, pc.target_instance_ids[idx])
             if tgt is not None:
-                engine._notify_creature_targeted_by_opp(opp, tgt)
-                engine._remove_specific_opp_element(me, opp, tgt, 'mana', f'{pc.source_card_name}効果')
+                engine._remove_specific_opp_element(me, opp, tgt, 'mana', f'{pc.source_card_name}効果', is_targeted=True)
     engine._finish_effect_choice(pc)
     return True
 register_spec_override('dm26rp1_022', lambda cd, sp: patch_spec(sp, shield_trigger=True, actions=()), workstream=WS)
@@ -915,16 +1082,51 @@ def _yupibukka_saber_multicolor(engine: 'BattleEngine', owner: 'PlayerZoneState'
         return False
     if getattr(engine.state, '_w10_yupibukka_decline', False):
         return False
-    owner.battle_zone.remove(hook_stack)
-    owner.cannot_leave_until.pop(hook_stack.instance_id, None)
-    for c in hook_stack.all_cards():
-        c.tapped = False
-        owner.graveyard.append(c)
+    guard: set[int] = getattr(engine.state, '_w10_saber_guard_ids', set())
+    if stack.instance_id in guard or hook_stack.instance_id in guard:
+        return False
+    if _should_open_replace_choice(engine):
+        _open_choice(engine, owner.player_id, 'W10_YUPIBUKKA_SABER', 'MODE', hook_stack.top_card.name, f'セイバー：多色エレメント — 《{stack.top_card.name}》のかわりに《{hook_stack.top_card.name}》を破壊しますか？', candidate_labels=[f'かわりに《{hook_stack.top_card.name}》を破壊する', '破壊しない'], allow_pass=False, meta={'target_stack_id': stack.instance_id, 'hook_stack_id': hook_stack.instance_id})
+        return True
+    guard_set = getattr(engine.state, '_w10_saber_guard_ids', None)
+    if guard_set is None:
+        guard_set = set()
+        setattr(engine.state, '_w10_saber_guard_ids', guard_set)
+    guard_set.add(hook_stack.instance_id)
+    try:
+        engine._destroy_stack(owner, hook_stack, defer_triggers=True)
+    finally:
+        guard_set.discard(hook_stack.instance_id)
     engine.state.event_log.append(f'  -> セイバー：多色エレメント(看護妖精ユピブッカ): 身代わりに破壊し《{stack.top_card.name}》は場にとどまる')
+    return True
+
+def _yupibukka_saber_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    tgt = _find_stack_by_id(me, pc.meta.get('target_stack_id'))
+    hs = _find_stack_by_id(me, pc.meta.get('hook_stack_id'))
+    guard_set = getattr(engine.state, '_w10_saber_guard_ids', None)
+    if guard_set is None:
+        guard_set = set()
+        setattr(engine.state, '_w10_saber_guard_ids', guard_set)
+    if int(act.get('index', 1)) == 0 and hs is not None:
+        guard_set.add(hs.instance_id)
+        try:
+            engine._destroy_stack(me, hs, defer_triggers=True)
+        finally:
+            guard_set.discard(hs.instance_id)
+        if tgt is not None:
+            engine.state.event_log.append(f'  -> セイバー：多色エレメント(看護妖精ユピブッカ): 身代わりに破壊し《{tgt.top_card.name}》は場にとどまる')
+    elif tgt is not None:
+        guard_set.add(tgt.instance_id)
+        try:
+            engine._destroy_stack(me, tgt)
+        finally:
+            guard_set.discard(tgt.instance_id)
+    engine._finish_effect_choice(pc)
     return True
 register_spec_override('dm25rp4_075', lambda cd, sp: patch_spec(sp, saber_target='', actions=()), workstream=WS)
 register_static_hook('dm25rp4_075', 'COST_MOD', _yupibukka_cost_mod, workstream=WS)
 register_replacement_hook('dm25rp4_075', 'ON_DESTROY', _yupibukka_saber_multicolor, workstream=WS)
+register_choice_handler('W10_YUPIBUKKA_SABER', _yupibukka_saber_choice)
 
 def _dark_gios_on_ally_attack_mana(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if source_card is None or source_card not in owner.mana_zone or owner.is_mana_face_down(source_card):
@@ -943,13 +1145,15 @@ def _dark_gios_on_ally_attack_mana(engine: 'BattleEngine', owner: 'PlayerZoneSta
     return True
 
 def _dark_gios_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    opened_neo = False
     if int(act.get('index', 1)) == 0:
         uid = pc.meta.get('card_uid')
         c = next((x for x in me.mana_zone if x.uid == uid), None)
         if c is not None:
             me.mana_zone.remove(c)
-            engine._deploy_creature_with_neo_choice(me, c, from_zone='MANA', log_prefix=f'{pc.source_card_name}効果')
-    engine._finish_effect_choice(pc)
+            _, opened_neo = engine._deploy_creature_with_neo_choice(me, c, from_zone='MANA', log_prefix=f'{pc.source_card_name}効果', return_phase=pc.return_phase, return_decision_player=pc.return_decision_player)
+    if not opened_neo:
+        engine._finish_effect_choice(pc)
     return True
 register_spec_override('dm25rp3_020', lambda cd, sp: patch_spec(sp, guard_strike=True, mach_fighter=True, actions=()), workstream=WS)
 register_trigger_handler('dm25rp3_020', 'ON_ALLY_ATTACK_MANA', _dark_gios_on_ally_attack_mana, workstream=WS)
@@ -994,15 +1198,49 @@ def _aqrotation_on_destroy_replace(engine: 'BattleEngine', owner: 'PlayerZoneSta
         return False
     if getattr(engine.state, '_w10_aqrotation_decline', False):
         return False
+    declined: set[int] = getattr(engine.state, '_w10_aq_declined_ids', set())
+    if stack.instance_id in declined:
+        return False
+    if _should_open_replace_choice(engine):
+        _open_choice(engine, owner.player_id, 'W10_AQROTATION_REPLACE', 'MODE', stack.top_card.name, f'AQrotation置換: 《{stack.top_card.name}》を墓地のかわりにマナゾーンに置きますか？', candidate_labels=['マナゾーンに置く', '墓地に置く'], allow_pass=False, meta={'stack_id': stack.instance_id})
+        return True
+    engine._restore_copied_card(stack)
     owner.battle_zone.remove(stack)
     owner.cannot_leave_until.pop(stack.instance_id, None)
+    _detach_cross_gears(engine, owner, stack)
     for c in stack.all_cards():
         c.tapped = False
         engine._put_to_mana(owner, c)
     engine.state.event_log.append(f'  -> AQrotation置換: 破壊のかわりに《{stack.top_card.name}》をマナゾーンに置いた')
     return True
+
+def _aqrotation_replace_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    st_obj = _find_stack_by_id(me, pc.meta.get('stack_id'))
+    if st_obj is not None:
+        if int(act.get('index', 1)) == 0:
+            engine._restore_copied_card(st_obj)
+            me.battle_zone.remove(st_obj)
+            me.cannot_leave_until.pop(st_obj.instance_id, None)
+            _detach_cross_gears(engine, me, st_obj)
+            for c in st_obj.all_cards():
+                c.tapped = False
+                engine._put_to_mana(me, c)
+            engine.state.event_log.append(f'  -> AQrotation置換: 破壊のかわりに《{st_obj.top_card.name}》をマナゾーンに置いた')
+        else:
+            declined = getattr(engine.state, '_w10_aq_declined_ids', None)
+            if declined is None:
+                declined = set()
+                setattr(engine.state, '_w10_aq_declined_ids', declined)
+            declined.add(st_obj.instance_id)
+            try:
+                engine._destroy_stack(me, st_obj)
+            finally:
+                declined.discard(st_obj.instance_id)
+    engine._finish_effect_choice(pc)
+    return True
 register_spec_override('dm25rp3_074', lambda cd, sp: patch_spec(sp, mach_fighter=True, leave_replacement_dest='', actions=()), workstream=WS)
 register_replacement_hook('dm25rp3_074', 'ON_DESTROY', _aqrotation_on_destroy_replace, workstream=WS)
+register_choice_handler('W10_AQROTATION_REPLACE', _aqrotation_replace_choice)
 
 def _korai_on5_on_destroy(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = _opp(engine, owner)
@@ -1013,24 +1251,21 @@ def _korai_on5_on_destroy(engine: 'BattleEngine', owner: 'PlayerZoneState', sour
     if ctx.get('allow_interactive', True):
         return _open_choice(engine, owner.player_id, 'W10_KORAI_ON5_MANA', 'STACK', name, '持ち主のマナゾーンに置く相手のコスト5以下のエレメントを1つ選んでください（任意）', candidates=[s.top_card for s in cands], target_instance_ids=[s.instance_id for s in cands], allow_pass=True, pass_label='選ばない', ctx=ctx)
     tgt = max(cands, key=lambda s: s.top_card.card_def.cost)
-    if _is_creature_stack(engine, opp, tgt):
-        engine._notify_creature_targeted_by_opp(opp, tgt)
-    engine._remove_specific_opp_element(owner, opp, tgt, 'mana', f'{name}効果')
+    engine._remove_specific_opp_element(owner, opp, tgt, 'mana', f'{name}効果', is_targeted=True)
     return True
 
 def _korai_on5_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
-    if act.get('type') != 'PASS':
+    if not _is_pass_act(act):
         idx = int(act.get('index', -1))
         if 0 <= idx < len(pc.target_instance_ids):
             tgt = _find_stack_by_id(opp, pc.target_instance_ids[idx])
             if tgt is not None:
-                if _is_creature_stack(engine, opp, tgt):
-                    engine._notify_creature_targeted_by_opp(opp, tgt)
-                engine._remove_specific_opp_element(me, opp, tgt, 'mana', f'{pc.source_card_name}効果')
+                engine._remove_specific_opp_element(me, opp, tgt, 'mana', f'{pc.source_card_name}効果', is_targeted=True)
     engine._finish_effect_choice(pc)
     return True
 register_spec_override('dm25rp2_075', lambda cd, sp: patch_spec(sp, guardman=True, actions=()), workstream=WS)
 register_trigger_handler('dm25rp2_075', 'ON_DESTROY', _korai_on5_on_destroy, workstream=WS)
+register_trigger_handler('dm25rp2_075', 'ON_BZ_TO_GRAVE', _korai_on5_on_destroy, workstream=WS)
 register_choice_handler('W10_KORAI_ON5_MANA', _korai_on5_choice)
 
 def _across_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo_target: ElementStack | None, cost: int, req_civs: Civ, hook_owner: 'PlayerZoneState', hook_stack: ElementStack | None) -> int | None:
@@ -1042,24 +1277,24 @@ def _across_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: Ca
 def _across_smaller_mana_elements(owner: 'PlayerZoneState', max_cost_exclusive: int) -> list[CardInstance]:
     return [c for c in owner.mana_zone if not owner.is_mana_face_down(c) and _is_element_card(c.card_def) and (c.card_def.cost < max_cost_exclusive)]
 
-def _across_perform_swap(engine: 'BattleEngine', target_owner: 'PlayerZoneState', target_stack: ElementStack, mana_card: CardInstance, source_name: str) -> None:
+def _across_perform_swap(engine: 'BattleEngine', actor: 'PlayerZoneState', target_owner: 'PlayerZoneState', target_stack: ElementStack, mana_card: CardInstance, source_name: str) -> bool:
     if target_stack not in target_owner.battle_zone or mana_card not in target_owner.mana_zone:
-        return
+        return False
+    orig_top_uid = target_stack.top_card.uid
+    engine._remove_specific_opp_element(actor, target_owner, target_stack, 'mana', f'{source_name}効果', is_targeted=False)
+    if target_stack in target_owner.battle_zone and target_stack.top_card.uid == orig_top_uid:
+        return False
+    if mana_card not in target_owner.mana_zone:
+        return False
     target_owner.mana_zone.remove(mana_card)
-    target_owner.battle_zone.remove(target_stack)
-    target_owner.cannot_leave_until.pop(target_stack.instance_id, None)
-    for c in target_stack.all_cards():
-        c.tapped = False
-        engine._put_to_mana(target_owner, c)
     engine.state.event_log.append(f'  -> {source_name}効果: 《{target_stack.top_card.name}》とマナの《{mana_card.name}》を入れ替えた')
     if mana_card.card_def.card_type == CardType.CREATURE:
-        engine._deploy_creature_with_neo_choice(target_owner, mana_card, from_zone='MANA', log_prefix=f'{source_name}効果')
-    else:
-        mana_card.tapped = False
-        nid = target_owner.next_instance_id
-        target_owner.next_instance_id += 1
-        new_stack = ElementStack(instance_id=nid, top_card=mana_card, entered_turn=target_owner.turn_count, entered_global_turn=engine.state.global_turn)
-        target_owner.battle_zone.append(new_stack)
+        _, opened_neo = engine._deploy_creature_with_neo_choice(target_owner, mana_card, from_zone='MANA', log_prefix=f'{source_name}効果')
+        return opened_neo
+    new_stack = engine._enter_battle_zone(target_owner, mana_card, from_zone='MANA')
+    if new_stack is not None:
+        engine._finalize_deployed_creature(target_owner, mana_card, new_stack, enqueue_on_play=True)
+    return False
 
 def _across_on_attack(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = _opp(engine, owner)
@@ -1084,16 +1319,17 @@ def _across_on_attack(engine: 'BattleEngine', owner: 'PlayerZoneState', source_c
         pick = min(mana_cands, key=lambda c: c.card_def.cost)
         if _is_creature_stack(engine, opp, tgt):
             engine._notify_creature_targeted_by_opp(opp, tgt)
-        _across_perform_swap(engine, pl, tgt, pick, name)
+        _across_perform_swap(engine, owner, pl, tgt, pick, name)
     return True
 
 def _across_pick_bz_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
-    if act.get('type') == 'PASS':
+    if _is_pass_act(act):
         engine._finish_effect_choice(pc)
         return True
     idx = int(act.get('index', 0))
     owner_ids: list[int] = list(pc.meta.get('owner_ids', []))
     name = str(pc.meta.get('source_name', pc.source_card_name))
+    opened_neo = False
     if 0 <= idx < len(pc.target_instance_ids) and idx < len(owner_ids):
         target_owner = engine.state.players[owner_ids[idx]]
         tgt = _find_stack_by_id(target_owner, pc.target_instance_ids[idx])
@@ -1104,8 +1340,9 @@ def _across_pick_bz_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: '
             if len(mana_cands) > 1:
                 return _open_choice(engine, me.player_id, 'W10_ACROSS_PICK_MANA', 'CARD', name, f'《{tgt.top_card.name}》と入れ替えるコスト{tgt.top_card.card_def.cost - 1}以下のエレメントを選んでください', candidates=mana_cands, allow_pass=False, ctx=_ctx_from_pc(pc), meta={'target_owner_id': target_owner.player_id, 'target_stack_id': tgt.instance_id, 'source_name': name})
             if mana_cands:
-                _across_perform_swap(engine, target_owner, tgt, mana_cands[0], name)
-    engine._finish_effect_choice(pc)
+                opened_neo = _across_perform_swap(engine, me, target_owner, tgt, mana_cands[0], name)
+    if not opened_neo:
+        engine._finish_effect_choice(pc)
     return True
 
 def _across_pick_mana_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
@@ -1113,9 +1350,11 @@ def _across_pick_mana_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp:
     target_owner = engine.state.players[int(pc.meta.get('target_owner_id', me.player_id))]
     tgt = _find_stack_by_id(target_owner, pc.meta.get('target_stack_id'))
     name = str(pc.meta.get('source_name', pc.source_card_name))
+    opened_neo = False
     if tgt is not None and 0 <= idx < len(pc.candidates):
-        _across_perform_swap(engine, target_owner, tgt, pc.candidates[idx], name)
-    engine._finish_effect_choice(pc)
+        opened_neo = _across_perform_swap(engine, me, target_owner, tgt, pc.candidates[idx], name)
+    if not opened_neo:
+        engine._finish_effect_choice(pc)
     return True
 register_spec_override('dm25rp1_s05', lambda cd, sp: patch_spec(sp, mach_fighter=True, breakers=4, sympathy_target='', actions=()), workstream=WS)
 register_static_hook('dm25rp1_s05', 'COST_MOD', _across_cost_mod, workstream=WS)
@@ -1194,7 +1433,7 @@ def _deathcatch_on_cast_spell(engine: 'BattleEngine', owner: 'PlayerZoneState', 
     return True
 
 def _deathcatch_battle_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
-    if act.get('type') != 'PASS':
+    if not _is_pass_act(act):
         idx = int(act.get('index', -1))
         src = _find_stack_by_id(me, pc.meta.get('source_stack_id'))
         if src is not None and 0 <= idx < len(pc.target_instance_ids):
@@ -1214,12 +1453,7 @@ def _baruga_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_car
     has_other_dragon = any((s is not source_stack and (not s.is_sealed) and _is_dragon(s.top_card.card_def) for s in owner.battle_zone))
     if has_other_dragon:
         return True
-    owner.battle_zone.remove(source_stack)
-    owner.cannot_leave_until.pop(source_stack.instance_id, None)
-    for c in source_stack.all_cards():
-        c.tapped = False
-        engine._put_to_mana(owner, c, force_tapped=False)
-    engine.state.event_log.append(f'  -> {source_stack.top_card.name}効果: 他のドラゴンがないためマナゾーンに置かれた')
+    engine._remove_specific_opp_element(owner, owner, source_stack, 'mana', f'{source_stack.top_card.name}効果（他ドラゴンなし）', is_targeted=False)
     return True
 register_spec_override('dm25rp1_075', lambda cd, sp: patch_spec(sp, breakers=2, actions=()), workstream=WS)
 register_trigger_handler('dm25rp1_075', 'ON_PLAY', _baruga_on_play, workstream=WS)
@@ -1230,6 +1464,8 @@ def _yupi_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: Card
     if card.card_def.card_type != CardType.CREATURE:
         return None
     if not bool(card.card_def.civs & (Civ.LIGHT | Civ.FIRE | Civ.NATURE)):
+        return None
+    if getattr(engine.state, '_w10_yupi_decline', False):
         return None
     if hook_stack.used_once_per_turn.get('w10_yupi_cost_mod') == engine.state.global_turn:
         return None
@@ -1248,12 +1484,54 @@ def _kris_tabla_eternal_k_replace(engine: 'BattleEngine', owner: 'PlayerZoneStat
         return False
     if getattr(engine.state, '_w10_eternal_k_decline', False):
         return False
+    declined: set[int] = getattr(engine.state, '_w10_ek_declined_ids', set())
+    if stack.instance_id in declined:
+        return False
+    if _should_open_replace_choice(engine):
+        _open_choice(engine, owner.player_id, 'W10_KRIS_TABLA_ETERNAL_K', 'CARD', stack.top_card.name, f'エターナル・Κ置換: 表向きにする裏向きマナを選んでください（1/3枚目・任意）', candidates=face_down, allow_pass=True, pass_label='置換しない（離れさせる）', meta={'stack_id': stack.instance_id, 'picked_uids': [], 'remaining': 3})
+        return True
     for mc in face_down[:3]:
         owner.face_down_mana_uids.discard(mc.uid)
     engine.state.event_log.append(f'  -> エターナル・Κ置換: 裏向きマナ3枚を表向きにして《{stack.top_card.name}》は場にとどまる')
     return True
+
+def _kris_tabla_eternal_k_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    sid = pc.meta.get('stack_id')
+    picked_uids: list[int] = list(pc.meta.get('picked_uids', []))
+    rem = int(pc.meta.get('remaining', 3))
+    if _is_pass_act(act):
+        st_obj = _find_stack_by_id(me, sid)
+        if st_obj is not None:
+            declined = getattr(engine.state, '_w10_ek_declined_ids', None)
+            if declined is None:
+                declined = set()
+                setattr(engine.state, '_w10_ek_declined_ids', declined)
+            declined.add(st_obj.instance_id)
+            try:
+                engine._destroy_stack(me, st_obj)
+            finally:
+                declined.discard(st_obj.instance_id)
+        engine._finish_effect_choice(pc)
+        return True
+    idx = int(act.get('index', -1))
+    if 0 <= idx < len(pc.candidates):
+        picked_uids.append(pc.candidates[idx].uid)
+        rem -= 1
+    if rem > 0:
+        avail = [c for c in me.mana_zone if me.is_mana_face_down(c) and c.uid not in picked_uids]
+        if len(avail) >= rem:
+            return _open_choice(engine, me.player_id, 'W10_KRIS_TABLA_ETERNAL_K', 'CARD', pc.source_card_name, f'エターナル・Κ置換: 表向きにする裏向きマナを選んでください（{4 - rem}/3枚目）', candidates=avail, allow_pass=False, ctx=_ctx_from_pc(pc), meta={'stack_id': sid, 'picked_uids': picked_uids, 'remaining': rem})
+    for uid in picked_uids:
+        me.face_down_mana_uids.discard(uid)
+    st_obj = _find_stack_by_id(me, sid)
+    tname = st_obj.top_card.name if st_obj is not None else pc.source_card_name
+    engine.state.event_log.append(f'  -> エターナル・Κ置換: 裏向きマナ{len(picked_uids)}枚を表向きにして《{tname}》は場にとどまる')
+    engine._finish_effect_choice(pc)
+    return True
 register_spec_override('dm26rp4_s001', lambda cd, sp: patch_spec(sp, blocker=True, world_breaker=True, breakers=5, crystal_soul=3, eternal_k=0, opp_low_cost_cant_attack_by_face_down_mana=True, actions=()), workstream=WS)
 register_replacement_hook('dm26rp4_s001', 'ON_DESTROY', _kris_tabla_eternal_k_replace, workstream=WS)
+register_replacement_hook('dm26rp4_s001', 'ON_LEAVE_REPLACE', _kris_tabla_eternal_k_replace, workstream=WS)
+register_choice_handler('W10_KRIS_TABLA_ETERNAL_K', _kris_tabla_eternal_k_choice)
 
 def _golf_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if not owner.graveyard:
@@ -1269,7 +1547,7 @@ def _golf_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card:
     return True
 
 def _golf_grave_to_mana_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
-    if act.get('type') == 'PASS':
+    if _is_pass_act(act):
         engine._finish_effect_choice(pc)
         return True
     idx = int(act.get('index', -1))
@@ -1288,28 +1566,93 @@ def _golf_drop_5_mana(engine: 'BattleEngine', owner: 'PlayerZoneState', reason: 
     if len(owner.mana_zone) < 5 or getattr(engine.state, '_w10_golf_decline', False):
         return False
     ordered = sorted(owner.mana_zone, key=lambda c: (not c.tapped, c.card_def.cost))
-    for mc in ordered[:5]:
+    dropped = ordered[:5]
+    for mc in dropped:
         owner.mana_zone.remove(mc)
         owner.face_down_mana_uids.discard(mc.uid)
         mc.tapped = False
         owner.graveyard.append(mc)
+    engine._on_cards_put_to_grave(owner, dropped)
     engine.state.event_log.append(f'  -> 深淵首領 ゴルフ＝ゴルファンタジスタ置換: マナ5枚を墓地に置き{reason}')
     return True
 
 def _golf_on_destroy_replace(engine: 'BattleEngine', owner: 'PlayerZoneState', stack: ElementStack, hook_stack: ElementStack | None) -> bool:
     if hook_stack is None or stack is not hook_stack or stack not in owner.battle_zone:
         return False
+    if len(owner.mana_zone) < 5 or getattr(engine.state, '_w10_golf_decline', False):
+        return False
+    declined: set[int] = getattr(engine.state, '_w10_golf_declined_ids', set())
+    if stack.instance_id in declined:
+        return False
+    if _should_open_replace_choice(engine):
+        _open_choice(engine, owner.player_id, 'W10_GOLF_REPLACE', 'CARD', stack.top_card.name, f'ゴルフ＝ゴルファンタジスタ置換: 墓地に置くマナを選んでください（1/5枚目・任意）', candidates=list(owner.mana_zone), allow_pass=True, pass_label='置換しない（離れさせる）', meta={'mode': 'LEAVE', 'stack_id': stack.instance_id, 'picked_uids': [], 'remaining': 5})
+        return True
     return _golf_drop_5_mana(engine, owner, f'《{stack.top_card.name}》は場にとどまる')
 
 def _golf_on_lose_replace(engine: 'BattleEngine', loser: 'PlayerZoneState', hook_stack: ElementStack | None, *, by_creature_attack: bool=False) -> bool:
     if hook_stack is None or hook_stack not in loser.battle_zone or hook_stack.is_sealed:
         return False
+    if len(loser.mana_zone) < 5 or getattr(engine.state, '_w10_golf_decline', False):
+        return False
+    if _should_open_replace_choice(engine):
+        _open_choice(engine, loser.player_id, 'W10_GOLF_REPLACE', 'CARD', hook_stack.top_card.name, 'ゴルフ＝ゴルファンタジスタ敗北置換: 墓地に置くマナを選んでください（1/5枚目・任意）', candidates=list(loser.mana_zone), allow_pass=True, pass_label='置換しない（敗北する）', meta={'mode': 'LOSE', 'stack_id': hook_stack.instance_id, 'picked_uids': [], 'remaining': 5})
+        return True
     return _golf_drop_5_mana(engine, loser, '敗北を回避した')
+
+def _golf_replace_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    mode = str(pc.meta.get('mode', 'LEAVE'))
+    sid = pc.meta.get('stack_id')
+    picked_uids: list[int] = list(pc.meta.get('picked_uids', []))
+    rem = int(pc.meta.get('remaining', 5))
+    if _is_pass_act(act):
+        if mode == 'LEAVE':
+            st_obj = _find_stack_by_id(me, sid)
+            if st_obj is not None:
+                declined = getattr(engine.state, '_w10_golf_declined_ids', None)
+                if declined is None:
+                    declined = set()
+                    setattr(engine.state, '_w10_golf_declined_ids', declined)
+                declined.add(st_obj.instance_id)
+                try:
+                    engine._destroy_stack(me, st_obj)
+                finally:
+                    declined.discard(st_obj.instance_id)
+        else:
+            engine.state.winner = 1 - me.player_id
+            engine.state.phase = 'GAME_OVER'
+            return True
+        engine._finish_effect_choice(pc)
+        return True
+    idx = int(act.get('index', -1))
+    if 0 <= idx < len(pc.candidates):
+        picked_uids.append(pc.candidates[idx].uid)
+        rem -= 1
+    if rem > 0:
+        avail = [c for c in me.mana_zone if c.uid not in picked_uids]
+        if len(avail) >= rem:
+            return _open_choice(engine, me.player_id, 'W10_GOLF_REPLACE', 'CARD', pc.source_card_name, f'ゴルフ＝ゴルファンタジスタ置換: 墓地に置くマナを選んでください（{6 - rem}/5枚目）', candidates=avail, allow_pass=False, ctx=_ctx_from_pc(pc), meta={'mode': mode, 'stack_id': sid, 'picked_uids': picked_uids, 'remaining': rem})
+    dropped: list[CardInstance] = []
+    for uid in picked_uids:
+        mc = next((c for c in me.mana_zone if c.uid == uid), None)
+        if mc is not None:
+            me.mana_zone.remove(mc)
+            me.face_down_mana_uids.discard(mc.uid)
+            mc.tapped = False
+            me.graveyard.append(mc)
+            dropped.append(mc)
+    if dropped:
+        engine._on_cards_put_to_grave(me, dropped)
+        reason = '敗北を回避した' if mode == 'LOSE' else f'《{pc.source_card_name}》は場にとどまる'
+        engine.state.event_log.append(f'  -> 深淵首領 ゴルフ＝ゴルファンタジスタ置換: マナ{len(dropped)}枚を墓地に置き{reason}')
+    engine._finish_effect_choice(pc)
+    return True
 register_spec_override('dm26rp4_s006', lambda cd, sp: patch_spec(sp, guardman=False, super_guardman=True, breakers=3, self_mana_summon_min_grave=5, self_mana_summon_cost=6, self_mana_summon_civs=Civ.NATURE, grant_mana_summon_once_per_turn=True, lose_replacement=False, leave_or_lose_replace_mana_to_grave=0, actions=()), workstream=WS)
 register_trigger_handler('dm26rp4_s006', 'ON_PLAY', _golf_on_play, workstream=WS)
 register_replacement_hook('dm26rp4_s006', 'ON_DESTROY', _golf_on_destroy_replace, workstream=WS)
+register_replacement_hook('dm26rp4_s006', 'ON_LEAVE_REPLACE', _golf_on_destroy_replace, workstream=WS)
 register_replacement_hook('dm26rp4_s006', 'ON_LOSE', _golf_on_lose_replace, workstream=WS)
 register_choice_handler('W10_GOLF_GRAVE_TO_MANA', _golf_grave_to_mana_choice)
+register_choice_handler('W10_GOLF_REPLACE', _golf_replace_choice)
 
 def _kappa_do_sac_and_boost(engine: 'BattleEngine', owner: 'PlayerZoneState', source_stack: ElementStack, source_name: str) -> None:
     if source_stack not in owner.battle_zone:
@@ -1411,7 +1754,7 @@ def _nekomata_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_c
     return True
 
 def _nekomata_my_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
-    if act.get('type') == 'PASS':
+    if _is_pass_act(act):
         engine._finish_effect_choice(pc)
         return True
     idx = int(act.get('index', 0))

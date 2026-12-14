@@ -67,7 +67,7 @@ _BOUNCE_OPP_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメ�
 _SEND_OPP_MANA_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)マナゾーンに置')
 _SHIELDIZE_OPP_RE = re.compile('(?:相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)シールド(?:化|ゾーンに置)|(?:クリーチャー|エレメント)を(\\d+)(?:体|つ)(?:まで)?選び、シールド化)')
 _POWER_MINUS_RE = re.compile('パワーを[-−ー](\\d+)する|パワーを0にする')
-_FREEZE_OPP_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)攻撃もブロックもできない')
+_FREEZE_OPP_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)(?:を|は)([^。]*?)攻撃もブロックもできない')
 _TAP_OPP_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)タップ')
 _POWER_PLUS_ALL_RE = re.compile('自分のクリーチャーすべてのパワーを[+＋](\\d+)')
 _POWER_PLUS_ONE_RE = re.compile('(?:自分の)?クリーチャー(?:を)?[１1]体(?:選び|選ぶ|のパワーを)[^。]*?パワーを[+＋](\\d+)')
@@ -574,7 +574,7 @@ def _detect_triggers(clause_clean: str, card_type: str) -> list[str]:
         return triggers
     if '自分のクリーチャーが出た時' in first_sentence and 'このクロスギア' in first_sentence:
         triggers.append('ON_ALLY_PLAY')
-    elif '出た時' in clause_clean or '超魂レイド' in clause_clean or 'シールド・プラス' in clause_clean:
+    elif '出た時' in first_sentence or '超魂レイド' in clause_clean or 'シールド・プラス' in clause_clean:
         triggers.append('ON_PLAY')
     if '攻撃の終わりに' in clause_clean:
         triggers.append('ON_ATTACK_END')
@@ -932,7 +932,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='CANT_ATTACK_OPP_TURN', count=1, duration_mode=dur, target_all=t_all, **flags))
         return found
-    if 'このタマシードを' in sentence and '下に置' in sentence or ('タマシードが出た時' in sentence and '下に置' in sentence):
+    if 'このタマシードを' in sentence and '下に置' in sentence and ('山札の下に置' not in sentence):
         evo_only = '進化クリーチャー' in sentence or 'NEOクリーチャー' in sentence
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='PUT_SELF_UNDER_ALLY', count=1, evo_only=evo_only, **flags))
@@ -951,7 +951,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='DESTROY_SELF', count=1, **flags))
         return found
-    if ('山札の上から' in sentence or '山札の下から' in sentence) and ('表向きに' in sentence or '見る' in sentence) and ('出' in sentence or 'シールド化' in sentence or 'マナゾーン' in sentence) and ('裏向きにし' not in sentence) and ('カードの名前を1つ選び' not in sentence):
+    if ('山札の上から' in sentence or '山札の下から' in sentence) and ('表向きに' in sentence or '見る' in sentence) and ('出す' in sentence or '出して' in sentence or '出せ' in sentence or ('実行' in sentence) or ('シールド化' in sentence) or ('マナゾーン' in sentence)) and ('裏向きにし' not in sentence) and ('カードの名前を1つ選び' not in sentence):
         m_ln = re.search('から(\\d+)枚', sentence)
         ln = int(m_ln.group(1)) if m_ln else 3
         if 'シールド化' in sentence and 'マナゾーン' in sentence:
@@ -1028,7 +1028,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         return found
     if '攻撃する時、その攻撃の終わりにそのクリーチャーを破壊する' in sentence:
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='GRANT_KEYWORD_TURN', count=1, **flags))
+            found.append(EffectAction(trigger=trig, op='GRANT_KEYWORD_TURN', count=1, keyword='DESTROY_AT_ATTACK_END', **flags))
         return found
     if 'このクリーチャーを' in sentence and 'マナゾーンに置' in sentence:
         for trig in triggers:
@@ -1111,7 +1111,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         return found
     if '「スレイヤー」を与える' in sentence:
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='GRANT_KEYWORD_TURN', count=1, **flags))
+            found.append(EffectAction(trigger=trig, op='GRANT_KEYWORD_TURN', count=1, keyword='SLAYER', **flags))
         return found
     if '持ち主の手札に戻してもよい' in sentence or '持ち主の手札に戻す' in sentence:
         m_cnt = _COUNT_ENTITY_RE.search(sentence)
@@ -1247,34 +1247,41 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='LOOK_TOP_ADD_HAND', count=pick_n, look_n=look_n, pick_n=pick_n, filter_kind=fkind, **flags))
         return found
+    positioned: list[tuple[int, int, EffectAction]] = []
+    _seq = 0
+
+    def _emit(pos: int, act: EffectAction) -> None:
+        nonlocal _seq
+        positioned.append((pos, _seq, act))
+        _seq += 1
     m_draw = _DRAW_RE.search(sentence)
     if m_draw:
         raw_n = m_draw.group(1) or m_draw.group(2) or m_draw.group(3)
         cnt = max(1, min(5, int(raw_n))) if raw_n else 1
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='DRAW', count=cnt, **flags))
+            _emit(m_draw.start(), EffectAction(trigger=trig, op='DRAW', count=cnt, **flags))
     m_dself = _DISCARD_SELF_RE.search(sentence)
     if m_dself and '相手' not in m_dself.group(0):
         cnt = max(1, min(5, int(m_dself.group(1))))
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='DISCARD_SELF', count=cnt, **flags))
+            _emit(m_dself.start(), EffectAction(trigger=trig, op='DISCARD_SELF', count=cnt, **flags))
     m_mana = _MANA_BOOST_RE.search(sentence)
     if m_mana:
         cnt = max(1, min(5, int(m_mana.group(1))))
         tapped = 'タップして' in m_mana.group(2)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='MANA_BOOST', count=cnt, tapped=tapped, **flags))
+            _emit(m_mana.start(), EffectAction(trigger=trig, op='MANA_BOOST', count=cnt, tapped=tapped, **flags))
     m_mill = _MILL_RE.search(sentence)
     if m_mill:
         cnt = max(1, min(10, int(m_mill.group(1))))
         is_opp_mill = '相手は自身の山札' in sentence or '相手の山札' in sentence
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='MILL', count=cnt, target_opp=is_opp_mill, **flags))
+            _emit(m_mill.start(), EffectAction(trigger=trig, op='MILL', count=cnt, target_opp=is_opp_mill, **flags))
     m_sh = _ADD_SHIELD_RE.search(sentence)
     if m_sh:
         cnt = max(1, min(5, int(m_sh.group(1)))) if m_sh.group(1) else 1
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='ADD_SHIELD', count=cnt, **flags))
+            _emit(m_sh.start(), EffectAction(trigger=trig, op='ADD_SHIELD', count=cnt, **flags))
     m_disc = _DISCARD_OPP_RE.search(sentence)
     if m_disc:
         seg_disc = m_disc.group(0)
@@ -1287,26 +1294,25 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
             cnt = max(1, min(5, int(raw_n))) if raw_n else 1
             rand_disc = not peeping and ('見ないで' in (m_disc.group(2) or '') or m_disc.group(1) is not None)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='DISCARD_OPP', count=cnt, random_discard=rand_disc, filter_kind='PEEPING' if peeping else 'ANY', **flags))
+            _emit(m_disc.start(), EffectAction(trigger=trig, op='DISCARD_OPP', count=cnt, random_discard=rand_disc, filter_kind='PEEPING' if peeping else 'ANY', **flags))
     m_rg = _RECOVER_GRAVE_RE.search(sentence)
     if m_rg:
         seg = m_rg.group(0)
         cnt = int(m_rg.group(2)) if m_rg.group(2) else _extract_count(seg, default=1, cap=3)
         fkind = _infer_filter_kind(seg)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='RECOVER_GRAVE_TO_HAND', count=max(1, min(3, cnt)), filter_kind=fkind, **flags))
+            _emit(m_rg.start(), EffectAction(trigger=trig, op='RECOVER_GRAVE_TO_HAND', count=max(1, min(3, cnt)), filter_kind=fkind, **flags))
     m_rm = _RECOVER_MANA_RE.search(sentence)
     if m_rm:
         seg = m_rm.group(0)
         cnt = int(m_rm.group(2)) if m_rm.group(2) else _extract_count(seg, default=1, cap=3)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='RECOVER_MANA_TO_HAND', count=max(1, min(3, cnt)), **flags))
+            _emit(m_rm.start(), EffectAction(trigger=trig, op='RECOVER_MANA_TO_HAND', count=max(1, min(3, cnt)), **flags))
 
     def _target_extras(seg: str) -> dict[str, Any]:
         combined_s = seg + ' ' + sentence
         t_all = 'すべて' in seg or '相手のクリーチャーをすべて' in sentence or '相手のエレメントをすべて' in sentence
         elem = 'エレメント' in seg or '相手のエレメント' in sentence
-        opp_ch = '相手は自身の' in sentence or '相手は自分の' in sentence
         non_evo = '進化ではない' in combined_s or '非進化' in combined_s
         tap_only = 'タップしている' in combined_s and 'アンタップしている' not in combined_s
         civ_f = Civ.NONE
@@ -1322,7 +1328,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         cnt = _extract_count(seg, default=1, cap=5)
         ext = _target_extras(seg)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='DESTROY_OPP', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
+            _emit(m_des.start(), EffectAction(trigger=trig, op='DESTROY_OPP', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
     m_bnc = _BOUNCE_OPP_RE.search(sentence)
     if m_bnc:
         seg = m_bnc.group(0)
@@ -1331,7 +1337,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         cnt = _extract_count(seg, default=1, cap=5)
         ext = _target_extras(seg)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='BOUNCE_OPP', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
+            _emit(m_bnc.start(), EffectAction(trigger=trig, op='BOUNCE_OPP', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
     m_sm = _SEND_OPP_MANA_RE.search(sentence)
     if m_sm:
         seg = m_sm.group(0)
@@ -1340,7 +1346,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         cnt = _extract_count(seg, default=1, cap=3)
         ext = _target_extras(seg)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='SEND_OPP_TO_MANA', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
+            _emit(m_sm.start(), EffectAction(trigger=trig, op='SEND_OPP_TO_MANA', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
     m_shz = _SHIELDIZE_OPP_RE.search(sentence)
     if m_shz:
         seg = m_shz.group(0)
@@ -1349,29 +1355,31 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         cnt = _extract_count(seg, default=1, cap=3)
         ext = _target_extras(seg)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='SHIELDIZE_OPP', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
+            _emit(m_shz.start(), EffectAction(trigger=trig, op='SHIELDIZE_OPP', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
     m_pma = _POWER_MINUS_OPP_ALL_RE.search(sentence)
     if m_pma:
         amt = int(m_pma.group(1))
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='POWER_MINUS_OPP_ALL', amount=amt, **flags))
+            _emit(m_pma.start(), EffectAction(trigger=trig, op='POWER_MINUS_OPP_ALL', amount=amt, **flags))
     m_pm = _POWER_MINUS_RE.search(sentence)
     if m_pm and 'このクリーチャーのパワーを' not in sentence:
         amount = int(m_pm.group(1)) if m_pm.group(1) else 999999
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='POWER_MINUS_OPP', count=1, amount=amount, zero_kill=True, **flags))
+            _emit(m_pm.start(), EffectAction(trigger=trig, op='POWER_MINUS_OPP', count=1, amount=amount, zero_kill=True, **flags))
     m_tap = _TAP_OPP_RE.search(sentence)
     if m_tap:
         seg = m_tap.group(0)
         cnt = _extract_count(seg, default=1, cap=5)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='TAP_OPP', count=cnt, untap_lock=untap_lock, **flags))
-    if _UNTAP_SELF_RE.search(sentence):
+            _emit(m_tap.start(), EffectAction(trigger=trig, op='TAP_OPP', count=cnt, untap_lock=untap_lock, **flags))
+    m_us = _UNTAP_SELF_RE.search(sentence)
+    if m_us:
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='UNTAP_SELF', count=1, **flags))
-    if _GRANT_SA_RE.search(sentence) and 'そのクリーチャーに' not in sentence:
+            _emit(m_us.start(), EffectAction(trigger=trig, op='UNTAP_SELF', count=1, **flags))
+    m_gsa = _GRANT_SA_RE.search(sentence)
+    if m_gsa and 'そのクリーチャーに' not in sentence:
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='GRANT_SA_ALL', count=1, **flags))
+            _emit(m_gsa.start(), EffectAction(trigger=trig, op='GRANT_SA_ALL', count=1, **flags))
     m_play = _PLAY_FREE_RE.search(sentence)
     if m_play:
         max_c = int(m_play.group(1)) if m_play.group(1) else _extract_max_cost(sentence)
@@ -1383,53 +1391,62 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         else:
             src = 'HAND'
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='PLAY_FROM_HAND_OR_GRAVE', count=1, max_cost=max_c, filter_kind=fkind, source=src, **flags))
+            _emit(m_play.start(), EffectAction(trigger=trig, op='PLAY_FROM_HAND_OR_GRAVE', count=1, max_cost=max_c, filter_kind=fkind, source=src, **flags))
     m_frz = _FREEZE_OPP_RE.search(sentence)
     if m_frz:
-        cnt = _extract_count(m_frz.group(0), default=1, cap=5)
+        seg_frz = m_frz.group(0)
+        cnt = _extract_count(seg_frz, default=1, cap=5)
+        frz_all = 'すべて' in seg_frz or '相手のクリーチャーはすべて' in sentence or '相手のクリーチャーをすべて' in sentence or ('相手のエレメントはすべて' in sentence) or ('相手のエレメントをすべて' in sentence)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='FREEZE_OPP', count=cnt, **flags))
+            _emit(m_frz.start(), EffectAction(trigger=trig, op='FREEZE_OPP', count=cnt, target_all=frz_all, **flags))
     m_ppa = _POWER_PLUS_ALL_RE.search(sentence)
     if m_ppa:
         amt = int(m_ppa.group(1))
         grant_tag = 'T_BREAKER' if 'T・ブレイカー' in sentence else 'POWERED_BREAKER' if 'パワード・ブレイカー' in sentence else 'NONE'
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='POWER_PLUS_SELF_ALL', count=1, amount=amt, filter_kind=grant_tag, **flags))
+            _emit(m_ppa.start(), EffectAction(trigger=trig, op='POWER_PLUS_SELF_ALL', count=1, amount=amt, filter_kind=grant_tag, **flags))
     m_ppo = _POWER_PLUS_ONE_RE.search(sentence)
     if m_ppo and '自分と相手' not in sentence:
         amt = int(m_ppo.group(1))
         grant_tag = 'POWERED_BREAKER' if 'パワード・ブレイカー' in sentence else 'NONE'
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='POWER_PLUS_SELF_ONE', count=1, amount=amt, filter_kind=grant_tag, **flags))
+            _emit(m_ppo.start(), EffectAction(trigger=trig, op='POWER_PLUS_SELF_ONE', count=1, amount=amt, filter_kind=grant_tag, **flags))
     m_um = _UNTAP_MANA_RE.search(sentence)
     if m_um:
         cnt = max(1, min(10, int(m_um.group(1))))
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='UNTAP_MANA_N', count=cnt, **flags))
-    if _BREAK_SELF_SHIELD_RE.search(sentence):
+            _emit(m_um.start(), EffectAction(trigger=trig, op='UNTAP_MANA_N', count=cnt, **flags))
+    m_bss = _BREAK_SELF_SHIELD_RE.search(sentence)
+    if m_bss:
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='BREAK_SELF_SHIELD', count=1, **flags))
-    if _BREAK_OPP_SHIELD_RE.search(sentence):
+            _emit(m_bss.start(), EffectAction(trigger=trig, op='BREAK_SELF_SHIELD', count=1, **flags))
+    m_bos = _BREAK_OPP_SHIELD_RE.search(sentence)
+    if m_bos:
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='BREAK_OPP_SHIELD', count=1, **flags))
-    if _BATTLE_PAIR_RE.search(sentence):
+            _emit(m_bos.start(), EffectAction(trigger=trig, op='BREAK_OPP_SHIELD', count=1, **flags))
+    m_bat = _BATTLE_PAIR_RE.search(sentence)
+    if m_bat:
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='BATTLE_SELF_AND_OPP', count=1, **flags))
+            _emit(m_bat.start(), EffectAction(trigger=trig, op='BATTLE_SELF_AND_OPP', count=1, **flags))
     if '深淵送り' in sentence:
         cnt = 5 if 'すべて' in sentence else _extract_count(sentence, default=1, cap=5)
+        pos_ab = sentence.find('深淵送り')
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='SEND_TO_ABYSS', count=cnt, **flags))
+            _emit(pos_ab, EffectAction(trigger=trig, op='SEND_TO_ABYSS', count=cnt, **flags))
     m_seal_opp = re.search('相手のクリーチャーを[^。]*?選び、相手はそれに封印を(\\d+)つ付け', sentence)
     if m_seal_opp:
         cnt = max(1, min(6, int(m_seal_opp.group(1))))
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='ADD_SEAL_OPP', count=cnt, **flags))
+            _emit(m_seal_opp.start(), EffectAction(trigger=trig, op='ADD_SEAL_OPP', count=cnt, **flags))
     else:
         m_seal_self = re.search('(?:このクリーチャー|自分のクリーチャー\\d*体)に封印を(\\d+)つ付け', sentence)
         if m_seal_self:
             cnt = max(1, min(6, int(m_seal_self.group(1))))
             for trig in triggers:
-                found.append(EffectAction(trigger=trig, op='ADD_SEAL_SELF', count=cnt, **flags))
+                _emit(m_seal_self.start(), EffectAction(trigger=trig, op='ADD_SEAL_SELF', count=cnt, **flags))
+    if positioned:
+        positioned.sort(key=lambda x: (x[0], x[1]))
+        found.extend((act for _, _, act in positioned))
     return found
 
 def _parse_actions_from_clause(clause_clean: str, triggers: list[str]) -> list[EffectAction]:
@@ -1478,8 +1495,12 @@ def _parse_actions_from_clause_inner(clause_clean: str, triggers: list[str]) -> 
             m_pn = re.search('中から(\\d+)枚', clause_clean)
             pn = int(m_pn.group(1)) if m_pn else 1
             return [EffectAction(trigger=t, op='LOOK_TOP_MANA_AND_MILL', look_n=ln, pick_n=pn, optional=_opt_all) for t in triggers]
-        if ('出' in clause_clean or '実行' in clause_clean) and ('手札に加え' not in clause_clean or 'そうしなければ、手札に加える' in clause_clean):
+        if '墓地に置' in clause_clean and '山札の下に置' in clause_clean and ('手札に加え' not in clause_clean) and ('マナゾーン' not in clause_clean):
+            return [EffectAction(trigger=t, op='MILL', count=ln, optional=_opt_all) for t in triggers]
+        if ('出す' in clause_clean or '出して' in clause_clean or '出せ' in clause_clean or ('実行' in clause_clean)) and ('手札に加え' not in clause_clean or 'そうしなければ、手札に加える' in clause_clean):
             return [EffectAction(trigger=t, op='REVEAL_TOP_PLAY_OR_BOTTOM', look_n=ln, max_cost=_extract_max_cost(clause_clean), optional=_opt_all, is_ddd_only=clause_is_ddd_only) for t in triggers]
+        if '見る' in clause_clean and '手札に加え' not in clause_clean and ('墓地に置' not in clause_clean) and ('マナゾーン' not in clause_clean) and ('シールド' not in clause_clean):
+            return [EffectAction(trigger=t, op='LOOK_TOP_ADD_HAND', look_n=ln, pick_n=1, optional=_opt_all) for t in triggers]
     if '自分の手札をすべて捨て' in clause_clean and '引' in clause_clean:
         return [EffectAction(trigger=t, op='WHEEL_SELF_PLUS_ONE', count=1, optional=_opt_all) for t in triggers]
     if '自身の墓地をシャッフルし、山札の下に置' in clause_clean:
@@ -1493,7 +1514,7 @@ def _parse_actions_from_clause_inner(clause_clean: str, triggers: list[str]) -> 
     if 'コストの合計が' in clause_clean and 'マナゾーンに置くか破壊する' in clause_clean:
         return [EffectAction(trigger=t, op='DESTROY_OPP', count=2, max_cost=_extract_max_cost(clause_clean), optional=_opt_all, up_to=_up_to_all) for t in triggers]
     if 'アンタップしているクリーチャーを攻撃できる' in clause_clean:
-        return [EffectAction(trigger=t, op='GRANT_KEYWORD_TURN', count=1) for t in triggers]
+        return [EffectAction(trigger=t, op='GRANT_KEYWORD_TURN', count=1, keyword='ATTACK_UNTAPPED') for t in triggers]
     if '持ち主の手札に戻すか、マナゾーンに置くか、シールド化する' in clause_clean:
         return [EffectAction(trigger=t, op='BOUNCE_OPP', count=1, optional=_opt_all) for t in triggers]
     look_consumed = False
@@ -1535,8 +1556,9 @@ def _parse_actions_from_clause_inner(clause_clean: str, triggers: list[str]) -> 
     existing_ops = {a.op for a in found}
     if 'FREEZE_OPP' not in existing_ops and '相手のクリーチャー' in clause_clean and ('攻撃もブロックもできない' in clause_clean):
         cnt = _extract_count(clause_clean, default=1, cap=5)
+        frz_all = '相手のクリーチャーはすべて' in clause_clean or '相手のクリーチャーをすべて' in clause_clean or '相手のエレメントはすべて' in clause_clean or ('相手のエレメントをすべて' in clause_clean)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='FREEZE_OPP', count=cnt, optional=_opt_all, up_to=_up_to_all, is_final_revolution=clause_is_fr))
+            found.append(EffectAction(trigger=trig, op='FREEZE_OPP', count=cnt, target_all=frz_all, optional=_opt_all, up_to=_up_to_all, is_final_revolution=clause_is_fr))
     if 'BREAK_OPP_SHIELD' not in existing_ops and '相手は自身のシールドを' in clause_clean and ('ブレイク' in clause_clean):
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='BREAK_OPP_SHIELD', count=1, optional=_opt_all, up_to=_up_to_all, is_final_revolution=clause_is_fr))
@@ -1561,6 +1583,9 @@ def _parse_actions_from_clause_inner(clause_clean: str, triggers: list[str]) -> 
     return found
 
 def _is_clause_covered_by_static_or_keyword(clause_raw: str, clause_clean: str, card_type: str) -> bool:
+    if 'タマシードが出た時' in clause_clean and '下に置' in clause_clean:
+        return True
+    'Return True if a single clause is fully represented by a parsed keyword or static spec field.'
     c = clause_clean.strip()
     if not c:
         return True
@@ -1970,7 +1995,7 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
         leave_replacement_dest = 'MANA'
     elif '破壊される時、かわりに手札に戻すかマナゾーンに置' in combined_clean:
         leave_replacement_dest = 'HAND'
-    elif '破壊される時、墓地に置くかわりにシールド化' in combined_clean:
+    elif '破壊される時、墓地に置くかわりにシールド化' in combined_clean and '自分の進化クリーチャーが破壊される時' not in combined_clean and ('自分の他のクリーチャーが破壊される時' not in combined_clean):
         leave_replacement_dest = 'SHIELD'
     meta_no_non_hand_enter = bool(re.search('相手の(?:クリーチャー|エレメント)は、(?:相手の手札以外から出ない|実行以外の方法で出ない)', combined_clean))
     meta_spell_lock_max_cost: int | None = None
@@ -2053,7 +2078,7 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
     hyper_opp_mana_enters_tapped = bool(re.search('相手のカードは(?:、)?マナゾーンにタップして置かれ', hyper_static_clean))
     hyper_opp_bz_enters_tapped = bool(re.search('(?:バトルゾーンにタップして出る|相手の(?:クリーチャー|カード)は(?:、)?タップして出る)', hyper_static_clean))
     hyper_self_revive_tapped = bool(re.search('破壊された時、(?:自分の)?墓地からタップして出してもよい', hyper_static_clean))
-    opp_enters_tapped = opp_mana_enters_tapped or opp_creature_enters_tapped or opp_smaller_creature_enters_tapped
+    opp_enters_tapped = opp_creature_enters_tapped
     enters_tapped = 'このクリーチャーはタップして出る' in combined_clean or 'このクリーチャーはタップして出て' in combined_clean
     can_attack_untapped = 'アンタップしているクリーチャーを攻撃できる' in combined_clean
     opp_must_attack = '相手のクリーチャーは可能なら攻撃する' in combined_clean or '可能ならクリーチャーを攻撃する' in combined_clean
@@ -2308,6 +2333,12 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
                     _collect_into(actions, seen_keys, act)
             if not clause_found and (not _is_clause_covered_by_static_or_keyword(clause, clause_clean, cur_s_type)):
                 unparsed_clauses.append(clause_clean.strip())
+    if hyper_mode and hyper_text and (not hyper_actions):
+        m_h_disc = re.search('攻撃時.*?相手(\\d+)ハンデス', hyper_text)
+        if m_h_disc:
+            _collect_into(hyper_actions, seen_hyper_keys, EffectAction(trigger='ON_ATTACK', op='DISCARD_OPP', count=int(m_h_disc.group(1)), random_discard=False))
+    if turbo_rush and '相手の手札をすべて捨てさせる' in combined_norm:
+        _collect_into(actions, seen_keys, EffectAction(trigger='ON_ATTACK', op='TURBO_RUSH_DISCARD_ALL', count=99))
     if j_change > 0:
         _collect_into(actions, seen_keys, EffectAction(trigger='ON_ATTACK', op='J_CHANGE', max_cost=j_change, optional=True))
     return CardEffectSpec(name=name, card_type=card_type, blocker=blocker, speed_attacker=speed_attacker, mach_fighter=mach_fighter, slayer=slayer, shield_trigger=shield_trigger, super_shield_trigger=super_shield_trigger, guard_strike=guard_strike, just_diver=just_diver, neo_evolution=neo_evolution, g_neo=g_neo, star_evolution=star_evolution, cant_attack_players=cant_attack_players, untap_end_of_turn=untap_end_of_turn, ignore_cannot_attack=ignore_cannot_attack, breakers=breakers, powered_breaker=powered_breaker, world_breaker=world_breaker, hyper_mode=hyper_mode, ddd_cost=ddd_cost, ddd_civs=ddd_civs, ddd_alt_cost=ddd_alt_cost, ddd_requires_mana_civs=ddd_requires_mana_civs, ddd_cost_reduce_by_attacker_cost=ddd_cost_reduce_by_attacker_cost, ddd_from_grave=ddd_from_grave, ddd_from_mana=ddd_from_mana, ninja_strike_mana=ninja_strike_mana, ninja_strike_civ=ninja_strike_civ, has_rev_change=has_rev_change, rev_change_civs=rev_change_civs, rev_change_min_power=rev_change_min_power, final_revolution=final_revolution, opp_turn_end_free_cast_min_creatures=opp_turn_end_free_cast_min_creatures, mode_count=mode_count, mode_allow_repeat=mode_allow_repeat, mode_trigger=mode_trigger, modes=modes, actions=tuple(actions), escape=escape, grant_escape_others=grant_escape_others, guardman=guardman, super_guardman=super_guardman, s_max_evolution=s_max_evolution, z_rush=z_rush, turbo_rush=turbo_rush, ex_life=ex_life, abyss_rush=abyss_rush, extreme_final_revolution=extreme_final_revolution, opp_max_creatures_per_turn=opp_max_creatures_per_turn, opp_max_spells_per_turn=opp_max_spells_per_turn, opp_cant_win=opp_cant_win, lose_replacement=lose_replacement, cross_gear_grant_sa=cross_gear_grant_sa, cross_gear_free_cross_on_etb=cross_gear_free_cross_on_etb, cross_gear_recross_on_attack=cross_gear_recross_on_attack, is_twinpact=is_twinpact, spell_side_name=spell_side_name, spell_side_cost=spell_side_cost, spell_side_civs=spell_side_civs, spell_side_text=spell_side_text, hyper_power=hyper_power, hyper_breakers=hyper_breakers, hyper_text=hyper_text, hyper_actions=tuple(hyper_actions), ssx_actions=tuple(ssx_actions), ssx_blocker=ssx_blocker, ssx_slayer=ssx_slayer, ssx_speed_attacker=ssx_speed_attacker, ssx_neo_cost_minus_1=ssx_neo_cost_minus_1, ssx_cost_protection=ssx_cost_protection, night_rush_cost=night_rush_cost, night_rush_civs=night_rush_civs, grant_grave_abyss_night_rush_cost=grant_grave_abyss_night_rush_cost, grant_grave_abyss_night_rush_civs=grant_grave_abyss_night_rush_civs, stay_burst=stay_burst, counterattack_cost=counterattack_cost, counterattack_civs=counterattack_civs, shield_trigger_plus=shield_trigger_plus, st_plus_actions=tuple(st_plus_actions), battle_send_to_abyss=battle_send_to_abyss, abyss_leave_discard_2=abyss_leave_discard_2, on_break_revive_abyss_max_cost=on_break_revive_abyss_max_cost, grant_all_creatures_sa=grant_all_creatures_sa, hand_discard_immune=hand_discard_immune, cant_be_attacked=cant_be_attacked, power_bonus_per_empty_hand_player=power_bonus_per_empty_hand_player, cost_minus_per_creature=cost_minus_per_creature, cost_minus_per_distinct_grave_creature_cost=cost_minus_per_distinct_grave_creature_cost, sympathy_grave_and_mana=sympathy_grave_and_mana, can_attack_player_on_enter=can_attack_player_on_enter, memotta_copy_from_shield=memotta_copy_from_shield, crystal_soul=crystal_soul, eternal_k=eternal_k, opp_low_cost_cant_attack_by_face_down_mana=opp_low_cost_cant_attack_by_face_down_mana, ninja_change_cost=ninja_change_cost, power_bonus_per_grave_creature=power_bonus_per_grave_creature, civil_count_threshold=civil_count_threshold, civil_count_civ=civil_count_civ, cc_opp_enters_tapped=cc_opp_enters_tapped, cc_opp_tapped_power_minus=cc_opp_tapped_power_minus, cc_opp_tapped_breakers_minus=cc_opp_tapped_breakers_minus, cc_on_draw_opp_discard=cc_on_draw_opp_discard, cc_on_shield_leave_break_opp=cc_on_shield_leave_break_opp, cc_mill_self_revive=cc_mill_self_revive, other_creatures_power_plus=other_creatures_power_plus, other_creatures_powered_breaker=other_creatures_powered_breaker, dimension_cell_part=dimension_cell_part, kuon_geldo_attack_bottom_3=kuon_geldo_attack_bottom_3, leave_or_lose_replace_grave_to_deck_bottom=leave_or_lose_replace_grave_to_deck_bottom, grave_threshold_creature=grave_threshold_creature, self_mana_summon_min_grave=self_mana_summon_min_grave, self_mana_summon_cost=self_mana_summon_cost, self_mana_summon_civs=self_mana_summon_civs, grant_mana_summon_once_per_turn=grant_mana_summon_once_per_turn, leave_or_lose_replace_mana_to_grave=leave_or_lose_replace_mana_to_grave, meta_non_hand_opp_to_mana=meta_non_hand_opp_to_mana, once_per_turn_shield_to_grave_cost_minus=once_per_turn_shield_to_grave_cost_minus, sacrifice_for_abyss_cost_minus=sacrifice_for_abyss_cost_minus, sasageru=sasageru, chokon_raid=chokon_raid, j_climb=j_climb, j_big=j_big, j_change=j_change, joe_cost_minus=joe_cost_minus, smash_burst=smash_burst, recycle=recycle, charger=charger, saber_target=saber_target, shield_saber=shield_saber, sympathy_target=sympathy_target, sympathy_double=sympathy_double, alt_cast_grave_min=alt_cast_grave_min, alt_cast_cost=alt_cast_cost, alt_cast_civs=alt_cast_civs, kirifudash_cost=kirifudash_cost, kirifudash_civs=kirifudash_civs, null_breaker=null_breaker, power_attacker=power_attacker, powered_blocker=powered_blocker, battle_power_bonus=battle_power_bonus, cant_attack=cant_attack, unblockable=unblockable, untargetable=untargetable, must_attack=must_attack, must_be_attacked=must_be_attacked, may_enter_tapped=may_enter_tapped, summon_from_grave=summon_from_grave, summon_from_mana=summon_from_mana, neo_cost_minus=neo_cost_minus, power_bonus_per_under_card=power_bonus_per_under_card, static_power_bonus=static_power_bonus, cost_reduction_amount=cost_reduction_amount, cost_reduction_target=cost_reduction_target, leave_replacement_dest=leave_replacement_dest, meta_no_non_hand_enter=meta_no_non_hand_enter, meta_spell_lock_max_cost=meta_spell_lock_max_cost, peek_top_deck=peek_top_deck, rinne_infinity=rinne_infinity, space_charge_civs=space_charge_civs, mana_arms_threshold=mana_arms_threshold, mana_arms_civ=mana_arms_civ, all_mana_all_civs=all_mana_all_civs, ssx_unblockable=ssx_unblockable, ssx_power_bonus=ssx_power_bonus, ssx_leave_under_to_grave=ssx_leave_under_to_grave, fushigiverse_cost=fushigiverse_cost, fushigiverse_civs=fushigiverse_civs, galaxhield_cost=galaxhield_cost, galaxhield_civs=galaxhield_civs, vividraw_cost=vividraw_cost, vividraw_civs=vividraw_civs, buzzrender_cost=buzzrender_cost, buzzrender_civs=buzzrender_civs, mugen_climb=mugen_climb, majik_bomber=majik_bomber, bad_cost_minus=bad_cost_minus, attack_chance_cond=attack_chance_cond, rev_zero_trigger=rev_zero_trigger, shield_go=shield_go, eternal_omega=eternal_omega, soul_shift=soul_shift, kizuna=kizuna, shield_force=shield_force, conditional_shield_trigger=conditional_shield_trigger, cast_from_mana=cast_from_mana, win_all_battles=win_all_battles, must_be_chosen=must_be_chosen, opp_cant_attack_player=opp_cant_attack_player, summon_from_deck_top=summon_from_deck_top, opp_no_creature_on_attack=opp_no_creature_on_attack, conditional_leave_immunity=conditional_leave_immunity, grant_all_creatures_blocker=grant_all_creatures_blocker, grant_shield_st=grant_shield_st, ssx_grant_mana_summon=ssx_grant_mana_summon, ssx_grant_grave_summon=ssx_grant_grave_summon, ssx_spell_untargetable=ssx_spell_untargetable, ssx_leave_tap_replace=ssx_leave_tap_replace, ssx_leave_to_mana_replace=ssx_leave_to_mana_replace, ssx_leave_shield_to_hand=ssx_leave_shield_to_hand, ssx_grant_shield_st=ssx_grant_shield_st, ssx_on_evolve_mach_fighter=ssx_on_evolve_mach_fighter, ssx_shield_leave_under_to_grave=ssx_shield_leave_under_to_grave, ssx_counter_non_creature_to_mana=ssx_counter_non_creature_to_mana, g_zero_cond=g_zero_cond, alt_summon_cost=alt_summon_cost, alt_summon_civs=alt_summon_civs, opp_enters_tapped=opp_enters_tapped, opp_mana_enters_tapped=opp_mana_enters_tapped, opp_creature_enters_tapped=opp_creature_enters_tapped, opp_smaller_creature_enters_tapped=opp_smaller_creature_enters_tapped, hyper_opp_mana_enters_tapped=hyper_opp_mana_enters_tapped, hyper_opp_bz_enters_tapped=hyper_opp_bz_enters_tapped, hyper_self_revive_tapped=hyper_self_revive_tapped, enters_tapped=enters_tapped, can_attack_untapped=can_attack_untapped, opp_must_attack=opp_must_attack, indestructible_in_battle=indestructible_in_battle, opp_trigger_lock=opp_trigger_lock, opp_deck_lock=opp_deck_lock, opp_cost_tax=opp_cost_tax, opp_max_breakers=opp_max_breakers, opp_turn_power_bonus=opp_turn_power_bonus, shield_burn_on_break=shield_burn_on_break, mana_charge_from_grave=mana_charge_from_grave, grant_tapped_slayer=grant_tapped_slayer, grant_shield_saber_all=grant_shield_saber_all, evolve_any_civ=evolve_any_civ, double_mana_value=double_mana_value, draw_replacement=draw_replacement, discard_replacement_play=discard_replacement_play, opp_choice_steal=opp_choice_steal, battle_redirect_self=battle_redirect_self, summon_restriction=summon_restriction, shield_break_redirect=shield_break_redirect, opp_enter_replacement_dest=opp_enter_replacement_dest, power_mod_dynamic=power_mod_dynamic, ddd_cost_reduction=ddd_cost_reduction, evo_cost_reduction=evo_cost_reduction, total_clauses=total_clauses, unparsed_clauses=tuple(unparsed_clauses))

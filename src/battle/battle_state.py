@@ -93,6 +93,9 @@ class PlayerZoneState:
     gamma_discount_used_turn: int = -1
     final_rev_used_turn: int = -1
     extreme_final_rev_used: bool = False
+    shield_under_cards: dict[int, list[CardInstance]] = field(default_factory=dict)
+    used_once_per_turn: dict[str, int] = field(default_factory=dict)
+    extra_turns_queued: int = 0
 
     def __post_init__(self) -> None:
         if self.next_instance_id == 1 and self.player_id != 0:
@@ -173,6 +176,9 @@ class BattleState:
     post_triggers_continuation: dict[str, Any] | None = None
     shield_break_stack: list[dict[str, Any]] = field(default_factory=list)
     resolving_zone: list[CardInstance] = field(default_factory=list)
+    resolving_spell_meta: dict[int, dict[str, Any]] = field(default_factory=dict)
+    next_enter_seq: int = 1
+    current_break_count: int = 0
     shield_left_global_turn: int = 0
 
     @classmethod
