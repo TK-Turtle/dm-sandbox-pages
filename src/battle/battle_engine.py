@@ -3,7 +3,7 @@ import random
 from pathlib import Path
 from typing import Any
 from src.battle.battle_state import canonical_card_id, BattleState, PendingChoice, PlayerZoneState, TriggerEvent
-from src.battle.effect_executor import execute_st_plus_actions, execute_triggered_effects, get_compiled_spec, resolve_dsl_effect_choice
+from src.battle.effect_executor import can_be_chokon_raid_source, execute_st_plus_actions, execute_triggered_effects, get_compiled_spec, resolve_dsl_effect_choice
 from src.engine.cost_solver import ManaProfileTable, can_pay_cost, get_valid_next_mana_cards, get_valid_next_taps, is_mana_payment_satisfied
 from src.engine.models import CIV_LABEL_SHORT, CIV_ORDER, CardDef, CardInstance, CardType, Civ, ElementStack, civ_count, format_civs
 from src.engine.state import DEFAULT_CARDS_PATH, DEFAULT_DECKS_PATH, MAX_BZ_SLOTS
@@ -497,20 +497,32 @@ class BattleEngine:
         owner_turn = owner.turn_count if owner is not None else self.state.global_turn
         eff_power = self._stack_effective_power(owner, s) if owner is not None else s.effective_power()
         eff_breakers = self._stack_breakers_for(owner, s) if owner is not None else BattleEngine._stack_breakers(s, self.state.global_turn, owner_turn)
-        dto.update({'instance_id': s.instance_id, 'name': s.top_card.name, 'cost': s.top_card.card_def.cost, 'power': eff_power, 'breakers': eff_breakers, 'card_type': s.top_card.card_def.card_type.value, 'civ_codes': _civ_codes(s.top_card.card_def.civs), 'tapped': s.tapped, 'orientation': 'TAPPED' if s.tapped else 'UNTAPPED', 'is_evolution': s.is_evolution, 'total_cards': s.total_cards, 'under_cards': [u.name for u in s.under_cards], 'has_blocker': BattleEngine._stack_has_blocker(s, owner_turn, self.state.global_turn), 'seals_count': len(s.seals), 'is_sealed': s.is_sealed, 'is_cross_gear': s.is_cross_gear, 'is_castle': s.is_castle, 'is_field': s.is_field, 'crossed_to_id': s.crossed_to_id, 'is_hyper_active': s.is_hyper_active(owner_turn, self.state.global_turn), 'text': s.top_card.card_def.text})
+        dto.update({'instance_id': s.instance_id, 'name': s.top_card.name, 'cost': s.top_card.card_def.cost, 'power': eff_power, 'breakers': eff_breakers, 'card_type': s.top_card.card_def.card_type.value, 'civ_codes': _civ_codes(s.top_card.card_def.civs), 'tapped': s.tapped, 'orientation': 'TAPPED' if s.tapped else 'UNTAPPED', 'is_evolution': s.is_evolution, 'total_cards': s.total_cards, 'under_cards': [u.name for u in s.under_cards], 'under_card_details': [self._serialize_card(u, slot=i) for i, u in enumerate(s.under_cards)], 'has_blocker': BattleEngine._stack_has_blocker(s, owner_turn, self.state.global_turn), 'seals_count': len(s.seals), 'is_sealed': s.is_sealed, 'is_cross_gear': s.is_cross_gear, 'is_castle': s.is_castle, 'is_field': s.is_field, 'crossed_to_id': s.crossed_to_id, 'is_hyper_active': s.is_hyper_active(owner_turn, self.state.global_turn), 'text': s.top_card.card_def.text})
         return dto
 
-    def _build_pending_choice_candidates(self, pc: PendingChoice) -> list[dict[str, Any]]:
+    def _build_pending_choice_candidates(self, pc: PendingChoice, *, reveal_shields: bool=False) -> list[dict[str, Any]]:
         st = self.state
         me = st.players[st.decision_player]
         opp = st.players[1 - st.decision_player]
         me_stack_by_id = {s.instance_id: (j, s) for j, s in enumerate(me.battle_zone)}
         opp_stack_by_id = {s.instance_id: (j, s) for j, s in enumerate(opp.battle_zone)}
+        is_break_shield = pc.effect_id == 'SELECT_BREAK_SHIELD'
+        break_defender = st.players[int(pc.meta.get('break_defender_id', 1 - st.decision_player))] if is_break_shield else None
         items: list[dict[str, Any]] = []
         for idx, card in enumerate(pc.candidates):
             tid = pc.target_instance_ids[idx] if idx < len(pc.target_instance_ids) else None
             label = pc.candidate_labels[idx] if idx < len(pc.candidate_labels) else f'[選択] {card.name}'
-            if pc.choice_kind == 'TARGET_CREATURE' and tid is not None and (tid in opp_stack_by_id):
+            hidden_shield = False
+            if is_break_shield and break_defender is not None:
+                is_face_up = card.uid in break_defender.face_up_shield_uids
+                if not reveal_shields and (not is_face_up):
+                    card_dto: dict[str, Any] | None = None
+                    hidden_shield = True
+                else:
+                    card_dto = self._serialize_card(card, slot=idx)
+                    if reveal_shields and (not is_face_up) and ('（裏向き）' in label):
+                        label = label.replace('（裏向き）', f'（公開: 《{card.name}》）')
+            elif pc.choice_kind == 'TARGET_CREATURE' and tid is not None and (tid in opp_stack_by_id):
                 slot_idx, stack = opp_stack_by_id[tid]
                 card_dto = self._serialize_stack(stack, slot=slot_idx, owner=opp)
             elif pc.choice_kind == 'TARGET_CREATURE' and tid is not None and (tid in me_stack_by_id):
@@ -518,15 +530,18 @@ class BattleEngine:
                 card_dto = self._serialize_stack(stack, slot=slot_idx, owner=me)
             else:
                 card_dto = self._serialize_card(card, slot=idx)
-            items.append({'index': idx, 'action': f'CHOOSE:{idx}', 'label': label, 'target_instance_id': tid, 'card': card_dto})
+            item: dict[str, Any] = {'index': idx, 'action': f'CHOOSE:{idx}', 'label': label, 'target_instance_id': tid, 'card': card_dto}
+            if hidden_shield:
+                item['hidden_shield'] = True
+            items.append(item)
         return items
 
-    def _serialize_pending_choice(self, viewer_player: int) -> dict[str, Any] | None:
+    def _serialize_pending_choice(self, viewer_player: int, *, reveal_shields: bool=False) -> dict[str, Any] | None:
         st = self.state
         pc = st.pending_choice
         if st.phase != 'EFFECT_CHOICE' or pc is None or st.decision_player != viewer_player:
             return None
-        out: dict[str, Any] = {'effect_id': pc.effect_id, 'choice_kind': pc.choice_kind, 'source_card_name': pc.source_card_name, 'prompt': pc.prompt, 'candidates': self._build_pending_choice_candidates(pc), 'allow_pass': pc.allow_pass, 'pass_label': pc.pass_label}
+        out: dict[str, Any] = {'effect_id': pc.effect_id, 'choice_kind': pc.choice_kind, 'source_card_name': pc.source_card_name, 'prompt': pc.prompt, 'candidates': self._build_pending_choice_candidates(pc, reveal_shields=reveal_shields), 'allow_pass': pc.allow_pass, 'pass_label': pc.pass_label}
         if pc.allow_pass:
             out['pass_action'] = 'PASS'
         if pc.choice_kind == 'SELECT_MANA':
@@ -771,7 +786,7 @@ class BattleEngine:
                 return (c_both, req_civs, True, inro_stack)
         return (base_cost, req_civs, False, None)
 
-    def get_legal_actions(self) -> list[dict[str, Any]]:
+    def get_legal_actions(self, *, reveal_shields: bool=False) -> list[dict[str, Any]]:
         st = self.state
         if st.phase == 'GAME_OVER':
             return []
@@ -933,10 +948,12 @@ class BattleEngine:
                     actions.append({'action': 'PASS', 'kind': 'PASS', 'label': '[八叉ノ蛇神] 対象なし（続行）'})
         elif st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
             pc = st.pending_choice
-            cands = self._build_pending_choice_candidates(pc)
+            cands = self._build_pending_choice_candidates(pc, reveal_shields=reveal_shields)
             is_target = pc.choice_kind == 'TARGET_CREATURE'
             for idx, cand in enumerate(cands):
                 act_entry: dict[str, Any] = {'action': cand['action'], 'kind': 'TARGET_EFFECT' if is_target else 'CHOOSE_CARD', 'index': idx, 'label': cand['label'], 'target_instance_id': cand['target_instance_id'], 'card': cand['card']}
+                if cand.get('hidden_shield'):
+                    act_entry['hidden_shield'] = True
                 if is_target:
                     tid_v = cand['target_instance_id']
                     is_mine = tid_v is not None and any((s.instance_id == tid_v for s in me.battle_zone))
@@ -2507,6 +2524,32 @@ class BattleEngine:
                     me.deck.append(rem)
             self._finish_effect_choice(pc)
             return
+        if effect_id == 'CANZONE_CHOKON_RAID':
+            if act['kind'] == 'PASS':
+                for rem in pc.pool:
+                    rem.tapped = False
+                    me.deck.append(rem)
+                st.event_log.append(f'  -> 超魂レイド({pc.source_card_name}): 下に置かず{len(pc.pool)}枚すべて山札の下へ')
+            else:
+                chosen = pc.candidates[act['index']]
+                target_id = pc.meta.get('chokon_stack_id')
+                target_stack = next((s for s in me.battle_zone if s.instance_id == target_id), None)
+                if target_stack is not None:
+                    chosen.tapped = False
+                    target_stack.add_under_cards([chosen])
+                    for rem in pc.pool:
+                        if rem is not chosen:
+                            rem.tapped = False
+                            me.deck.append(rem)
+                    st.event_log.append(f'  -> 超魂レイド({pc.source_card_name}): 《{chosen.name}》を下に置き、残り{max(0, len(pc.pool) - 1)}枚を山札の下へ（構成:{target_stack.total_cards}枚）')
+                else:
+                    for rem in pc.pool:
+                        rem.tapped = False
+                        me.deck.append(rem)
+            opened_shield = self._start_target_opp_creature_choice(opp, dest='shield', source_card_name=pc.source_card_name, reason='カンツォーネ(出た時)', allow_pass=True, return_phase=pc.return_phase, include_elements=True)
+            if not opened_shield:
+                self._finish_effect_choice(pc)
+            return
         if effect_id == 'GREAT_BLUE_VISION_LOOK3':
             if act['kind'] == 'PASS':
                 me.deck.extend(pc.pool)
@@ -3817,15 +3860,15 @@ class BattleEngine:
         elif cid == 'canzone' and stack is not None:
             if me.deck:
                 rev = [me.deck.pop(0) for _ in range(min(3, len(me.deck)))]
-                picked = None
+                rev_names = ' / '.join((f'《{r.name}》' for r in rev))
+                cands = [r for r in rev if can_be_chokon_raid_source(stack.top_card.card_def, r.card_def)]
+                if cands:
+                    self._open_effect_choice(PendingChoice(effect_id='CANZONE_CHOKON_RAID', choice_kind='CHOOSE_CARD', source_card_name=card.name, prompt=f'超魂レイド：表向きにした{len(rev)}枚（{rev_names}）から進化元として下に置くカードを1枚選んでください（任意）', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=[f'[下に置く] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=True, pass_label='下に置かない（すべて山札の下へ）', return_phase=st.phase, pool=rev, meta={'chokon_stack_id': stack.instance_id}, owner_id=me.player_id, return_decision_player=st.decision_player))
+                    return
                 for r in rev:
-                    if picked is None and (r.card_def.card_type == CardType.CREATURE or (r.card_def.card_type == CardType.TAMASEED and r.card_def.has_sinkarize)) and r.card_def.civs & (Civ.LIGHT | Civ.WATER | Civ.NATURE):
-                        picked = r
-                    else:
-                        me.deck.append(r)
-                if picked is not None:
-                    stack.add_under_cards([picked])
-                    st.event_log.append(f'  -> カンツォーネ超魂レイド: {picked.name} を下へ')
+                    r.tapped = False
+                    me.deck.append(r)
+                st.event_log.append(f'  -> 超魂レイド({card.name}): 山札上{len(rev)}枚を表向き（{rev_names}）→ 進化元になれるカードなし（すべて山札の下へ）')
             self._start_target_opp_creature_choice(opp, dest='shield', source_card_name=card.name, reason='カンツォーネ(出た時)', allow_pass=True, return_phase=st.phase, include_elements=True)
         elif cid == 'genesis_golphan':
             self._start_target_opp_creature_choice(opp, dest='shield', source_card_name=card.name, reason='創世竜 ゴルファウンデーション(出た時)', allow_pass=True, return_phase=st.phase)

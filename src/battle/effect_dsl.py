@@ -120,6 +120,7 @@ class EffectAction:
     non_evo_only: bool = False
     tapped_only: bool = False
     target_scope: TargetScope = 'OPP'
+    per_stack_card: bool = False
 
 @dataclass(frozen=True)
 class CardEffectSpec:
@@ -674,7 +675,7 @@ def _detect_triggers(clause_clean: str, card_type: str) -> list[str]:
 
 def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional: bool, up_to: bool, require_prev_success: bool, require_prev_fail: bool, is_final_revolution: bool=False, is_ddd_only: bool=False, untap_lock: str='') -> list[EffectAction]:
     found: list[EffectAction] = []
-    flags = {'optional': optional, 'up_to': up_to, 'require_prev_success': require_prev_success, 'require_prev_fail': require_prev_fail, 'is_final_revolution': is_final_revolution, 'is_ddd_only': is_ddd_only, 'opp_chooses': '相手は自身の' in sentence or '相手は自分の' in sentence}
+    flags = {'optional': optional, 'up_to': up_to, 'require_prev_success': require_prev_success, 'require_prev_fail': require_prev_fail, 'is_final_revolution': is_final_revolution, 'is_ddd_only': is_ddd_only, 'opp_chooses': '相手は自身の' in sentence or '相手は自分の' in sentence, 'per_stack_card': bool(re.search('このクリーチャーに含まれるカード(?:(?:１|1)枚につき|と同じ枚数)', sentence))}
     if '超魂レイド' in sentence:
         m_cr = re.search('上から(\\d+)枚', sentence)
         ln = int(m_cr.group(1)) if m_cr else 3
@@ -717,6 +718,13 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         cnt = int(m_h2s.group(1)) if m_h2s else 1
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='HAND_TO_SHIELD_SELF', count=cnt, **flags))
+        return found
+    if 'このクリーチャーに含まれるカードと同じ枚数のカードを引' in sentence:
+        for trig in triggers:
+            found.append(EffectAction(trigger=trig, op='DRAW', count=1, **flags))
+        if 'このクリーチャーを破壊する' in sentence:
+            for trig in triggers:
+                found.append(EffectAction(trigger=trig, op='DESTROY_SELF', count=1))
         return found
     if '自分のマナゾーンにあるカードをすべてアンタップ' in sentence:
         for trig in triggers:
