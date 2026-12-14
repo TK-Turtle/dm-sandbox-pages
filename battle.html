@@ -310,6 +310,28 @@
     border-color: rgba(15, 23, 42, 0.9); cursor: pointer;
   }
   .shield-card.revealed:hover { transform: translateY(-2px) scale(1.04); }
+  .card.card-hidden-hand {
+    background: linear-gradient(145deg, #1e3a5f, #0f172a) !important;
+    border: 2px solid #476894;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: #93c5fd;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.5);
+  }
+  .card.card-hidden-hand .hidden-hand-emblem {
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    color: #93c5fd;
+  }
+  .card.card-hidden-hand .hidden-hand-sub {
+    font-size: 8.5px;
+    color: #64748b;
+    font-weight: 700;
+  }
   .shield-mini-cost {
     position: absolute; top: 2px; left: 2px;
     width: 15px; height: 15px; border-radius: 50%;
@@ -1233,7 +1255,7 @@
             <input id="chk-random-seed" type="checkbox" checked /> ランダム
           </label>
           <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
-            <input id="chk-shields" type="checkbox" /> 盾公開
+            <input id="chk-shields" type="checkbox" /> 盾・相手手札公開
           </label>
         </div>
       </div>
@@ -1784,6 +1806,20 @@ function renderCardSlot(c, clickOpts = null) {
   const slot = document.createElement("div");
   const extraCls = clickOpts && clickOpts.className ? clickOpts.className : "";
   const dragCls = clickOpts && clickOpts.dragPayload ? "draggable-card" : "";
+  if (!c) {
+    slot.className = `card-slot ${extraCls}`.trim();
+    slot.title = (clickOpts && clickOpts.hint)
+      ? clickOpts.hint
+      : "相手の手札（非公開・上部「盾・相手手札公開」ONで表示）";
+    if (clickOpts && typeof clickOpts.onClick === "function") {
+      slot.onclick = () => clickOpts.onClick();
+    }
+    const back = document.createElement("div");
+    back.className = "card card-hidden-hand";
+    back.innerHTML = `<div class="hidden-hand-emblem">DM</div><div class="hidden-hand-sub">非公開</div>`;
+    slot.appendChild(back);
+    return slot;
+  }
   slot.className = `card-slot ${c.tapped ? "tapped" : ""} ${extraCls} ${dragCls}`.trim();
   if (clickOpts && clickOpts.hint) slot.title = clickOpts.hint;
   if (c && c.instance_id !== undefined && c.instance_id !== null) {

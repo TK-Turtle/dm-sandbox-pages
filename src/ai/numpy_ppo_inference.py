@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 import numpy as np
-from src.ai.ppo_agent import BATTLE_OBS_V3_DIM, LEGACY_288_OBS_DIM, OBS_VERSION_LEGACY_288, OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_V3, build_battle_action_mask, build_battle_action_mask_legacy_64, encode_battle_observation, encode_battle_observation_legacy_288, encode_battle_observation_v2, encode_battle_observation_v3
+from src.ai.ppo_agent import BATTLE_OBS_V3_DIM, BATTLE_OBS_V4_DIM, LEGACY_288_OBS_DIM, OBS_VERSION_LEGACY_288, OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_V3, OBS_VERSION_V4, build_battle_action_mask, build_battle_action_mask_legacy_64, encode_battle_observation, encode_battle_observation_legacy_288, encode_battle_observation_v2, encode_battle_observation_v3, encode_battle_observation_v4
 from src.env.observation import OBS_DIM
 from src.env.opponent_belief import BATTLE_OBS_V2_DIM, BATTLE_OBS_V3_EXT_DIM, encode_opponent_belief_extension_v3
 if TYPE_CHECKING:
@@ -132,6 +132,8 @@ class NumpyMaskablePPOAgent:
 
     @staticmethod
     def _infer_obs_version(obs_dim: int) -> str:
+        if obs_dim == BATTLE_OBS_V4_DIM:
+            return OBS_VERSION_V4
         if obs_dim == BATTLE_OBS_V3_DIM:
             return OBS_VERSION_V3
         if obs_dim == BATTLE_OBS_V3_EXT_DIM:
@@ -278,6 +280,8 @@ class NumpyMaskablePPOAgent:
         return (action_id, probs)
 
     def encode_engine_obs(self, engine: BattleEngine) -> np.ndarray:
+        if self.obs_version == OBS_VERSION_V4:
+            return encode_battle_observation_v4(engine)
         if self.obs_version == OBS_VERSION_V3:
             return encode_battle_observation_v3(engine)
         if self.obs_version == OBS_VERSION_V3_EXT:
