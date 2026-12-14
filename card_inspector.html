@@ -420,11 +420,40 @@
   .civ-dot {
     display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px;
   }
+  .deck-filter-btn {
+    background: #132238; border: 1px solid #30598a; color: #bfdbfe;
+    font-weight: 700; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .deck-filter-btn:hover { background: #1e3a5f; border-color: #60a5fa; }
+  .deck-filter-btn.active {
+    background: #2563eb; border-color: #93c5fd; color: #fff;
+    box-shadow: 0 0 0 1px rgba(147, 197, 253, 0.4);
+  }
   .deck-card-list { display: flex; flex-direction: column; gap: 4px; }
   .deck-item {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    background: #0d121d; border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
+    background: #0d121d; border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 8px 5px 0; overflow: hidden;
   }
+  .deck-item:hover { border-color: #475569; background: var(--panel-alt); }
+  .deck-item-civ { width: 5px; align-self: stretch; flex: 0 0 5px; }
+  .quick-deck-dock {
+    flex: 0 0 auto; border-top: 1px solid var(--border-strong);
+    background: #0d121d; display: flex; flex-direction: column;
+    max-height: 36vh;
+  }
+  .quick-deck-dock.hidden { display: none; }
+  .quick-deck-dock.collapsed { max-height: none; }
+  .quick-deck-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 12px; background: #111827; border-bottom: 1px solid var(--border);
+    cursor: pointer; user-select: none;
+  }
+  .quick-deck-dock.collapsed .quick-deck-header { border-bottom: none; }
+  .quick-deck-body {
+    overflow-y: auto; padding: 7px 10px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .quick-deck-dock.collapsed .quick-deck-body { display: none; }
   .deck-item-info {
     display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; flex: 1;
   }
@@ -567,6 +596,7 @@
           </select>
           <select id="deckFilter" class="filter-select" title="収録デッキ">
             <option value="all">全デッキ（指定なし）</option>
+            <option value="__in_deck__">🃏 構築中デッキに採用中</option>
             <option value="__area26__">環境デッキ採用 (area26_*)</option>
           </select>
           <select id="sortSelect" class="filter-select" title="並び替え">
@@ -580,8 +610,11 @@
         </div>
       </div>
       <div class="list-meta-bar">
-        <span id="resultCountLabel">0 件表示</span>
-        <span>カード選択で右ペインに実装詳細 / 右端の +/- で40枚デッキへ追加</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span id="resultCountLabel">0 件表示</span>
+          <button id="btnFilterInDeck" type="button" class="btn-sm deck-filter-btn" title="現在のデッキに追加したカードだけを表示・増減">🃏 デッキ採用中のみ (<span id="filterInDeckCount">0</span>/40)</button>
+        </div>
+        <span>カード選択で詳細 / +/- で増減</span>
       </div>
       <div class="card-list" id="cardList">
         <div class="empty-state">カードデータを読み込み中です...</div>
@@ -616,6 +649,28 @@
             <button id="btnClearDeck" class="btn-sm btn-danger">クリア</button>
           </div>
         </div>
+        <div class="section-box">
+          <div class="section-title">
+            <span>🃏 採用カード一覧（コスト順・ここで枚数増減）</span>
+            <span id="deckUniqueCount" style="color:var(--muted);font-weight:600;">0 種</span>
+          </div>
+          <div class="deck-card-list" id="deckCardList">
+            <div class="empty-state">左のカード一覧で「+」ボタンを押すか、上のプリセットからデッキを読み込んでください。</div>
+          </div>
+        </div>
+        <div class="section-box">
+          <div class="section-title"><span>サンドボックス対戦連携 &amp; エクスポート</span></div>
+          <div class="filter-row">
+            <button id="btnSendP0" class="btn-ok btn-sm" disabled>⚔️ P1(先攻)として保存して対戦</button>
+            <button id="btnSendP1" class="btn-primary btn-sm" disabled>⚔️ P2(後攻)として保存して対戦</button>
+          </div>
+          <div class="filter-row">
+            <button id="btnCopyDeckJson" class="btn-sm">📋 decks.json互換コピー</button>
+            <button id="btnDownloadDeckJson" class="btn-sm">💾 JSONダウンロード</button>
+            <button id="btnCopyDeckText" class="btn-sm">📝 テキスト一覧コピー</button>
+            <button id="btnImportDeckInline" class="btn-sm">📥 インポート</button>
+          </div>
+        </div>
         <div class="charts-grid">
           <div class="section-box">
             <div class="section-title">
@@ -633,27 +688,21 @@
             <div class="civ-legend" id="civLegend"></div>
           </div>
         </div>
-        <div class="section-box">
-          <div class="section-title"><span>サンドボックス対戦連携 &amp; エクスポート</span></div>
-          <div class="filter-row">
-            <button id="btnSendP0" class="btn-ok btn-sm" disabled>⚔️ P1(先攻)として保存して対戦</button>
-            <button id="btnSendP1" class="btn-primary btn-sm" disabled>⚔️ P2(後攻)として保存して対戦</button>
+      </div>
+      <div id="quickDeckDock" class="quick-deck-dock">
+        <div id="quickDeckHeader" class="quick-deck-header" title="クリックで開閉">
+          <div style="display:flex;align-items:center;gap:7px;">
+            <strong style="font-size:12px;color:#93c5fd;">🃏 デッキ採用カード</strong>
+            <span class="badge badge-blue" id="quickDeckCount">0/40</span>
+            <span style="font-size:11px;color:var(--muted);" id="quickDeckUnique">0 種</span>
           </div>
-          <div class="filter-row">
-            <button id="btnCopyDeckJson" class="btn-sm">📋 decks.json互換コピー</button>
-            <button id="btnDownloadDeckJson" class="btn-sm">💾 JSONダウンロード</button>
-            <button id="btnCopyDeckText" class="btn-sm">📝 テキスト一覧コピー</button>
-            <button id="btnImportDeckInline" class="btn-sm">📥 インポート</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="btnQuickDeckOpenBuilder" type="button" class="btn-sm btn-ghost">デッキビルダーを開く</button>
+            <button id="btnToggleQuickDeck" type="button" class="btn-sm btn-ghost">▼ 折りたたむ</button>
           </div>
         </div>
-        <div class="section-box" style="flex:1 1 auto;">
-          <div class="section-title">
-            <span>採用カード一覧（コスト順）</span>
-            <span id="deckUniqueCount" style="color:var(--muted);font-weight:600;">0 種</span>
-          </div>
-          <div class="deck-card-list" id="deckCardList">
-            <div class="empty-state">左のカード一覧で「+」ボタンを押すか、上のプリセットからデッキを読み込んでください。</div>
-          </div>
+        <div id="quickDeckList" class="quick-deck-body">
+          <div style="font-size:11.5px;color:var(--muted);text-align:center;padding:6px 0;">カードを追加するとここに一覧表示され、その場で枚数を増減できます。</div>
         </div>
       </div>
     </aside>
@@ -787,6 +836,8 @@ function switchTab(tabName) {
   });
   document.getElementById("tabInspector").classList.toggle("active", tabName === "inspector");
   document.getElementById("tabDeck").classList.toggle("active", tabName === "deck");
+  const dock = document.getElementById("quickDeckDock");
+  if (dock) dock.classList.toggle("hidden", tabName === "deck");
 }
 function renderSummary(summary) {
   const ratePct = (summary.fully_parsed_rate * 100).toFixed(1);
@@ -867,7 +918,9 @@ function applyFilters() {
     if (statusVal === "has_unparsed" && card.unparsed_count <= 0) return false;
     if (statusVal === "has_handler" && !card.has_custom_handler) return false;
     if (statusVal === "unparsed_no_handler" && !(card.unparsed_count > 0 && !card.has_custom_handler)) return false;
-    if (deckVal === "__area26__") {
+    if (deckVal === "__in_deck__") {
+      if ((STATE.deck.get(card.card_id) || 0) <= 0) return false;
+    } else if (deckVal === "__area26__") {
       if (!card.area26_decks || card.area26_decks.length === 0) return false;
     } else if (deckVal !== "all") {
       if (!card.decks || !card.decks.includes(deckVal)) return false;
@@ -882,6 +935,8 @@ function applyFilters() {
     if (sortVal === "name_asc") return a.name.localeCompare(b.name, "ja");
     return a.card_id.localeCompare(b.card_id);
   });
+  const btnInDeck = document.getElementById("btnFilterInDeck");
+  if (btnInDeck) btnInDeck.classList.toggle("active", deckVal === "__in_deck__");
   STATE.filtered = list;
   renderCardList();
 }
@@ -1068,7 +1123,13 @@ function renderInspector(card) {
           ${card.has_custom_handler ? `<span class="badge badge-purple">⚙️ 個別ハンドラあり</span>` : ""}
         </div>
         <div class="filter-row">
-          <button id="btnInspAddDeck" class="btn-sm btn-primary">+ デッキ追加 (現在 ${qty}枚)</button>
+          <div class="deck-qty-ctrl" style="background:#0d121d;border:1px solid var(--border);border-radius:6px;padding:2px 6px;">
+            <span style="font-size:11px;color:var(--muted);margin-right:2px;">デッキ:</span>
+            <button id="btnInspDecDeck" type="button" class="qty-btn" title="デッキから1枚減らす">−</button>
+            <span id="inspDeckQty" class="qty-num ${qty > 0 ? "nonzero" : ""}">${qty}</span>
+            <button id="btnInspAddDeck" type="button" class="qty-btn btn-primary" title="デッキに1枚追加">+</button>
+          </div>
+          <button id="btnInspOpenDeck" type="button" class="btn-sm">🃏 デッキ一覧 (${getDeckTotal()}/40)</button>
           <button id="btnCopyFeedback" class="btn-sm btn-warn">📋 修正フィードバック用コピー</button>
         </div>
       </div>
@@ -1124,9 +1185,14 @@ function renderInspector(card) {
     const text = buildFeedbackText(card);
     copyText(text, `《${card.name}》の修正フィードバック用テキストをコピーしました`);
   };
+  document.getElementById("btnInspDecDeck").onclick = () => {
+    adjustDeckCard(card.card_id, -1);
+  };
   document.getElementById("btnInspAddDeck").onclick = () => {
     adjustDeckCard(card.card_id, 1);
-    renderInspector(card);
+  };
+  document.getElementById("btnInspOpenDeck").onclick = () => {
+    switchTab("deck");
   };
   box.querySelectorAll("[data-jump-tag]").forEach(el => {
     el.addEventListener("click", (ev) => {
@@ -1158,6 +1224,24 @@ function adjustDeckCard(cardId, delta) {
   else STATE.deck.set(cardId, next);
   renderDeckPanel();
   updateListRowQty(cardId);
+  updateInspectorDeckQty(cardId);
+  const deckFilterEl = document.getElementById("deckFilter");
+  if (deckFilterEl && deckFilterEl.value === "__in_deck__") {
+    applyFilters();
+  }
+}
+function updateInspectorDeckQty(cardId) {
+  const total = getDeckTotal();
+  const openBtn = document.getElementById("btnInspOpenDeck");
+  if (openBtn) openBtn.textContent = `🃏 デッキ一覧 (${total}/40)`;
+  if (STATE.selectedCardId === cardId) {
+    const qtyEl = document.getElementById("inspDeckQty");
+    if (qtyEl) {
+      const qty = STATE.deck.get(cardId) || 0;
+      qtyEl.textContent = String(qty);
+      qtyEl.classList.toggle("nonzero", qty > 0);
+    }
+  }
 }
 function updateListRowQty(cardId) {
   const row = document.querySelector(`.card-row[data-card-id="${CSS.escape(cardId)}"]`);
@@ -1241,34 +1325,53 @@ function renderDeckPanel() {
       .map(([k, v]) => `<span><i class="civ-dot" style="background:${CIV_META[k].color};"></i>${CIV_META[k].ja} ${v}</span>`)
       .join("");
   }
-  const listEl = document.getElementById("deckCardList");
-  if (!entries.length) {
-    listEl.innerHTML = `<div class="empty-state">左のカード一覧で「+」ボタンを押すか、上のプリセットからデッキを読み込んでください。</div>`;
-    return;
-  }
+  const filterInDeckCount = document.getElementById("filterInDeckCount");
+  if (filterInDeckCount) filterInDeckCount.textContent = String(total);
+  const quickDeckCount = document.getElementById("quickDeckCount");
+  if (quickDeckCount) quickDeckCount.textContent = `${total}/40`;
+  const quickDeckUnique = document.getElementById("quickDeckUnique");
+  if (quickDeckUnique) quickDeckUnique.textContent = `${STATE.deck.size} 種`;
   entries.sort((a, b) => (a.card.cost - b.card.cost) || a.card.name.localeCompare(b.card.name, "ja"));
-  listEl.innerHTML = "";
-  for (const { card, cnt } of entries) {
+  const buildDeckItemRow = ({ card, cnt }) => {
     const item = document.createElement("div");
     item.className = "deck-item";
     item.innerHTML = `
+      <div class="deck-item-civ" style="background:${civGradient(card.civilizations)};"></div>
       <div class="deck-item-info" title="クリックで実装詳細を表示">
         <span class="badge badge-muted">${card.cost}</span>
         <span class="deck-item-name">${esc(card.name)}</span>
         <span style="font-size:10.5px;color:var(--muted);">(${esc(formatCivShort(card.civilizations))})</span>
       </div>
       <div class="deck-qty-ctrl">
-        <button type="button" class="qty-btn" data-d="-1">−</button>
+        <button type="button" class="qty-btn" data-d="-1" title="1枚減らす">−</button>
         <span class="qty-num nonzero">${cnt}</span>
-        <button type="button" class="qty-btn btn-primary" data-d="1">+</button>
-        <button type="button" class="qty-btn btn-danger" data-d="-99" title="削除">×</button>
+        <button type="button" class="qty-btn btn-primary" data-d="1" title="1枚増やす">+</button>
+        <button type="button" class="qty-btn btn-danger" data-d="-99" title="デッキから削除">×</button>
       </div>
     `;
     item.querySelector(".deck-item-info").onclick = () => selectCard(card.card_id);
     item.querySelectorAll("button[data-d]").forEach(btn => {
-      btn.onclick = () => adjustDeckCard(card.card_id, parseInt(btn.dataset.d, 10));
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        adjustDeckCard(card.card_id, parseInt(btn.dataset.d, 10));
+      };
     });
-    listEl.appendChild(item);
+    return item;
+  };
+  const listEl = document.getElementById("deckCardList");
+  const quickListEl = document.getElementById("quickDeckList");
+  if (!entries.length) {
+    listEl.innerHTML = `<div class="empty-state">左のカード一覧で「+」ボタンを押すか、上のプリセットからデッキを読み込んでください。</div>`;
+    if (quickListEl) {
+      quickListEl.innerHTML = `<div style="font-size:11.5px;color:var(--muted);text-align:center;padding:6px 0;">カードを追加するとここに一覧表示され、その場で枚数を増減できます。</div>`;
+    }
+    return;
+  }
+  listEl.innerHTML = "";
+  if (quickListEl) quickListEl.innerHTML = "";
+  for (const entry of entries) {
+    listEl.appendChild(buildDeckItemRow(entry));
+    if (quickListEl) quickListEl.appendChild(buildDeckItemRow(entry));
   }
 }
 function buildDecksJsonObject() {
@@ -1793,6 +1896,30 @@ function wireEvents() {
   });
   document.getElementById("tabBtnInspector").onclick = () => switchTab("inspector");
   document.getElementById("tabBtnDeck").onclick = () => switchTab("deck");
+  document.getElementById("btnFilterInDeck").onclick = () => {
+    const sel = document.getElementById("deckFilter");
+    sel.value = sel.value === "__in_deck__" ? "all" : "__in_deck__";
+    applyFilters();
+  };
+  const toggleQuickDock = () => {
+    const dock = document.getElementById("quickDeckDock");
+    const btn = document.getElementById("btnToggleQuickDeck");
+    if (!dock || !btn) return;
+    const isCollapsed = dock.classList.toggle("collapsed");
+    btn.textContent = isCollapsed ? "▲ 展開" : "▼ 折りたたむ";
+  };
+  document.getElementById("quickDeckHeader").onclick = (ev) => {
+    if (ev.target.closest("button")) return;
+    toggleQuickDock();
+  };
+  document.getElementById("btnToggleQuickDeck").onclick = (ev) => {
+    ev.stopPropagation();
+    toggleQuickDock();
+  };
+  document.getElementById("btnQuickDeckOpenBuilder").onclick = (ev) => {
+    ev.stopPropagation();
+    switchTab("deck");
+  };
   document.getElementById("mainTabCards").onclick = () => switchMainView("cards");
   document.getElementById("mainTabTags").onclick = () => switchMainView("tags");
   let tagSearchTimer = null;
@@ -1819,7 +1946,8 @@ function wireEvents() {
   document.getElementById("btnClearDeck").onclick = () => {
     STATE.deck.clear();
     renderDeckPanel();
-    renderCardList();
+    if (STATE.selectedCardId) updateInspectorDeckQty(STATE.selectedCardId);
+    applyFilters();
     showToast("デッキをクリアしました");
   };
   document.getElementById("btnSendP0").onclick = () => sendDeckToSandbox(0);

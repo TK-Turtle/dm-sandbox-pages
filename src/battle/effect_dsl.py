@@ -118,6 +118,7 @@ class EffectAction:
     civ_filter: Civ = Civ.NONE
     non_evo_only: bool = False
     tapped_only: bool = False
+    any_player_target: bool = False
 
 @dataclass(frozen=True)
 class CardEffectSpec:
@@ -704,8 +705,12 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
     if 'エレメントを' in sentence and 'マナゾーンに置' in sentence and ('相手の' not in sentence):
         m_cnt = _COUNT_ENTITY_RE.search(sentence)
         cnt = int(m_cnt.group(1)) if m_cnt else 1
+        f07 = dict(flags)
+        f07['element_target'] = True
+        if '自分の' not in sentence:
+            f07['any_player_target'] = True
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='SEND_OPP_TO_MANA', count=cnt, max_cost=_extract_max_cost(sentence), **flags))
+            found.append(EffectAction(trigger=trig, op='SEND_OPP_TO_MANA', count=cnt, max_cost=_extract_max_cost(sentence), **f07))
         return found
     if ('墓地またはマナゾーンから' in sentence or 'マナゾーンから' in sentence) and ('出す' in sentence or '出してもよい' in sentence):
         m_cnt = _COUNT_ENTITY_RE.search(sentence)
