@@ -1604,7 +1604,9 @@
       "evo_civs": [],
       "ddd_cost": null,
       "ddd_civs": [],
-      "super_soul_x_ids": [],
+      "super_soul_x_ids": [
+        "ssx_cost_protection"
+      ],
       "super_soul_x_icons": [],
       "base_soul_icons": [],
       "is_boost_card": false,

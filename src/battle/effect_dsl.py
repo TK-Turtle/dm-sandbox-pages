@@ -44,10 +44,10 @@ _FLIP_MANA_FD_RE = re.compile('自分のマナゾーンにあるカードを(\\d
 _MANA_TO_GRAVE_SELF_RE = re.compile('カードを(\\d+)枚、自分のマナゾーンから墓地に置')
 _NEXT_CREATURE_DISCOUNT_RE = re.compile('このターン、次に召喚する自分のクリーチャーのコストを(\\d+)少なくする')
 _RE_OPTIONAL = re.compile('(?<!同じものを選ん)(?:してもよい|てもよい|でもよい)(?:。|$)')
-_RE_NON_ACTION_OPTIONAL = re.compile('(?:進化|かわりに|支払って|入れ替えてもよい)')
+_RE_NON_ACTION_OPTIONAL = re.compile('(?:^(?:G-NEO|超無限G-NEO|超無限|NEO|スター|S-MAX|墓地|手札|マナ)?進化[：:]|かわりに|支払って(?:召喚|唱え|実行)|入れ替えてもよい)')
 _RE_UP_TO = re.compile('(?:\\d+(?:枚|体|つ|回)まで(?!しか)|最大\\d+(?:枚|体|つ|回)|好きな(?:数|枚数))')
-_RE_REQ_PREV_SUCCESS = re.compile('(?:^(?:そうしたら|そうして)|(?:^|、)こうして)')
-_RE_REQ_PREV_FAIL = re.compile('^そうしなければ')
+_RE_REQ_PREV_SUCCESS = re.compile('(?:^|、)(?:そうしたら|そうして|こうして)')
+_RE_REQ_PREV_FAIL = re.compile('(?:^|、)そうしなければ')
 _RE_MODE_HEADER = re.compile('(?:次の中から(\\d+)回選ぶ|次のうちいずれか(\\d+)つを選ぶ)')
 _RE_MODE_REPEAT = re.compile('同じものを選んでもよい')
 _JP_CIV_MAP: dict[str, Civ] = {'光': Civ.LIGHT, '水': Civ.WATER, '闇': Civ.DARKNESS, '火': Civ.FIRE, '自然': Civ.NATURE}
@@ -55,7 +55,7 @@ _DRAW_RE = re.compile('(?:カードを(\\d+)枚(?:まで)?引|(\\d+)枚(?:まで
 _MANA_BOOST_RE = re.compile('山札の上から(\\d+)枚(?:を)?([^。]*?)マナゾーンに置')
 _MILL_RE = re.compile('山札の上から(\\d+)枚(?:を)?(?:[^。]*?)墓地に置')
 _ADD_SHIELD_RE = re.compile('(?:山札の上から(\\d+)枚(?:を)?[^。]*?シールド(?:化|ゾーンに置|[^。]*?下に置|[^。]*?上に[^。]*?置)|シールド・プラス)')
-_DISCARD_OPP_RE = re.compile('(?:相手の手札を(\\d+)枚([^。]*?)捨てさせ|相手の手札をすべて捨てさせ|相手は(?:自身の)?手札を(\\d+)枚(?:選び、)?捨てる|各プレイヤーは(?:自身の|自分の)?手札を(\\d+)枚捨てる)')
+_DISCARD_OPP_RE = re.compile('(?:相手の手札を(\\d+)枚([^。]*?)捨てさせ|相手の手札をすべて捨てさせ|相手の手札を見て(\\d+)枚(?:まで)?選び、捨てさせ|相手は(?:自身の)?手札を(\\d+)枚(?:選び、)?捨てる|各プレイヤーは(?:自身の|自分の)?手札を(\\d+)枚捨てる)')
 _DISCARD_SELF_RE = re.compile('自分の手札を(\\d+)枚(?:まで)?(?:選び、)?捨て')
 _LOOK_TOP_RE = re.compile('山札の上から(\\d+)枚(?:を)?(?:見|表向きに)(.*)')
 _PICK_N_RE = re.compile('(\\d+)(?:枚|体|つ)(?:まで)?(?:を)?手札に加え')
@@ -1216,15 +1216,17 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
             found.append(EffectAction(trigger=trig, op='ADD_SHIELD', count=cnt, **flags))
     m_disc = _DISCARD_OPP_RE.search(sentence)
     if m_disc:
-        if 'すべて捨てさせ' in m_disc.group(0):
+        seg_disc = m_disc.group(0)
+        peeping = '手札を見' in seg_disc
+        if 'すべて捨てさせ' in seg_disc:
             cnt = 5
             rand_disc = True
         else:
-            raw_n = m_disc.group(1) or m_disc.group(3) or m_disc.group(4)
+            raw_n = m_disc.group(1) or m_disc.group(3) or m_disc.group(4) or m_disc.group(5)
             cnt = max(1, min(5, int(raw_n))) if raw_n else 1
-            rand_disc = '見ないで' in (m_disc.group(2) or '') or m_disc.group(1) is not None
+            rand_disc = not peeping and ('見ないで' in (m_disc.group(2) or '') or m_disc.group(1) is not None)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='DISCARD_OPP', count=cnt, random_discard=rand_disc, **flags))
+            found.append(EffectAction(trigger=trig, op='DISCARD_OPP', count=cnt, random_discard=rand_disc, filter_kind='PEEPING' if peeping else 'ANY', **flags))
     m_rg = _RECOVER_GRAVE_RE.search(sentence)
     if m_rg:
         seg = m_rg.group(0)
@@ -1378,6 +1380,8 @@ def _parse_actions_from_clause(clause_clean: str, triggers: list[str]) -> list[E
 
 def _parse_actions_from_clause_inner(clause_clean: str, triggers: list[str]) -> list[EffectAction]:
     if not triggers:
+        return []
+    if any((tok in clause_clean for tok in ('支払ってこの呪文を唱えてもよい', '支払って召喚してもよい', '支払って実行してもよい', 'コストを支払う代わりに', 'コストを支払うかわりに'))):
         return []
     found: list[EffectAction] = []
     clause_is_fr = 'ファイナル革命' in clause_clean
