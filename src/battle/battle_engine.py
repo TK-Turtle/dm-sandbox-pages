@@ -9,7 +9,7 @@ from src.engine.models import CIV_LABEL_SHORT, CIV_ORDER, CardDef, CardInstance,
 from src.engine.state import DEFAULT_CARDS_PATH, DEFAULT_DECKS_PATH, MAX_BZ_SLOTS
 _HANDCRAFTED_ON_ATTACK_IDS: frozenset[str] = frozenset({'golgy_oger', 'ja_red', 'jado_redzone', 'genesis_golphan', 'admiral_alegre'})
 _HANDCRAFTED_ON_ATTACK_END_IDS: frozenset[str] = frozenset({'dias_z', 'dm25rp3_s11', 'dagura_japanikan', 'dm26rp1_s009'})
-_HANDCRAFTED_ON_DESTROY_IDS: frozenset[str] = frozenset({'top_gija', 'time_changer'})
+_HANDCRAFTED_ON_DESTROY_IDS: frozenset[str] = frozenset({'top_gija', 'time_changer', 'canzone'})
 _HANDCRAFTED_ON_TURN_END_IDS: frozenset[str] = frozenset({'time_changer', 'ja_gantei', 'dm25rp1_s06'})
 _HANDCRAFTED_ON_OPP_TURN_END_IDS: frozenset[str] = frozenset({'pp_p'})
 DIMENSION_CELL_IDS: tuple[str, ...] = ('dm26rp4_sp002', 'dm26rp4_sp003', 'dm26rp4_sp004', 'dm26rp4_sp005')
@@ -1808,6 +1808,10 @@ class BattleEngine:
                     pulled = owner.deck.pop(0)
                     owner.hand.append(pulled)
                     st.event_log.append(f'  -> ～西方より来る激流の竜騎公～効果: 山札の上《{pulled.name}》（コスト{cd.cost} > 手札{hand_n}）を実行せず手札に加えた')
+        elif trig.trigger_type == 'CANZONE_ON_DESTROY':
+            under_uids = list(trig.payload.get('under_uids') or [])
+            if under_uids:
+                self._open_canzone_on_destroy_choice(owner, trig.source_card, under_uids, return_phase=ret_phase)
         elif trig.trigger_type == 'DRACHE_TUCK_TAMASEED':
             tama_stk = owner.find_stack(trig.source_stack_id) if trig.source_stack_id is not None else None
             if tama_stk is not None and tama_stk in owner.battle_zone:
@@ -2522,6 +2526,36 @@ class BattleEngine:
             for rem in pc.pool:
                 if rem is not chosen:
                     me.deck.append(rem)
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'CANZONE_ON_DESTROY':
+            under_uids = set(pc.meta.get('under_uids') or [])
+            moved_u = [c for c in me.graveyard if c.uid in under_uids]
+            if act['kind'] == 'PASS' or not moved_u:
+                st.event_log.append(f'  -> カンツォーネ破壊時: 下にあったカードを墓地に置いたままにする')
+                self._finish_effect_choice(pc)
+                return
+            modes = list(pc.meta.get('canzone_modes') or [])
+            chosen_mode = modes[act['index']] if act['index'] < len(modes) else 'SHIELDIZE'
+            names_str = '・'.join((f'《{u.name}》' for u in moved_u))
+            if chosen_mode == 'UNDER_CREATURE':
+                tid = pc.target_instance_ids[act['index']]
+                host = me.find_stack(tid) if tid is not None else None
+                if host is not None and host in me.battle_zone:
+                    for u in moved_u:
+                        me.graveyard.remove(u)
+                        u.tapped = False
+                    host.add_under_cards(moved_u)
+                    st.event_log.append(f'  -> カンツォーネ破壊時: 下にあった{len(moved_u)}枚（{names_str}）を《{host.top_card.name}》の下へ（構成:{host.total_cards}枚）')
+                else:
+                    st.event_log.append('  -> カンツォーネ破壊時: 対象のクリーチャーが場から離れたため墓地に留まった')
+            else:
+                for u in moved_u:
+                    me.graveyard.remove(u)
+                    u.tapped = False
+                    me.shields.append(u)
+                    me.face_up_shield_uids.add(u.uid)
+                st.event_log.append(f'  -> カンツォーネ破壊時: 下にあった{len(moved_u)}枚（{names_str}）を表向きのシールドとしてシールド化')
             self._finish_effect_choice(pc)
             return
         if effect_id == 'CANZONE_CHOKON_RAID':
@@ -4509,6 +4543,25 @@ class BattleEngine:
             return
         self._resolve_attack_end(attacker_player, attacker)
 
+    def _open_canzone_on_destroy_choice(self, owner: PlayerZoneState, source_card: CardInstance, under_uids: list[int], *, return_phase: str) -> bool:
+        uid_set = set(under_uids)
+        moved_u = [u for u in owner.graveyard if u.uid in uid_set]
+        if not moved_u:
+            return False
+        names_str = '・'.join((f'《{u.name}》' for u in moved_u))
+        neo_hosts = [s for s in owner.battle_zone if not s.is_sealed and s.is_creature and (s.top_card.card_def.is_neo_creature() or s.is_evolution)]
+        cands: list[CardInstance] = [moved_u[0]]
+        tids: list[int | None] = [None]
+        labels: list[str] = [f'[表向きシールド化] {names_str} を表向きの1つのシールドにする']
+        modes: list[str] = ['SHIELDIZE']
+        for host in neo_hosts:
+            cands.append(host.top_card)
+            tids.append(host.instance_id)
+            labels.append(f'[クリーチャーの下へ] 《{host.top_card.name}》（構成:{host.total_cards}枚）の下に置く')
+            modes.append('UNDER_CREATURE')
+        self._open_effect_choice(PendingChoice(effect_id='CANZONE_ON_DESTROY', choice_kind='CHOOSE_CARD', source_card_name=source_card.name, prompt=f'カンツォーネ破壊時：下にあった{len(moved_u)}枚（{names_str}）をどうしますか？', candidates=cands, target_instance_ids=tids, candidate_labels=labels, allow_pass=True, pass_label='墓地に置いたままにする（置かない）', return_phase=return_phase, meta={'under_uids': [u.uid for u in moved_u], 'canzone_modes': modes}, owner_id=owner.player_id, return_decision_player=self.state.decision_player))
+        return True
+
     def _destroy_stack(self, owner: PlayerZoneState, stack: ElementStack, *, defer_triggers: bool=False, ignore_opp_leave_immunity: bool=False) -> None:
         if not ignore_opp_leave_immunity and self._has_leave_immunity(owner, stack):
             self.state.event_log.append(f'  -> コハク耐性: {stack.top_card.name} は場を離れない')
@@ -4665,20 +4718,11 @@ class BattleEngine:
                         owner.hand.append(u)
                 self.state.event_log.append(f'  -> 時空の工兵破壊時: 下のカード {len(under)} 枚を手札へ回収')
             elif canonical_card_id(top.card_id) == 'canzone' and under:
-                neo_hosts = [s for s in owner.battle_zone if not s.is_sealed and (s.top_card.card_def.is_neo_creature() or s.is_evolution)]
-                moved_u = [u for u in under if u in owner.graveyard]
-                for u in moved_u:
-                    owner.graveyard.remove(u)
-                    u.tapped = False
-                if neo_hosts and moved_u:
-                    host = neo_hosts[0]
-                    host.under_cards.extend(moved_u)
-                    self.state.event_log.append(f'  -> カンツォーネ破壊時: 下にあった{len(moved_u)}枚を《{host.top_card.name}》の下へ')
-                elif moved_u:
-                    for u in moved_u:
-                        owner.shields.append(u)
-                        owner.face_up_shield_uids.add(u.uid)
-                    self.state.event_log.append(f'  -> カンツォーネ破壊時: 下にあった{len(moved_u)}枚を表向きシールド化')
+                under_uids = [u.uid for u in under]
+                if not defer_triggers and self.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+                    self._open_canzone_on_destroy_choice(owner, top, under_uids, return_phase=self.state.phase)
+                else:
+                    self._enqueue_trigger(owner_id=owner.player_id, trigger_type='CANZONE_ON_DESTROY', source_card=top, source_stack_id=None, payload={'under_uids': under_uids})
             elif canonical_card_id(top.card_id) not in _HANDCRAFTED_ON_DESTROY_IDS:
                 if defer_triggers:
                     self._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_DESTROY', source_card=top, source_stack_id=None, payload={'was_hyper': was_hyper})
