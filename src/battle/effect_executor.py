@@ -145,7 +145,7 @@ def _deploy_creature_with_evo_or_neo_choice(engine: BattleEngine, owner: PlayerZ
 def _open_deck_bottom_order_choice(engine: BattleEngine, me: PlayerZoneState, source_name: str, cards: list[CardInstance], *, return_phase: str, return_decision_player: int | None, resume_meta: dict[str, Any] | None=None, allow_interactive: bool=True, prev_succeeded: bool=True, bottom_any_order: bool=False) -> bool:
     if not cards:
         return False
-    if not bottom_any_order or len(cards) == 1 or (not allow_interactive):
+    if not bottom_any_order or len(cards) <= 1 or len({c.card_id for c in cards}) < 2 or (not allow_interactive):
         for c in cards:
             c.tapped = False
             me.deck.append(c)
@@ -1971,10 +1971,9 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
             else:
                 prev_succeeded = False
     elif effect_id == 'AUTO_DSL_CHOKON_RAID':
+        rem_for_bottom: list[CardInstance] = []
         if act['kind'] == 'PASS':
-            for rem in pc.pool:
-                rem.tapped = False
-                me.deck.append(rem)
+            rem_for_bottom = list(pc.pool)
             st.event_log.append(f'  -> 超魂レイド({pc.source_card_name}): 下に置かず{len(pc.pool)}枚すべて山札の下へ')
             prev_succeeded = False
         else:
@@ -1984,18 +1983,15 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
             if target_stack is not None:
                 chosen.tapped = False
                 target_stack.add_under_cards([chosen])
-                for rem in pc.pool:
-                    if rem is not chosen:
-                        rem.tapped = False
-                        me.deck.append(rem)
-                st.event_log.append(f'  -> 超魂レイド({pc.source_card_name}): 《{chosen.name}》を下に置き、残り{max(0, len(pc.pool) - 1)}枚を山札の下へ（構成:{target_stack.total_cards}枚）')
+                rem_for_bottom = [rem for rem in pc.pool if rem is not chosen]
+                st.event_log.append(f'  -> 超魂レイド({pc.source_card_name}): 《{chosen.name}》を下に置き、残り{len(rem_for_bottom)}枚を山札の下へ（構成:{target_stack.total_cards}枚）')
                 prev_succeeded = True
             else:
-                for rem in pc.pool:
-                    rem.tapped = False
-                    me.deck.append(rem)
+                rem_for_bottom = list(pc.pool)
                 st.event_log.append(f'  -> 超魂レイド({pc.source_card_name}): 対象クリーチャーが場から離れたためすべて山札の下へ')
                 prev_succeeded = False
+        if rem_for_bottom and _open_deck_bottom_order_choice(engine, me, pc.source_card_name, rem_for_bottom, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_meta=pc.meta, prev_succeeded=prev_succeeded, bottom_any_order=True):
+            return
     elif effect_id == 'AUTO_DSL_LOOK_TOP_ADD_HAND':
         if act['kind'] == 'PASS':
             st.event_log.append(f'  -> {pc.source_card_name}効果: 加えず山札の下へ戻した')

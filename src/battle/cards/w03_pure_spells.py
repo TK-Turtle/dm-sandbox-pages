@@ -741,19 +741,6 @@ def _apply_stack_action(engine: BattleEngine, caster: PlayerZoneState, opp: Play
         ctx[str(p['store_stack_key'])] = (target_owner.player_id, stack.instance_id)
     if op == 'DESTROY':
         engine._destroy_stack(target_owner, stack)
-        _dod_map = getattr(st, 'w03_dodonga_sst_turn_by_player', None) or {}
-        _dod_active = bool(ctx.get('sst_dodonga_active')) or _dod_map.get(caster.player_id) == st.global_turn
-        if _dod_active and target_owner.player_id != caster.player_id and (stack not in target_owner.battle_zone):
-            if not ctx.get('allow_interactive', True):
-                if opp.shields:
-                    sh = opp.shields.pop(0)
-                    opp.face_up_shield_uids.discard(sh.uid)
-                    sh.tapped = False
-                    opp.graveyard.append(sh)
-                    engine._on_cards_put_to_grave(opp, [sh])
-                    st.event_log.append(f'  -> ドドンガ轟キャイエス({{xB}}): 相手シールド《{sh.name}》を墓地へ')
-            else:
-                ctx['_dodonga_pending_burn'] = int(ctx.get('_dodonga_pending_burn', 0)) + 1
     elif op == 'BOUNCE':
         _move_stack_to_hand(engine, target_owner, stack, reason)
     elif op == 'MANA':
@@ -803,19 +790,6 @@ def _apply_stack_action(engine: BattleEngine, caster: PlayerZoneState, opp: Play
         if p.get('on_break_shieldize'):
             setattr(stack, 'w03_on_break_shieldize_turn', st.global_turn)
         engine._check_state_based_actions()
-        _dod_map = getattr(st, 'w03_dodonga_sst_turn_by_player', None) or {}
-        _dod_active = bool(ctx.get('sst_dodonga_active')) or _dod_map.get(caster.player_id) == st.global_turn
-        if _dod_active and target_owner.player_id != caster.player_id and (stack not in target_owner.battle_zone):
-            if not ctx.get('allow_interactive', True):
-                if opp.shields:
-                    sh = opp.shields.pop(0)
-                    opp.face_up_shield_uids.discard(sh.uid)
-                    sh.tapped = False
-                    opp.graveyard.append(sh)
-                    engine._on_cards_put_to_grave(opp, [sh])
-                    st.event_log.append(f'  -> ドドンガ轟キャイエス({{xB}}): 相手シールド《{sh.name}》を墓地へ')
-            else:
-                ctx['_dodonga_pending_burn'] = int(ctx.get('_dodonga_pending_burn', 0)) + 1
     elif op in ('DECK_TOP_OR_BOTTOM', 'DECK_TOP_OR_BOTTOM_OPP_CHOOSE'):
         _move_stack_to_deck(engine, target_owner, stack, top=bool(p.get('top', False)), reason=reason)
 
@@ -1163,7 +1137,8 @@ def _res_play_free_pick(engine, caster, me, opp, sc, pc, act, hdata, q, ctx) -> 
         if budget is not None:
             p2['total_cost_budget'] = int(budget) - eff_cost
         q.insert(0, ('PLAY_FREE', p2))
-    if not as_sp and c.card_def.card_type == CardType.CREATURE and _maybe_open_neo_evo_choice(engine, caster, sc, c, z, p, q, ctx):
+    non_evo_only = p.get('kind') in ('NON_EVO_CREATURE', 'LIGHT_NON_EVO_DRAGON')
+    if not as_sp and (not non_evo_only) and (c.card_def.card_type == CardType.CREATURE) and _maybe_open_neo_evo_choice(engine, caster, sc, c, z, p, q, ctx):
         return True
     st_el = _play_free_card(engine, caster, c, z, spell_to_deck_bottom=bool(p.get('spell_to_deck_bottom', False)), grant_sa=bool(p.get('grant_sa', False)), grant_blocker=bool(p.get('grant_blocker', False)), grant_blocker_mode=str(p.get('grant_blocker_mode', '')), eot_destroy=bool(p.get('eot_destroy', False)), eot_mana=bool(p.get('eot_mana', False)), as_spell_side=as_sp)
     if st_el is not None and p.get('store_stack_key'):
@@ -1291,13 +1266,9 @@ def _res_look_top_pick(engine, caster, me, opp, sc, pc, act, hdata, q, ctx) -> b
         if next_cands:
             return _open_w03_choice(engine, caster, sc, choice_kind='CARD', prompt=f"{(sc.name if sc else '呪文')}: 続けてカードを選んでください（残り{rem}枚）", candidates=next_cands, labels=[f'[選択] {c.name}（コスト{c.card_def.cost}）' for c in next_cands], allow_pass=bool(p.get('optional', False)), handler_key='LOOK_TOP_PICK', handler_data={'pool': pool, 'picked': picked, 'remaining': rem, 'mode': mode, 'params': p}, queue=q, ctx=ctx)
     if mode == 'PICK1_DRAGON_OR_NEO_BZ_REST_BOTTOM' and picked:
-        _dispose_cards(engine, caster, pool, 'BOTTOM')
         chosen = picked[0]
         opts = {'grant_blocker_mode': 'THIS_TURN', 'grant_sa': True, 'eot_mana': True}
-        if _maybe_open_neo_evo_choice(engine, caster, sc, chosen, 'DECK', opts, q, ctx):
-            return True
-        _play_free_card(engine, caster, chosen, 'DECK', grant_blocker_mode='THIS_TURN', grant_sa=True, eot_mana=True)
-        return False
+        return _open_bottom_order_choice(engine, caster, sc, pool, q, ctx, after_deploy={'card': chosen, 'opts': opts})
     if mode in ('PICK1_HAND_REST_BOTTOM', 'PICK1_CREATURE_HAND_REST_BOTTOM', 'CREATURES_TO_HAND_REST_BOTTOM') and len(pool) >= 2 and ctx.get('allow_interactive', True):
         if picked and p.get('store_picked_key'):
             ctx[str(p['store_picked_key'])] = picked[0]
