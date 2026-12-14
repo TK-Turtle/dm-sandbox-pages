@@ -103,6 +103,13 @@ class CardDef:
     def is_neo_creature(self) -> bool:
         return self.is_neo or self.is_g_neo or self.is_s_neo_grave
 
+    def is_pure_evolution(self) -> bool:
+        if self.card_type != CardType.CREATURE or self.is_neo_creature():
+            return False
+        if self.evo_civs != Civ.NONE:
+            return True
+        return bool('■進化：' in self.text or self.text.startswith('進化：') or '\n進化：' in self.text)
+
     def is_multicolor(self) -> bool:
         return civ_count(self.civs) >= 2
 
@@ -114,7 +121,7 @@ class CardDef:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CardDef:
-        return cls(card_id=data['card_id'], numeric_id=int(data['numeric_id']), name=data['name'], card_type=CardType(data['card_type']), civs=civs_from_codes(data.get('civs', [])), cost=int(data['cost']), power=int(data.get('power', 0)), breakers=int(data.get('breakers', 0)), races=tuple(data.get('races', [])), is_neo=bool(data.get('is_neo', False)), is_g_neo=bool(data.get('is_g_neo', False)), is_s_neo_grave=bool(data.get('is_s_neo_grave', False)), is_dream=bool(data.get('is_dream', False)), has_sinkarize=bool(data.get('has_sinkarize', False)), has_sa=bool(data.get('has_sa', False)), has_mf=bool(data.get('has_mf', False)), is_blocker=bool(data.get('is_blocker', False)), evo_civs=civs_from_codes(data.get('evo_civs', [])), ddd_cost=int(data['ddd_cost']) if data.get('ddd_cost') is not None else None, ddd_civs=civs_from_codes(data.get('ddd_civs', [])), super_soul_x_ids=tuple(data.get('super_soul_x_ids', [])), super_soul_x_icons=tuple(data.get('super_soul_x_icons', [])), base_soul_icons=tuple(data.get('base_soul_icons', [])), is_boost_card=bool(data.get('is_boost_card', False)), is_key_card=bool(data.get('is_key_card', False)), text=str(data.get('text', '')))
+        return cls(card_id=data['card_id'], numeric_id=int(data['numeric_id']), name=data['name'], card_type=CardType(data['card_type']), civs=civs_from_codes(data.get('civs', [])), cost=int(data['cost']), power=int(data.get('power', 0)), breakers=int(data.get('breakers', 0)), races=tuple(data.get('races', [])), is_neo=bool(data.get('is_neo', False)), is_g_neo=bool(data.get('is_g_neo', False)), is_s_neo_grave=bool(data.get('is_s_neo_grave', False)), is_dream=bool(data.get('is_dream', False)), has_sinkarize=bool(data.get('has_sinkarize', False)), has_sa=bool(data.get('has_sa', False)), has_mf=bool(data.get('has_mf', False)), is_blocker=bool(data.get('is_blocker', False)), evo_civs=civs_from_codes(data.get('evo_civs', [])), ddd_cost=int(data['ddd_cost']) if data.get('ddd_cost') is not None else None, ddd_civs=civs_from_codes(data.get('ddd_civs', [])), super_soul_x_ids=tuple(data.get('super_soul_x_ids', [])), super_soul_x_icons=tuple(data.get('super_soul_x_icons', [])), base_soul_icons=tuple(data.get('base_soul_icons', [])), is_boost_card=bool(data.get('is_boost_card', False)), is_key_card=bool(data.get('is_key_card', False)), text=str(data.get('text', '')), spell_side_name=str(data.get('spell_side_name', '')), spell_side_cost=int(data['spell_side_cost']) if data.get('spell_side_cost') is not None else None, spell_side_civs=civs_from_codes(data.get('spell_side_civs', [])), spell_side_text=str(data.get('spell_side_text', '')), hyper_power=int(data['hyper_power']) if data.get('hyper_power') is not None else None, hyper_text=str(data.get('hyper_text', '')))
 
 @dataclass
 class CardInstance:
@@ -163,6 +170,10 @@ class ElementStack:
     original_card_def: CardDef | None = None
     memotta_linked_shield_uid: int | None = None
     granted_blocker: bool = False
+    granted_mf_until_turn: int = -1
+    granted_slayer_until_turn: int = -1
+    granted_unblockable_until_turn: int = -1
+    granted_win_all_battles_until_turn: int = -1
     granted_untap_eot: bool = False
     used_shield_leave_turn: int = -1
 
@@ -222,7 +233,18 @@ class ElementStack:
     def can_be_evolved_on(self, evo_card: CardDef) -> bool:
         if not (self.is_creature or self.top_card.card_def.has_sinkarize):
             return False
-        return evo_card.evo_civs == Civ.NONE or bool(self.top_card.card_def.civs & evo_card.evo_civs)
+        if evo_card.evo_civs != Civ.NONE and (not bool(self.top_card.card_def.civs & evo_card.evo_civs)):
+            return False
+        import re as _re
+        m_race = _re.search('(?:G-NEO|S-NEO|NEO)?進化：([^。\\n（）()]+?)(?:・)?クリーチャー', evo_card.text)
+        if m_race:
+            cond = m_race.group(1)
+            stripped = _re.sub('[光水闇火自然、・またはの]', '', cond).strip()
+            if stripped and '自分' not in stripped and ('相手' not in stripped) and ('コスト' not in stripped):
+                tokens = [t.strip() for t in _re.split('[、・]|または', stripped) if t.strip()]
+                if tokens and (not any((tok in r for r in self.top_card.card_def.races for tok in tokens))):
+                    return False
+        return True
 
     def raw_power(self) -> int:
         return self.top_card.card_def.power + self.power_mod_turn
