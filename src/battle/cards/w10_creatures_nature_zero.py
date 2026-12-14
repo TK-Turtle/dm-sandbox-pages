@@ -115,7 +115,62 @@ def _detach_cross_gears(engine: 'BattleEngine', owner: 'PlayerZoneState', stack:
             engine.state.event_log.append(f'  -> クロスギア(CR 303.5): 《{g.top_card.name}》は未クロス状態で場に残る')
 
 def _should_open_replace_choice(engine: 'BattleEngine') -> bool:
-    return bool(getattr(engine.state, 'interactive_replacements', False))
+    return engine.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER')
+
+def _capture_active_leave_ctx(engine: 'BattleEngine') -> dict[str, Any]:
+    raw = getattr(engine.state, '_w07_active_leave_ctx', None) or getattr(engine.state, '_active_leave_ctx', None)
+    return dict(raw) if isinstance(raw, dict) else {'kind': 'DESTROY'}
+
+def _reapply_w10_leave_after_pass(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, leave_ctx: dict[str, Any] | None) -> None:
+    if target not in owner.battle_zone:
+        return
+    ctx = leave_ctx if isinstance(leave_ctx, dict) else {}
+    kind = str(ctx.get('kind', 'DESTROY')).upper()
+    if kind in ('BOUNCE', 'HAND'):
+        engine._restore_copied_card(target)
+        owner.battle_zone.remove(target)
+        owner.cannot_leave_until.pop(target.instance_id, None)
+        _detach_cross_gears(engine, owner, target)
+        for c in target.all_cards():
+            c.tapped = False
+            owner.hand.append(c)
+        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=target.top_card, source_stack_id=target.instance_id)
+    elif kind == 'MANA':
+        engine._restore_copied_card(target)
+        owner.battle_zone.remove(target)
+        owner.cannot_leave_until.pop(target.instance_id, None)
+        _detach_cross_gears(engine, owner, target)
+        for c in target.all_cards():
+            c.tapped = False
+            engine._put_to_mana(owner, c)
+        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=target.top_card, source_stack_id=target.instance_id)
+    elif kind in ('DECK', 'DECK_BOTTOM', 'DECK_TOP'):
+        engine._restore_copied_card(target)
+        owner.battle_zone.remove(target)
+        owner.cannot_leave_until.pop(target.instance_id, None)
+        _detach_cross_gears(engine, owner, target)
+        to_top = bool(ctx.get('to_top', False)) or kind == 'DECK_TOP'
+        for c in target.all_cards():
+            c.tapped = False
+            if to_top:
+                owner.deck.insert(0, c)
+            else:
+                owner.deck.append(c)
+        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=target.top_card, source_stack_id=target.instance_id)
+    elif kind == 'SHIELD':
+        engine._restore_copied_card(target)
+        owner.battle_zone.remove(target)
+        owner.cannot_leave_until.pop(target.instance_id, None)
+        _detach_cross_gears(engine, owner, target)
+        face_up = bool(ctx.get('face_up', False))
+        for c in target.all_cards():
+            c.tapped = False
+            owner.shields.append(c)
+            if face_up:
+                owner.face_up_shield_uids.add(c.uid)
+        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=target.top_card, source_stack_id=target.instance_id)
+    else:
+        engine._destroy_stack(owner, target)
 
 def _resolve_mana_put_card(owner: 'PlayerZoneState', ctx: dict[str, Any]) -> CardInstance | None:
     mana_owner_id = ctx.get('mana_owner_id')
@@ -131,23 +186,25 @@ def _resolve_mana_put_card(owner: 'PlayerZoneState', ctx: dict[str, Any]) -> Car
     return owner.mana_zone[-1] if owner.mana_zone else None
 
 def _power_gachinko_judge(engine: 'BattleEngine', owner: 'PlayerZoneState', opp: 'PlayerZoneState', source_name: str) -> bool:
-    if owner.deck:
+    my_revealed = bool(owner.deck)
+    opp_revealed = bool(opp.deck)
+    if my_revealed:
         my_c = owner.deck.pop(0)
         owner.deck.append(my_c)
         my_pw = int(my_c.card_def.power or 0) if my_c.card_def.card_type == CardType.CREATURE else 0
         my_lbl = f'《{my_c.name}》({my_pw})'
     else:
         my_pw = 0
-        my_lbl = '(山札0枚:0)'
-    if opp.deck:
+        my_lbl = '(山札0枚:表向き不可)'
+    if opp_revealed:
         opp_c = opp.deck.pop(0)
         opp.deck.append(opp_c)
         opp_pw = int(opp_c.card_def.power or 0) if opp_c.card_def.card_type == CardType.CREATURE else 0
         opp_lbl = f'《{opp_c.name}》({opp_pw})'
     else:
         opp_pw = 0
-        opp_lbl = '(山札0枚:0)'
-    won = my_pw >= opp_pw
+        opp_lbl = '(山札0枚:表向き不可)'
+    won = my_revealed and (not opp_revealed or my_pw >= opp_pw)
     engine.state.event_log.append(f"  -> パワー・ガチンコ・ジャッジ({source_name}): {owner.name}{my_lbl} vs {opp.name}{opp_lbl} -> {('勝利' if won else '敗北')}")
     return won
 
@@ -855,7 +912,7 @@ def _million_vegeta_leave_replace(engine: 'BattleEngine', owner: 'PlayerZoneStat
     if stack.instance_id in declined_ids:
         return False
     if _should_open_replace_choice(engine):
-        _open_choice(engine, owner.player_id, 'W10_MILLION_VEGETA_REPLACE', 'CARD', hook_stack.top_card.name, f'暴龍のT ミリオンベジータ置換: 《{stack.top_card.name}》を守るため墓地に置くマナを選んでください（1/3枚目・任意）', candidates=list(owner.mana_zone), allow_pass=True, pass_label='置換しない（離れさせる）', meta={'target_stack_id': stack.instance_id, 'picked_uids': [], 'remaining': 3})
+        _open_choice(engine, owner.player_id, 'W10_MILLION_VEGETA_REPLACE', 'CARD', hook_stack.top_card.name, f'暴龍のT ミリオンベジータ置換: 《{stack.top_card.name}》を守るため墓地に置くマナを選んでください（1/3枚目・任意）', candidates=list(owner.mana_zone), allow_pass=True, pass_label='置換しない（離れさせる）', meta={'target_stack_id': stack.instance_id, 'picked_uids': [], 'remaining': 3, 'leave_ctx': _capture_active_leave_ctx(engine)})
         return True
     ordered = sorted(owner.mana_zone, key=lambda c: (not c.tapped, c.card_def.cost))
     to_drop = ordered[:3]
@@ -881,7 +938,7 @@ def _million_vegeta_replace_choice(engine: 'BattleEngine', me: 'PlayerZoneState'
                 setattr(engine.state, '_w10_mv_declined_stack_ids', declined)
             declined.add(tgt.instance_id)
             try:
-                engine._destroy_stack(me, tgt)
+                _reapply_w10_leave_after_pass(engine, me, tgt, pc.meta.get('leave_ctx'))
             finally:
                 declined.discard(tgt.instance_id)
         engine._finish_effect_choice(pc)
@@ -1086,7 +1143,7 @@ def _yupibukka_saber_multicolor(engine: 'BattleEngine', owner: 'PlayerZoneState'
     if stack.instance_id in guard or hook_stack.instance_id in guard:
         return False
     if _should_open_replace_choice(engine):
-        _open_choice(engine, owner.player_id, 'W10_YUPIBUKKA_SABER', 'MODE', hook_stack.top_card.name, f'セイバー：多色エレメント — 《{stack.top_card.name}》のかわりに《{hook_stack.top_card.name}》を破壊しますか？', candidate_labels=[f'かわりに《{hook_stack.top_card.name}》を破壊する', '破壊しない'], allow_pass=False, meta={'target_stack_id': stack.instance_id, 'hook_stack_id': hook_stack.instance_id})
+        _open_choice(engine, owner.player_id, 'W10_YUPIBUKKA_SABER', 'MODE', hook_stack.top_card.name, f'セイバー：多色エレメント — 《{stack.top_card.name}》のかわりに《{hook_stack.top_card.name}》を破壊しますか？', candidate_labels=[f'かわりに《{hook_stack.top_card.name}》を破壊する', '破壊しない'], allow_pass=True, pass_label='破壊しない', meta={'target_stack_id': stack.instance_id, 'hook_stack_id': hook_stack.instance_id})
         return True
     guard_set = getattr(engine.state, '_w10_saber_guard_ids', None)
     if guard_set is None:
@@ -1107,7 +1164,7 @@ def _yupibukka_saber_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 
     if guard_set is None:
         guard_set = set()
         setattr(engine.state, '_w10_saber_guard_ids', guard_set)
-    if int(act.get('index', 1)) == 0 and hs is not None:
+    if not _is_pass_act(act) and int(act.get('index', 1)) == 0 and (hs is not None):
         guard_set.add(hs.instance_id)
         try:
             engine._destroy_stack(me, hs, defer_triggers=True)
@@ -1202,7 +1259,7 @@ def _aqrotation_on_destroy_replace(engine: 'BattleEngine', owner: 'PlayerZoneSta
     if stack.instance_id in declined:
         return False
     if _should_open_replace_choice(engine):
-        _open_choice(engine, owner.player_id, 'W10_AQROTATION_REPLACE', 'MODE', stack.top_card.name, f'AQrotation置換: 《{stack.top_card.name}》を墓地のかわりにマナゾーンに置きますか？', candidate_labels=['マナゾーンに置く', '墓地に置く'], allow_pass=False, meta={'stack_id': stack.instance_id})
+        _open_choice(engine, owner.player_id, 'W10_AQROTATION_REPLACE', 'MODE', stack.top_card.name, f'AQrotation置換: 《{stack.top_card.name}》を墓地のかわりにマナゾーンに置きますか？', candidate_labels=['マナゾーンに置く', '墓地に置く'], allow_pass=True, pass_label='墓地に置く', meta={'stack_id': stack.instance_id})
         return True
     engine._restore_copied_card(stack)
     owner.battle_zone.remove(stack)
@@ -1217,7 +1274,7 @@ def _aqrotation_on_destroy_replace(engine: 'BattleEngine', owner: 'PlayerZoneSta
 def _aqrotation_replace_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
     st_obj = _find_stack_by_id(me, pc.meta.get('stack_id'))
     if st_obj is not None:
-        if int(act.get('index', 1)) == 0:
+        if not _is_pass_act(act) and int(act.get('index', 1)) == 0:
             engine._restore_copied_card(st_obj)
             me.battle_zone.remove(st_obj)
             me.cannot_leave_until.pop(st_obj.instance_id, None)
@@ -1474,7 +1531,25 @@ def _yupi_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: Card
 def mark_yupi_cost_reduction_used(engine: 'BattleEngine', hook_stack: ElementStack, owner_id: int) -> bool:
     return mark_once_per_turn(engine, hook_stack, owner_id, 'w10_yupi_cost_mod')
 register_spec_override('dm25rp1_076', lambda cd, sp: patch_spec(sp, guard_strike=True, actions=()), workstream=WS)
+
+def _yupi_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if source_stack is None or source_stack.is_sealed:
+        return True
+    if getattr(engine.state, '_w10_yupi_decline', False):
+        return True
+    if source_stack.used_once_per_turn.get('w10_yupi_cost_mod') == engine.state.global_turn:
+        return True
+    if ctx.get('paid_mana') is False:
+        return True
+    played_id = ctx.get('played_stack_id')
+    played_st = _find_stack_by_id(owner, played_id) if played_id is not None else None
+    if played_st is None or played_st is source_stack:
+        return True
+    if played_st.top_card.card_def.card_type == CardType.CREATURE and bool(played_st.top_card.card_def.civs & (Civ.LIGHT | Civ.FIRE | Civ.NATURE)):
+        mark_yupi_cost_reduction_used(engine, source_stack, owner.player_id)
+    return True
 register_static_hook('dm25rp1_076', 'COST_MOD', _yupi_cost_mod, workstream=WS)
+register_trigger_handler('dm25rp1_076', 'ON_ALLY_PLAY', _yupi_on_ally_play, workstream=WS)
 
 def _kris_tabla_eternal_k_replace(engine: 'BattleEngine', owner: 'PlayerZoneState', stack: ElementStack, hook_stack: ElementStack | None) -> bool:
     if hook_stack is None or stack is not hook_stack or stack not in owner.battle_zone:
@@ -1488,7 +1563,7 @@ def _kris_tabla_eternal_k_replace(engine: 'BattleEngine', owner: 'PlayerZoneStat
     if stack.instance_id in declined:
         return False
     if _should_open_replace_choice(engine):
-        _open_choice(engine, owner.player_id, 'W10_KRIS_TABLA_ETERNAL_K', 'CARD', stack.top_card.name, f'エターナル・Κ置換: 表向きにする裏向きマナを選んでください（1/3枚目・任意）', candidates=face_down, allow_pass=True, pass_label='置換しない（離れさせる）', meta={'stack_id': stack.instance_id, 'picked_uids': [], 'remaining': 3})
+        _open_choice(engine, owner.player_id, 'W10_KRIS_TABLA_ETERNAL_K', 'CARD', stack.top_card.name, f'エターナル・Κ置換: 表向きにする裏向きマナを選んでください（1/3枚目・任意）', candidates=face_down, allow_pass=True, pass_label='置換しない（離れさせる）', meta={'stack_id': stack.instance_id, 'picked_uids': [], 'remaining': 3, 'leave_ctx': _capture_active_leave_ctx(engine)})
         return True
     for mc in face_down[:3]:
         owner.face_down_mana_uids.discard(mc.uid)
@@ -1508,7 +1583,7 @@ def _kris_tabla_eternal_k_choice(engine: 'BattleEngine', me: 'PlayerZoneState', 
                 setattr(engine.state, '_w10_ek_declined_ids', declined)
             declined.add(st_obj.instance_id)
             try:
-                engine._destroy_stack(me, st_obj)
+                _reapply_w10_leave_after_pass(engine, me, st_obj, pc.meta.get('leave_ctx'))
             finally:
                 declined.discard(st_obj.instance_id)
         engine._finish_effect_choice(pc)
@@ -1585,7 +1660,7 @@ def _golf_on_destroy_replace(engine: 'BattleEngine', owner: 'PlayerZoneState', s
     if stack.instance_id in declined:
         return False
     if _should_open_replace_choice(engine):
-        _open_choice(engine, owner.player_id, 'W10_GOLF_REPLACE', 'CARD', stack.top_card.name, f'ゴルフ＝ゴルファンタジスタ置換: 墓地に置くマナを選んでください（1/5枚目・任意）', candidates=list(owner.mana_zone), allow_pass=True, pass_label='置換しない（離れさせる）', meta={'mode': 'LEAVE', 'stack_id': stack.instance_id, 'picked_uids': [], 'remaining': 5})
+        _open_choice(engine, owner.player_id, 'W10_GOLF_REPLACE', 'CARD', stack.top_card.name, f'ゴルフ＝ゴルファンタジスタ置換: 墓地に置くマナを選んでください（1/5枚目・任意）', candidates=list(owner.mana_zone), allow_pass=True, pass_label='置換しない（離れさせる）', meta={'mode': 'LEAVE', 'stack_id': stack.instance_id, 'picked_uids': [], 'remaining': 5, 'leave_ctx': _capture_active_leave_ctx(engine)})
         return True
     return _golf_drop_5_mana(engine, owner, f'《{stack.top_card.name}》は場にとどまる')
 
@@ -1614,7 +1689,7 @@ def _golf_replace_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Pl
                     setattr(engine.state, '_w10_golf_declined_ids', declined)
                 declined.add(st_obj.instance_id)
                 try:
-                    engine._destroy_stack(me, st_obj)
+                    _reapply_w10_leave_after_pass(engine, me, st_obj, pc.meta.get('leave_ctx'))
                 finally:
                     declined.discard(st_obj.instance_id)
         else:

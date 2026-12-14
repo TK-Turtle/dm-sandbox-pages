@@ -2,6 +2,7 @@ from __future__ import annotations
 import random
 from typing import TYPE_CHECKING, Any
 from src.battle.battle_state import PendingChoice
+from src.engine.state import MAX_BZ_SLOTS
 from src.battle.cards.registry import mark_once_per_turn, patch_spec, register_card_meta, register_choice_handler, register_replacement_hook, register_spec_override, register_static_hook, register_trigger_handler
 from src.battle.effect_dsl import EffectAction
 from src.battle.effect_executor import _execute_free_card, execute_triggered_effects, get_compiled_spec
@@ -1767,7 +1768,7 @@ def _scar_command_sa(engine: 'BattleEngine', player: 'PlayerZoneState', target: 
 def _scar_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if not owner.deck:
         return True
-    if ctx.get('allow_interactive'):
+    if ctx.get('allow_interactive', True):
         return _open_choice(engine, owner.player_id, 'W06_SCAR_MILL', 'MODE', '傷だらけの革命 スカーレッドゾーン', '山札の上から3枚を墓地に置きますか？', candidate_labels=['3枚墓地に置く', '置かない'], allow_pass=False, ctx=ctx)
     _mill_cards(engine, owner, 3)
     return True
@@ -1787,13 +1788,15 @@ def _scar_on_grave_put(engine: 'BattleEngine', owner: 'PlayerZoneState', source_
         card_uids = [ctx['card_uid']]
     if not card_uids:
         return True
+    if not engine._can_player_play_creature(owner):
+        return True
     uid_set = set(card_uids)
-    cands = [c for c in owner.graveyard if c.uid in uid_set and c.card_def.card_type == CardType.CREATURE and (c.card_def.cost <= 5)]
+    cands = [c for c in owner.graveyard if c.uid in uid_set and c.card_def.card_type == CardType.CREATURE and (c.card_def.cost <= 5) and (len(owner.battle_zone) < MAX_BZ_SLOTS or bool(engine._find_neo_evo_targets(owner, c.card_def)))]
     if not cands:
         return True
     if _has_used_once_per_turn(engine, source_stack, owner.player_id, 'scar_grave_revive'):
         return True
-    if ctx.get('allow_interactive'):
+    if ctx.get('allow_interactive', True):
         return _open_choice(engine, owner.player_id, 'W06_SCAR_REVIVE', 'CARD', '傷だらけの革命 スカーレッドゾーン', '墓地に置かれたコスト5以下のクリーチャーを出す（ターン1回・スキップ可）', candidates=cands, allow_pass=True, ctx=ctx, meta={'source_stack_id': source_stack.instance_id if source_stack is not None else None})
     if not mark_once_per_turn(engine, source_stack, owner.player_id, 'scar_grave_revive'):
         return True
@@ -2186,11 +2189,41 @@ def _nibaiken_madness(engine: 'BattleEngine', player: 'PlayerZoneState', card: C
         return False
     if card not in player.hand or not engine._can_player_play_creature(player):
         return False
+    declined: set[int] = getattr(engine.state, '_w06_nibaiken_declined_uids', set())
+    if card.uid in declined:
+        return False
+    if engine.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+        _open_choice(engine, player.player_id, 'W06_NIBAIKEN_MADNESS', 'MODE', '斬隠将撃龍ニバイケン', 'マッドネス置換：手札から捨てられるかわりに《斬隠将撃龍ニバイケン》をバトルゾーンに出しますか？', candidates=[card], candidate_labels=['墓地に置くかわりに出す', '墓地に置く'], allow_pass=True, pass_label='墓地に置く', meta={'owner_id': player.player_id, 'card_uid': card.uid})
+        return True
     player.hand.remove(card)
     st = _deploy_from_zone(engine, player, card, from_zone='HAND', restore_zone='HAND')
     if st is None:
         return False
     engine.state.event_log.append('  -> マッドネス置換: 《斬隠将撃龍ニバイケン》を墓地のかわりにバトルゾーンへ')
+    return True
+
+def _nibaiken_madness_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    owner = engine.state.players[int(pc.meta.get('owner_id', me.player_id))]
+    card_uid = pc.meta.get('card_uid')
+    card = next((c for c in owner.hand if c.uid == card_uid), None)
+    use_madness = not _is_pass(act) and int(act.get('index', 1)) == 0
+    if card is not None:
+        if use_madness and engine._can_player_play_creature(owner):
+            owner.hand.remove(card)
+            st = _deploy_from_zone(engine, owner, card, from_zone='HAND', restore_zone='HAND')
+            if st is not None:
+                engine.state.event_log.append('  -> マッドネス置換: 《斬隠将撃龍ニバイケン》を墓地のかわりにバトルゾーンへ')
+        else:
+            declined = getattr(engine.state, '_w06_nibaiken_declined_uids', None)
+            if declined is None:
+                declined = set()
+                setattr(engine.state, '_w06_nibaiken_declined_uids', declined)
+            declined.add(card.uid)
+            try:
+                _discard_card(engine, owner, card)
+            finally:
+                declined.discard(card.uid)
+    engine._finish_effect_choice(pc)
     return True
 _MADNESS_HANDLERS.setdefault('dm26rp1_s011', []).append(_nibaiken_madness)
 
@@ -2246,6 +2279,7 @@ register_trigger_handler('dm26rp1_s011', 'ON_TAP', _nibaiken_on_tap, workstream=
 register_choice_handler('W06_NIBAIKEN_BATTLE', _nibaiken_battle_choice)
 register_choice_handler('W06_NIBAIKEN_OPT_DRAW', _nibaiken_opt_draw_choice)
 register_choice_handler('W06_NIBAIKEN_DISC', _nibaiken_disc_choice)
+register_choice_handler('W06_NIBAIKEN_MADNESS', _nibaiken_madness_choice)
 register_spec_override('dm26rp1_007', lambda cd, sp: patch_spec(sp, blocker=True, breakers=2, actions=()), workstream=WS)
 
 def _romanov4_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -2463,10 +2497,56 @@ register_spec_override('dm25rp3_025', lambda cd, sp: patch_spec(sp, shield_trigg
 def _gigajig_destroy_replace(engine: 'BattleEngine', owner: 'PlayerZoneState', stack: ElementStack, h_stack: ElementStack) -> bool:
     if stack is not h_stack or len(owner.graveyard) < 3:
         return False
+    if getattr(stack, '_w06_gigajig_declining', False):
+        setattr(stack, '_w06_gigajig_declining', False)
+        return False
+    if engine.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+        _open_choice(engine, owner.player_id, 'W06_GIGAJIG_REPL', 'CARD', 'ギガジグアプ', 'ギガジグアプ置換：破壊のかわりに山札の下に置く墓地のカードを選ぶ（1/3枚目・スキップで破壊）', candidates=list(owner.graveyard), allow_pass=True, pass_label='破壊を受け入れる', meta={'stack_id': stack.instance_id, 'picked_uids': [], 'remaining': 3})
+        return True
     moved = [owner.graveyard.pop() for _ in range(3)]
+    for c in moved:
+        c.tapped = False
     owner.deck.extend(moved)
     engine.state.event_log.append('  -> ギガジグアプ置換: 墓地3枚を山札の下に置き破壊を回避')
     _gigajig_on_grave_leave(engine, owner, stack.top_card, stack, {'allow_interactive': False})
+    return True
+
+def _gigajig_repl_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    sid = pc.meta.get('stack_id')
+    st = me.find_stack(sid) if sid is not None else None
+    if _is_pass(act):
+        if st is not None:
+            setattr(st, '_w06_gigajig_declining', True)
+            engine._destroy_stack(me, st)
+            setattr(st, '_w06_gigajig_declining', False)
+        engine._finish_effect_choice(pc)
+        return True
+    picked_uids: list[int] = list(pc.meta.get('picked_uids', []))
+    rem = int(pc.meta.get('remaining', 3))
+    idx = int(act.get('index', 0))
+    if 0 <= idx < len(pc.candidates):
+        picked_uids.append(pc.candidates[idx].uid)
+        rem -= 1
+    if rem > 0:
+        avail = [c for c in me.graveyard if c.uid not in picked_uids]
+        if len(avail) >= rem:
+            _open_choice(engine, me.player_id, 'W06_GIGAJIG_REPL', 'CARD', 'ギガジグアプ', f'ギガジグアプ置換：山札の下に置く墓地のカードを選ぶ（{4 - rem}/3枚目）', candidates=avail, allow_pass=False, ctx={'return_phase': pc.return_phase, 'return_decision_player': pc.return_decision_player}, meta={'stack_id': sid, 'picked_uids': picked_uids, 'remaining': rem})
+            return True
+    moved: list[CardInstance] = []
+    for uid in picked_uids:
+        c = next((x for x in me.graveyard if x.uid == uid), None)
+        if c is not None:
+            me.graveyard.remove(c)
+            c.tapped = False
+            me.deck.append(c)
+            moved.append(c)
+    if moved:
+        engine.state.event_log.append(f'  -> ギガジグアプ置換: 墓地{len(moved)}枚を山札の下に置き破壊を回避')
+        if st is not None:
+            _gigajig_on_grave_leave(engine, me, st.top_card, st, {'allow_interactive': True, 'grave_owner_id': me.player_id, 'return_phase': pc.return_phase, 'return_decision_player': pc.return_decision_player})
+            if engine.state.pending_choice is not None and engine.state.pending_choice.effect_id == 'W06_GIGAJIG_LOCK':
+                return True
+    engine._finish_effect_choice(pc)
     return True
 
 def _gigajig_on_grave_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -2502,6 +2582,7 @@ register_trigger_handler('dm25rp3_025', 'ON_GRAVE_LEAVE', _gigajig_on_grave_leav
 register_static_hook('dm25rp3_025', 'CAN_ATTACK', _w06_cant_atk_blk_hook, workstream=WS)
 register_static_hook('dm25rp3_025', 'CAN_BLOCK', _w06_cant_atk_blk_hook, workstream=WS)
 register_choice_handler('W06_GIGAJIG_LOCK', _gigajig_lock_choice)
+register_choice_handler('W06_GIGAJIG_REPL', _gigajig_repl_choice)
 register_spec_override('dm25rp2_048', lambda cd, sp: patch_spec(sp, blocker=True, actions=()), workstream=WS)
 
 def _dmc_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:

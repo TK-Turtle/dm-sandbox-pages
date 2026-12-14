@@ -275,14 +275,14 @@ def _on_apnap_discard(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Playe
         engine._on_cards_put_to_grave(ap, [ap_card])
         engine._on_opp_cards_discarded(nap, ap, [ap_card])
         for s in list(nap.battle_zone):
-            if not s.is_sealed and s.is_creature and (s.top_card.card_id == 'dm26rp4_s004') and (ap_card.card_def.card_type != CardType.SPELL):
+            if not s.is_sealed and s.is_creature and (s.top_card.card_id == 'dm26rp4_s004'):
                 engine._enqueue_trigger(owner_id=nap.player_id, trigger_type='ON_OPP_DISCARD', source_card=s.top_card, source_stack_id=s.instance_id, payload={'discarded_uid': ap_card.uid})
         _enqueue_self_discarded_card_triggers(engine, ap, [ap_card])
     if nap_card is not None:
         engine._on_cards_put_to_grave(nap, [nap_card])
         engine._on_opp_cards_discarded(ap, nap, [nap_card])
         for s in list(ap.battle_zone):
-            if not s.is_sealed and s.is_creature and (s.top_card.card_id == 'dm26rp4_s004') and (nap_card.card_def.card_type != CardType.SPELL):
+            if not s.is_sealed and s.is_creature and (s.top_card.card_id == 'dm26rp4_s004'):
                 engine._enqueue_trigger(owner_id=ap.player_id, trigger_type='ON_OPP_DISCARD', source_card=s.top_card, source_stack_id=s.instance_id, payload={'discarded_uid': nap_card.uid})
         _enqueue_self_discarded_card_triggers(engine, nap, [nap_card])
     engine._finish_effect_choice(pc)
@@ -1099,8 +1099,8 @@ def _saturnjo_saber_repl(engine: 'BattleEngine', owner: 'PlayerZoneState', targe
     declined: set[int] = getattr(engine.state, '_w08_saber_declined_ids', set())
     if target.instance_id in declined:
         return False
-    if getattr(engine.state, 'interactive_replacements', False) and engine.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
-        _open_choice(engine, owner.player_id, 'W08_SATURNJO_SABER_CHOICE', 'MODE', '看護妖精サートゥルジョー', f'セイバー：多色エレメント：《{target.top_card.name}》のかわりに《看護妖精サートゥルジョー》を破壊してもよい', candidate_labels=['かわりに破壊する（セイバー）', '破壊しない'], allow_pass=False, meta={'owner_id': owner.player_id, 'target_id': target.instance_id, 'h_stack_id': h_stack.instance_id})
+    if engine.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+        _open_choice(engine, owner.player_id, 'W08_SATURNJO_SABER_CHOICE', 'MODE', '看護妖精サートゥルジョー', f'セイバー：多色エレメント：《{target.top_card.name}》のかわりに《看護妖精サートゥルジョー》を破壊してもよい', candidate_labels=['かわりに破壊する（セイバー）', '破壊しない'], allow_pass=True, pass_label='破壊しない', meta={'owner_id': owner.player_id, 'target_id': target.instance_id, 'h_stack_id': h_stack.instance_id})
         return True
     engine._destroy_stack(owner, h_stack)
     if h_stack in owner.battle_zone:
@@ -1113,7 +1113,8 @@ def _on_saturnjo_saber_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp
     target = _find_stack(owner, pc.meta['target_id'])
     h_stack = _find_stack(owner, pc.meta['h_stack_id'])
     engine._finish_effect_choice(pc)
-    if int(act['index']) == 0 and h_stack is not None and (h_stack in owner.battle_zone):
+    use_saber = (act.get('kind') != 'PASS' and act.get('action') != 'PASS') and int(act.get('index', 1)) == 0
+    if use_saber and h_stack is not None and (h_stack in owner.battle_zone):
         engine._destroy_stack(owner, h_stack)
         if h_stack not in owner.battle_zone:
             engine.state.event_log.append(f"  -> セイバー：多色エレメント(看護妖精サートゥルジョー): 《{(target.top_card.name if target else '')}》のかわりに破壊された")
@@ -1125,7 +1126,7 @@ def _on_saturnjo_saber_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp
             setattr(engine.state, '_w08_saber_declined_ids', declined)
         declined.add(target.instance_id)
         try:
-            engine._destroy_stack(owner, target)
+            _reapply_w08_leave_after_pass(engine, owner, target, pc.meta.get('leave_ctx'))
         finally:
             declined.discard(target.instance_id)
     return True
@@ -1454,6 +1455,57 @@ def _abyssgard_on_break(engine: 'BattleEngine', owner: 'PlayerZoneState', source
         return True
     return _open_choice(engine, owner.player_id, 'W08_REVIVE_CREATURE_FROM_GRAVE', 'CARD', 'アビスガルド＝ジャシン帝', 'コスト5以下のアビスを1つ、自分の墓地から出してもよい（相手プレイヤー攻撃可・ターン終了時山札下）', candidates=cands, candidate_labels=[f'[蘇生] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=True, pass_label='出さない', ctx=ctx, meta={'owner_id': owner.player_id, 'attack_player_this_turn': True, 'deck_bottom_at_eot': True})
 
+def _capture_active_leave_ctx(engine: 'BattleEngine') -> dict[str, Any]:
+    raw = getattr(engine.state, '_w07_active_leave_ctx', None) or getattr(engine.state, '_active_leave_ctx', None)
+    return dict(raw) if isinstance(raw, dict) else {'kind': 'DESTROY'}
+
+def _reapply_w08_leave_after_pass(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, leave_ctx: dict[str, Any] | None) -> None:
+    if target not in owner.battle_zone:
+        return
+    ctx = leave_ctx if isinstance(leave_ctx, dict) else {}
+    kind = str(ctx.get('kind', 'DESTROY')).upper()
+    if kind in ('BOUNCE', 'HAND'):
+        engine._restore_copied_card(target)
+        owner.battle_zone.remove(target)
+        owner.cannot_leave_until.pop(target.instance_id, None)
+        for c in target.all_cards():
+            c.tapped = False
+            owner.hand.append(c)
+        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=target.top_card, source_stack_id=target.instance_id)
+    elif kind == 'MANA':
+        engine._restore_copied_card(target)
+        owner.battle_zone.remove(target)
+        owner.cannot_leave_until.pop(target.instance_id, None)
+        for c in target.all_cards():
+            c.tapped = False
+            engine._put_to_mana(owner, c)
+        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=target.top_card, source_stack_id=target.instance_id)
+    elif kind in ('DECK', 'DECK_BOTTOM', 'DECK_TOP'):
+        engine._restore_copied_card(target)
+        owner.battle_zone.remove(target)
+        owner.cannot_leave_until.pop(target.instance_id, None)
+        to_top = bool(ctx.get('to_top', False)) or kind == 'DECK_TOP'
+        for c in target.all_cards():
+            c.tapped = False
+            if to_top:
+                owner.deck.insert(0, c)
+            else:
+                owner.deck.append(c)
+        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=target.top_card, source_stack_id=target.instance_id)
+    elif kind == 'SHIELD':
+        engine._restore_copied_card(target)
+        owner.battle_zone.remove(target)
+        owner.cannot_leave_until.pop(target.instance_id, None)
+        face_up = bool(ctx.get('face_up', False))
+        for c in target.all_cards():
+            c.tapped = False
+            owner.shields.append(c)
+            if face_up:
+                owner.face_up_shield_uids.add(c.uid)
+        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=target.top_card, source_stack_id=target.instance_id)
+    else:
+        engine._destroy_stack(owner, target)
+
 def _abyssgard_leave_repl(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, h_stack: ElementStack | None) -> bool:
     if h_stack is None or h_stack not in owner.battle_zone:
         return False
@@ -1464,7 +1516,7 @@ def _abyssgard_leave_repl(engine: 'BattleEngine', owner: 'PlayerZoneState', targ
         return False
     if engine.state.phase in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
         return False
-    _open_choice(engine, owner.player_id, 'W08_ABYSSGARD_LEAVE_REPL', 'CARD', 'アビスガルド＝ジャシン帝', f'《{target.top_card.name}》が離れるかわりに捨てる手札を選ぶ（1枚目／2枚）', candidates=list(owner.hand), candidate_labels=[f'[捨てる 1/2] {c.name}' for c in owner.hand], allow_pass=True, pass_label='捨てない（離れる）', meta={'owner_id': owner.player_id, 'target_id': target.instance_id, 'step': 1})
+    _open_choice(engine, owner.player_id, 'W08_ABYSSGARD_LEAVE_REPL', 'CARD', 'アビスガルド＝ジャシン帝', f'《{target.top_card.name}》が離れるかわりに捨てる手札を選ぶ（1枚目／2枚）', candidates=list(owner.hand), candidate_labels=[f'[捨てる 1/2] {c.name}' for c in owner.hand], allow_pass=True, pass_label='捨てない（離れる）', meta={'owner_id': owner.player_id, 'target_id': target.instance_id, 'step': 1, 'leave_ctx': _capture_active_leave_ctx(engine)})
     return True
 
 def _on_abyssgard_leave_repl(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
@@ -1479,7 +1531,7 @@ def _on_abyssgard_leave_repl(engine: 'BattleEngine', me: 'PlayerZoneState', opp:
                 setattr(engine.state, '_w08_abyssgard_declined_ids', declined)
             declined.add(target.instance_id)
             try:
-                engine._destroy_stack(owner, target)
+                _reapply_w08_leave_after_pass(engine, owner, target, pc.meta.get('leave_ctx'))
             finally:
                 declined.discard(target.instance_id)
         return True
@@ -1569,8 +1621,8 @@ def _abysshel_leave_repl(engine: 'BattleEngine', owner: 'PlayerZoneState', targe
     other_abysses = [s for s in list(owner.battle_zone) if s is not h_stack and (not s.is_sealed) and _is_abyss(s.top_card.card_def)]
     if not other_abysses:
         return False
-    if (len(other_abysses) >= 2 or getattr(engine.state, 'interactive_replacements', False)) and engine.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
-        _open_choice(engine, owner.player_id, 'W08_ABYSSHEL_LEAVE_REPL', 'STACK', '深淵女帝 アビスヘル＝ナーヴィ', '離れるかわりに破壊する他のアビスを1つ選んでもよい', candidates=[s.top_card for s in other_abysses], target_instance_ids=[s.instance_id for s in other_abysses], candidate_labels=[f'[身代わり破壊] {s.top_card.name}' for s in other_abysses], allow_pass=True, pass_label='破壊しない（離れる）', meta={'owner_id': owner.player_id, 'target_id': target.instance_id})
+    if engine.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+        _open_choice(engine, owner.player_id, 'W08_ABYSSHEL_LEAVE_REPL', 'STACK', '深淵女帝 アビスヘル＝ナーヴィ', '離れるかわりに破壊する他のアビスを1つ選んでもよい', candidates=[s.top_card for s in other_abysses], target_instance_ids=[s.instance_id for s in other_abysses], candidate_labels=[f'[身代わり破壊] {s.top_card.name}' for s in other_abysses], allow_pass=True, pass_label='破壊しない（離れる）', meta={'owner_id': owner.player_id, 'target_id': target.instance_id, 'leave_ctx': _capture_active_leave_ctx(engine)})
         return True
     other_abyss = other_abysses[0]
     engine._destroy_stack(owner, other_abyss)
@@ -1599,7 +1651,7 @@ def _on_abysshel_leave_repl(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 
             setattr(engine.state, '_w08_abysshel_declined_ids', declined)
         declined.add(target.instance_id)
         try:
-            engine._destroy_stack(owner, target)
+            _reapply_w08_leave_after_pass(engine, owner, target, pc.meta.get('leave_ctx'))
         finally:
             declined.discard(target.instance_id)
     return True

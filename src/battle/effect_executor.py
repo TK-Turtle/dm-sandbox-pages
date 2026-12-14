@@ -2,7 +2,7 @@ from __future__ import annotations
 from dataclasses import replace
 import random
 from typing import TYPE_CHECKING, Any
-from src.battle.battle_state import PendingChoice, PlayerZoneState
+from src.battle.battle_state import PendingChoice, PlayerZoneState, canonical_card_id
 from src.battle.cards.registry import apply_spec_overrides, get_trigger_handler
 from src.battle.effect_dsl import CardEffectSpec, EffectAction, compile_card_effect_spec
 from src.engine.models import CardDef, CardInstance, CardType, Civ, ElementStack
@@ -123,26 +123,23 @@ def _execute_free_card(engine: BattleEngine, me: PlayerZoneState, card: CardInst
     st = engine.state
     cd = card.card_def
     if cast_spell_side and cd.spell_side_text:
-        if not engine._can_player_cast_spell(me):
+        sp_cost = cd.spell_side_cost if cd.spell_side_cost is not None else cd.cost
+        if not engine._can_player_cast_spell(me, spell_cost=sp_cost):
             st.event_log.append(f'  -> {cd.spell_side_name or cd.name}: 呪文詠唱制限により唱えられない')
             return False
-        sp_cd = CardDef(card_id=f'{cd.card_id}__spell', numeric_id=cd.numeric_id, name=cd.spell_side_name or cd.name, card_type=CardType.SPELL, civs=cd.spell_side_civs or cd.civs, cost=cd.spell_side_cost or cd.cost, text=cd.spell_side_text)
+        sp_cd = CardDef(card_id=f'{cd.card_id}__spell', numeric_id=cd.numeric_id, name=cd.spell_side_name or cd.name, card_type=CardType.SPELL, civs=cd.spell_side_civs or cd.civs, cost=sp_cost, text=cd.spell_side_text)
+        sp_spec = get_compiled_spec(sp_cd)
         me.spells_cast_this_turn += 1
         st.event_log.append(f'  -> 無料詠唱: 《{sp_cd.name}》')
+        dest_after = 'DECK_BOTTOM' if spell_to_deck_bottom else None
+        engine._begin_resolving_spell(me, card, dest=dest_after, spell_spec=sp_spec)
         if allow_interactive:
             opened = execute_triggered_effects(engine, me.player_id, sp_cd, 'SPELL_RESOLVE', source_card=card, return_phase=return_phase, return_decision_player=return_decision_player, allow_interactive=True)
-            card.tapped = False
-            if spell_to_deck_bottom:
-                me.deck.append(card)
-            else:
-                me.graveyard.append(card)
+            if not opened:
+                engine._flush_resolving_spells()
             return opened
         execute_triggered_effects(engine, me.player_id, sp_cd, 'SPELL_RESOLVE', source_card=card, allow_interactive=False)
-        card.tapped = False
-        if spell_to_deck_bottom:
-            me.deck.append(card)
-        else:
-            me.graveyard.append(card)
+        engine._flush_resolving_spells()
         return False
     if cd.card_type == CardType.SPELL:
         if not engine._can_player_cast_spell(me):
@@ -1215,6 +1212,18 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             base_meta['mode_ctx'] = mode_ctx
         if op in ('DRAW', 'MANA_BOOST', 'MILL', 'ADD_SHIELD', 'UNTAP_SELF', 'GRANT_SA_ALL', 'ADD_SEAL_SELF', 'FLIP_MANA_FACE_DOWN', 'REVEAL_TOP_ADD_ZENITH_OR_COLORLESS', 'SEND_OPP_CREATURES_LE_FACE_DOWN_MANA_TO_MANA_FACEDOWN', 'NEXT_CREATURE_COST_DISCOUNT', 'GRAVE_TO_MANA_TAPPED_ANY', 'UNTAP_MANA_N', 'POWER_MINUS_OPP_ALL', 'POWER_PLUS_SELF_ALL', 'BREAK_SELF_SHIELD', 'BREAK_OPP_SHIELD', 'J_BIG', 'J_CHANGE', 'SHIELD_TO_HAND_SELF', 'GRANT_LEAVE_IMMUNITY_SELF', 'EXTRA_WIN', 'EXTRA_TURN', 'LOOK_TOP_MANA_AND_MILL', 'BURN_OPP_SHIELD', 'CAST_OPP_GRAVE_SPELL', 'PUT_UNDER_CREATURE', 'GACHINKO_JUDGE', 'POWER_MINUS_PER_GRAVE', 'DOUBLE_POWER_SELF', 'WHEEL_SELF_PLUS_ONE', 'RESET_PLAYER_TO_DECK', 'LOCK_OPP_SPELL_TURN', 'TAP_OPP_MANA', 'TAP_OR_UNTAP_CREATURE', 'RETURN_GRAVE_ALL_TO_HAND', 'OPP_HAND_TO_SHIELD', 'DESTROY_EACH_PLAYER', 'GRANT_UNTAP_ON_ATTACK_END', 'GRANT_TEMP_PROTECTION', 'GRANT_KEYWORD_TURN', 'CANT_ATTACK_OPP_TURN', 'PUT_SELF_UNDER_ALLY', 'REVIVE_SELF_FROM_GRAVE', 'DESTROY_SELF', 'LOOK_TOP_SHIELD_AND_MANA', 'REVEAL_TOP_PLAY_OR_BOTTOM', 'PLAY_SELF_FROM_HAND_OR_SHIELD', 'COPY_CREATURE_OR_CIP', 'UNTAP_MANA_CARD', 'SHIELD_TO_MANA_ON_LEAVE', 'SELF_TO_MANA', 'SHUFFLE_GRAVE_TO_DECK', 'PUT_DECK_TOP_UNDER_SELF', 'BOUNCE_SELF', 'POWER_PLUS_SELF_TURN', 'SKIP_REST_OF_TURN', 'SWAP_BZ_AND_MANA', 'SACRIFICE_ALL_EXCEPT_ONE_TO_MANA', 'SHIELD_TO_GRAVE_SELF_AND_DRAW', 'PLAY_CREATURES_FROM_OPP_SHIELD_BURN', 'GRAVE_TO_MANA_SELF', 'UNTAP_ALL_EVOS', 'TURBO_RUSH_DISCARD_ALL'):
             if is_opt and allow_interactive and (source_card is not None):
+                if op in ('DRAW', 'MANA_BOOST') and action.up_to:
+                    eff_cnt = _effective_action_count(action, source_stack)
+                    max_n = min(eff_cnt, len(me.deck))
+                    if eff_cnt >= 2 and max_n >= 1:
+                        up_to_meta = dict(base_meta)
+                        up_to_meta['interrupt_type'] = 'UP_TO_COUNT'
+                        up_to_meta['pending_action'] = action
+                        up_to_meta['max_count'] = max_n
+                        verb = 'ドローする' if op == 'DRAW' else '山札の上からマナゾーンに置く'
+                        zero_lbl = '[0枚] ドローしない' if op == 'DRAW' else '[0枚] マナに置かない'
+                        engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_UP_TO_COUNT', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'{source_name}の任意効果：何枚{verb}？（0〜{max_n}枚）', candidates=[source_card] * (max_n + 1), target_instance_ids=[None] * (max_n + 1), candidate_labels=[zero_lbl] + [f'[{k}枚] {k}枚{verb}' for k in range(1, max_n + 1)], allow_pass=False, return_phase=return_phase, meta=up_to_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+                        return True
                 op_desc_map = {'DRAW': f'{_effective_action_count(action, source_stack)}枚ドローする', 'DISCARD_SELF': f'手札を{action.count}枚捨てる', 'MANA_BOOST': f'山札上{action.count}枚をマナに置く', 'MILL': f'山札上{action.count}枚を墓地に置く', 'ADD_SHIELD': f'シールドを{action.count}枚追加する', 'DISCARD_OPP': f'相手の手札を{action.count}枚捨てさせる', 'UNTAP_SELF': 'アンタップする', 'GRANT_SA_ALL': 'スピードアタッカーを付与する', 'POWER_MINUS_OPP': f'相手クリーチャーのパワーを-{action.amount}する', 'FLIP_MANA_FACE_DOWN': f'マナを{action.count}枚まで裏向きにする', 'GRAVE_TO_MANA_TAPPED_ANY': '墓地のカードをすべてタップしてマナに置く', 'MANA_TO_GRAVE_SELF': f'マナから{action.count}枚を墓地に置く', 'BREAK_OPP_SHIELD': f'相手のシールドを{action.count}つブレイクする', 'DESTROY_SELF': 'このクリーチャーを破壊する', 'BOUNCE_SELF': 'このクリーチャーを手札に戻す', 'SELF_TO_MANA': 'このクリーチャーをマナゾーンに置く', 'SHIELD_TO_MANA_SELF': f'自分のシールドを{action.count}枚マナゾーンに置く', 'SHIELD_TO_HAND_SELF': f'自分のシールドを{action.count}枚手札に加える', 'HAND_TO_SHIELD_SELF': f'手札を{action.count}枚シールド化する', 'HAND_TO_MANA_SELF': f'手札を{action.count}枚マナゾーンに置く', 'GRAVE_TO_MANA_SELF': f'墓地から{action.count}枚をマナゾーンに置く', 'REVIVE_SELF_FROM_GRAVE': 'このクリーチャーを墓地から出す', 'BURN_OPP_SHIELD': f'相手のシールドを{action.count}枚墓地に置く', 'UNTAP_ALLY_CREATURE': f'自分のクリーチャーを{action.count}体アンタップする', 'UNTAP_MANA_N': f'自分のマナを{action.count}枚アンタップする', 'PUT_SELF_UNDER_ALLY': 'このクリーチャーを自分のクリーチャーの下に置く', 'PUT_UNDER_CREATURE': 'カードをクリーチャーの下に置く', 'GRANT_KEYWORD_TURN': 'このターン、能力を付与する', 'GRANT_LEAVE_IMMUNITY_SELF': 'バトルゾーンを離れない耐性を付与する', 'GRANT_TEMP_PROTECTION': '除去耐性・保護を付与する', 'EXTRA_TURN': '追加ターンを得る', 'WHEEL_SELF_PLUS_ONE': '手札をすべて捨てて引き直す', 'SHUFFLE_GRAVE_TO_DECK': '墓地をシャッフルして山札の下に置く'}
                 desc = op_desc_map.get(op, '効果を発動する')
                 yes_no_meta = dict(base_meta)
@@ -1748,6 +1757,8 @@ def execute_triggered_effects(engine: BattleEngine, player_id: int, card_def: Ca
 
 def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> None:
     st = engine.state
+    if st.pending_choice is pc:
+        st.pending_choice = None
     chooser = me
     ctrl_id = pc.meta.get('effect_controller_id')
     me = st.players[int(ctrl_id)] if ctrl_id is not None else chooser
@@ -1793,18 +1804,51 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
             return
         engine._finish_effect_choice(pc)
         return
-    if effect_id == 'AUTO_DSL_YES_NO':
+    once_key = str(pc.meta.get('once_per_turn_key') or '')
+    if effect_id == 'AUTO_DSL_UP_TO_COUNT':
+        chosen_n = 0 if act['kind'] == 'PASS' else int(act['index'])
+        pending_act: EffectAction | None = pc.meta.get('pending_action')
+        op_name = str(pc.meta.get('op') or (pending_act.op if pending_act is not None else ''))
+        if chosen_n <= 0:
+            st.event_log.append(f'  -> {pc.source_card_name}任意効果: 0枚選択')
+            prev_succeeded = False
+        elif op_name == 'DRAW':
+            engine._draw(me, chosen_n)
+            st.event_log.append(f'  -> {pc.source_card_name}効果: {chosen_n}枚ドロー')
+            prev_succeeded = True
+        elif op_name == 'MANA_BOOST':
+            actual_n = 0
+            force_tap = bool(pending_act.tapped) if pending_act is not None else False
+            for _ in range(min(chosen_n, len(me.deck))):
+                mc = me.deck.pop(0)
+                engine._put_to_mana(me, mc, force_tapped=force_tap)
+                actual_n += 1
+            st.event_log.append(f'  -> {pc.source_card_name}効果: 山札の上から{actual_n}枚をマナゾーンに置いた')
+            prev_succeeded = actual_n > 0
+        else:
+            prev_succeeded = False
+        if once_key and src_stack is not None and prev_succeeded:
+            src_stack.used_once_per_turn[once_key] = st.global_turn
+        if st.pending_choice is not None or st.pending_effect is not None or st.phase == 'GAME_OVER':
+            return
+    elif effect_id == 'AUTO_DSL_YES_NO':
         if act['kind'] == 'PASS':
             st.event_log.append(f'  -> {pc.source_card_name}任意効果: 発動しない')
             prev_succeeded = False
+            if once_key and src_stack is not None and (once_key.startswith('ON_GRAVE_PUT:') or canonical_card_id(src_stack.top_card.card_id) == 'venom_rumble'):
+                src_stack.used_once_per_turn[once_key] = st.global_turn
         else:
-            pending_act: EffectAction | None = pc.meta.get('pending_action')
+            pending_act = pc.meta.get('pending_action')
             if pending_act is not None:
                 prev_succeeded = _run_immediate_op(engine, me, opp, pc.source_card_name, pending_act, src_stack, source_card=src_card)
+                if once_key and src_stack is not None and prev_succeeded:
+                    src_stack.used_once_per_turn[once_key] = st.global_turn
                 if st.pending_choice is not None or st.pending_effect is not None or st.phase == 'GAME_OVER':
                     return
             else:
                 prev_succeeded = True
+                if once_key and src_stack is not None:
+                    src_stack.used_once_per_turn[once_key] = st.global_turn
     elif effect_id == 'AUTO_DSL_PLAY_FROM_ZONE':
         if act['kind'] == 'PASS':
             st.event_log.append(f'  -> {pc.source_card_name}効果: 出さない')
