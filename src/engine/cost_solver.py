@@ -2,6 +2,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from src.engine.models import CIV_ORDER, CardDef, CardInstance, CardType, Civ, format_civs
 MAX_MANA_PROFILES = 12
+MAX_MANA_PROFILE_KEYS = 64
+ALL_5_CIVS_MASK = int(Civ.LIGHT | Civ.WATER | Civ.DARKNESS | Civ.FIRE | Civ.NATURE)
 ManaProfileKey = tuple[int, bool]
 
 def profile_key_for_card_def(card_def: CardDef) -> ManaProfileKey:
@@ -22,18 +24,13 @@ class ManaProfileTable:
             table.register((int(civ), False))
         extra_keys = sorted({profile_key_for_card_def(cd) for cd in deck_defs} - set(table.keys))
         for key in extra_keys:
-            if len(table.keys) < MAX_MANA_PROFILES:
-                table.register(key)
+            table.register(key)
         return table
 
     def register(self, key: ManaProfileKey) -> int:
-        if key in self.key_to_idx:
-            return self.key_to_idx[key]
-        if len(self.keys) >= MAX_MANA_PROFILES:
-            fallback = (key[0], False)
-            if fallback in self.key_to_idx:
-                return self.key_to_idx[fallback]
-            return 0
+        existing = self.key_to_idx.get(key)
+        if existing is not None:
+            return existing
         idx = len(self.keys)
         self.keys.append(key)
         self.key_to_idx[key] = idx
@@ -41,8 +38,9 @@ class ManaProfileTable:
 
     def index_of(self, card: CardInstance) -> int:
         key = profile_key_for_card(card)
-        if key in self.key_to_idx:
-            return self.key_to_idx[key]
+        existing = self.key_to_idx.get(key)
+        if existing is not None:
+            return existing
         return self.register(key)
 
     def civ_mask_of(self, profile_idx: int) -> int:
@@ -64,7 +62,7 @@ def count_mana_profiles(mana_zone: list[CardInstance], table: ManaProfileTable, 
 def _civ_bits_list(civs: Civ) -> list[int]:
     return [int(c) for c in CIV_ORDER if civs & c]
 
-def can_complete_payment(tapped_civ_masks: list[int], untapped_profile_counts: dict[int, int], table: ManaProfileTable, remaining_cost: int, required_civs: Civ) -> bool:
+def can_complete_payment(tapped_civ_masks: list[int], untapped_profile_counts: dict[int, int], table: ManaProfileTable, remaining_cost: int, required_civs: Civ, *, all_mana_all_civs: bool=False) -> bool:
     if remaining_cost < 0:
         return False
     total_untapped = sum(untapped_profile_counts.values())
@@ -75,15 +73,31 @@ def can_complete_payment(tapped_civ_masks: list[int], untapped_profile_counts: d
         return True
     if len(tapped_civ_masks) + remaining_cost < len(req_bits):
         return False
-    used_tapped = [False] * len(tapped_civ_masks)
-    avail = dict(untapped_profile_counts)
+    avail_by_mask: dict[int, int] = {}
+    for p_idx, cnt in untapped_profile_counts.items():
+        if cnt <= 0:
+            continue
+        mask = ALL_5_CIVS_MASK if all_mana_all_civs else table.civ_mask_of(p_idx)
+        if mask:
+            avail_by_mask[mask] = avail_by_mask.get(mask, 0) + cnt
+    effective_tapped = [ALL_5_CIVS_MASK if m != 0 else 0 for m in tapped_civ_masks] if all_mana_all_civs else tapped_civ_masks
+    scored_bits: list[tuple[int, int]] = []
+    for civ_bit in req_bits:
+        supply = sum((1 for m in effective_tapped if m & civ_bit)) + sum((cnt for m, cnt in avail_by_mask.items() if m & civ_bit))
+        if supply == 0:
+            return False
+        scored_bits.append((supply, civ_bit))
+    scored_bits.sort(key=lambda pair: pair[0])
+    ordered_req_bits = [civ_bit for _, civ_bit in scored_bits]
+    used_tapped = [False] * len(effective_tapped)
+    mask_keys = list(avail_by_mask.keys())
 
     def backtrack(bit_idx: int, rem_cost: int) -> bool:
-        if bit_idx == len(req_bits):
+        if bit_idx == len(ordered_req_bits):
             return True
-        civ_bit = req_bits[bit_idx]
+        civ_bit = ordered_req_bits[bit_idx]
         tried_masks: set[int] = set()
-        for i, mask in enumerate(tapped_civ_masks):
+        for i, mask in enumerate(effective_tapped):
             if not used_tapped[i] and mask & civ_bit and (mask not in tried_masks):
                 tried_masks.add(mask)
                 used_tapped[i] = True
@@ -91,22 +105,23 @@ def can_complete_payment(tapped_civ_masks: list[int], untapped_profile_counts: d
                     return True
                 used_tapped[i] = False
         if rem_cost > 0:
-            for p_idx, cnt in list(avail.items()):
-                if cnt > 0 and table.civ_mask_of(p_idx) & civ_bit:
-                    avail[p_idx] = cnt - 1
+            for mask in mask_keys:
+                cnt = avail_by_mask[mask]
+                if cnt > 0 and mask & civ_bit:
+                    avail_by_mask[mask] = cnt - 1
                     if backtrack(bit_idx + 1, rem_cost - 1):
                         return True
-                    avail[p_idx] = cnt
+                    avail_by_mask[mask] = cnt
         return False
     return backtrack(0, remaining_cost)
 
-def can_pay_cost(mana_zone: list[CardInstance], table: ManaProfileTable, cost: int, required_civs: Civ) -> bool:
+def can_pay_cost(mana_zone: list[CardInstance], table: ManaProfileTable, cost: int, required_civs: Civ, *, all_mana_all_civs: bool=False) -> bool:
     if cost == 0:
         return required_civs == Civ.NONE
     untapped_counts = count_mana_profiles(mana_zone, table, tapped=False)
-    return can_complete_payment([], untapped_counts, table, cost, required_civs)
+    return can_complete_payment([], untapped_counts, table, cost, required_civs, all_mana_all_civs=all_mana_all_civs)
 
-def get_valid_next_taps(mana_zone: list[CardInstance], table: ManaProfileTable, tapped_civ_masks: list[int], remaining_cost: int, required_civs: Civ) -> list[int]:
+def get_valid_next_taps(mana_zone: list[CardInstance], table: ManaProfileTable, tapped_civ_masks: list[int], remaining_cost: int, required_civs: Civ, *, all_mana_all_civs: bool=False) -> list[int]:
     if remaining_cost <= 0:
         return []
     untapped_counts = count_mana_profiles(mana_zone, table, tapped=False)
@@ -116,8 +131,9 @@ def get_valid_next_taps(mana_zone: list[CardInstance], table: ManaProfileTable, 
             continue
         next_counts = dict(untapped_counts)
         next_counts[p_idx] -= 1
-        next_tapped = [*tapped_civ_masks, table.civ_mask_of(p_idx)]
-        if can_complete_payment(next_tapped, next_counts, table, remaining_cost - 1, required_civs):
+        next_mask = ALL_5_CIVS_MASK if all_mana_all_civs else table.civ_mask_of(p_idx)
+        next_tapped = [*tapped_civ_masks, next_mask]
+        if can_complete_payment(next_tapped, next_counts, table, remaining_cost - 1, required_civs, all_mana_all_civs=all_mana_all_civs):
             valid.append(p_idx)
     return valid
 
@@ -190,23 +206,24 @@ def is_mana_payment_satisfied(tapped_civ_masks: list[int], remaining_cost: int, 
         return False
     return _min_extra_cards_for_civs(tapped_civ_masks, required_civs) == 0
 
-def can_complete_mana_payment_exact(untapped_cards: list[CardInstance], table: ManaProfileTable, tapped_civ_masks: list[int], remaining_cost: int, required_civs: Civ, *, face_down_uids: set[int] | None=None, crystal_soul: int=0, face_down_only: bool=False) -> bool:
+def can_complete_mana_payment_exact(untapped_cards: list[CardInstance], table: ManaProfileTable, tapped_civ_masks: list[int], remaining_cost: int, required_civs: Civ, *, face_down_uids: set[int] | None=None, crystal_soul: int=0, face_down_only: bool=False, all_mana_all_civs: bool=False) -> bool:
     fd_uids = face_down_uids or set()
     if face_down_only:
         fd_cnt = sum((1 for c in untapped_cards if c.uid in fd_uids))
         return fd_cnt >= max(0, remaining_cost)
-    if is_mana_payment_satisfied(tapped_civ_masks, remaining_cost, required_civs):
+    eff_tapped = [ALL_5_CIVS_MASK if m != 0 else 0 for m in tapped_civ_masks] if all_mana_all_civs else tapped_civ_masks
+    if is_mana_payment_satisfied(eff_tapped, remaining_cost, required_civs):
         return True
     val_fd = max(1, crystal_soul)
     fd_cards = [c for c in untapped_cards if c.uid in fd_uids]
     fu_cards = [c for c in untapped_cards if c.uid not in fd_uids]
-    min_extra = _min_extra_cards_for_civs(tapped_civ_masks, required_civs)
+    min_extra = _min_extra_cards_for_civs(eff_tapped, required_civs)
     rem_pos = max(0, remaining_cost)
     if not fd_cards:
         if min_extra > rem_pos or len(fu_cards) < rem_pos:
             return False
         fu_counts = count_mana_profiles(fu_cards, table, tapped=False)
-        return can_complete_payment(tapped_civ_masks, fu_counts, table, rem_pos, required_civs)
+        return can_complete_payment(eff_tapped, fu_counts, table, rem_pos, required_civs, all_mana_all_civs=all_mana_all_civs)
     fu_counts = count_mana_profiles(fu_cards, table, tapped=False)
     max_fd = len(fd_cards)
     if remaining_cost > 0:
@@ -222,12 +239,13 @@ def can_complete_mana_payment_exact(untapped_cards: list[CardInstance], table: M
             continue
         if need_fu == 0 and min_extra == 0:
             return True
-        if can_complete_payment(tapped_civ_masks, fu_counts, table, need_fu, required_civs):
+        if can_complete_payment(eff_tapped, fu_counts, table, need_fu, required_civs, all_mana_all_civs=all_mana_all_civs):
             return True
     return False
 
-def get_valid_next_mana_cards(untapped_cards: list[CardInstance], table: ManaProfileTable, tapped_civ_masks: list[int], remaining_cost: int, required_civs: Civ, *, face_down_uids: set[int] | None=None, crystal_soul: int=0, face_down_only: bool=False) -> list[CardInstance]:
-    if is_mana_payment_satisfied(tapped_civ_masks, remaining_cost, required_civs) and (not face_down_only):
+def get_valid_next_mana_cards(untapped_cards: list[CardInstance], table: ManaProfileTable, tapped_civ_masks: list[int], remaining_cost: int, required_civs: Civ, *, face_down_uids: set[int] | None=None, crystal_soul: int=0, face_down_only: bool=False, all_mana_all_civs: bool=False) -> list[CardInstance]:
+    eff_tapped = [ALL_5_CIVS_MASK if m != 0 else 0 for m in tapped_civ_masks] if all_mana_all_civs else tapped_civ_masks
+    if is_mana_payment_satisfied(eff_tapped, remaining_cost, required_civs) and (not face_down_only):
         return []
     if face_down_only and remaining_cost <= 0:
         return []
@@ -241,7 +259,8 @@ def get_valid_next_mana_cards(untapped_cards: list[CardInstance], table: ManaPro
             continue
         if is_fd and remaining_cost <= 0:
             continue
-        key = (0 if is_fd else int(card.card_def.civs), is_fd)
+        card_mask = 0 if is_fd else ALL_5_CIVS_MASK if all_mana_all_civs else int(card.card_def.civs)
+        key = (card_mask, is_fd)
         if key not in memo:
             rest = untapped_cards[:idx] + untapped_cards[idx + 1:]
             if is_fd:
@@ -249,8 +268,8 @@ def get_valid_next_mana_cards(untapped_cards: list[CardInstance], table: ManaPro
                 next_masks = tapped_civ_masks
             else:
                 next_rem = max(0, remaining_cost - 1)
-                next_masks = [*tapped_civ_masks, int(card.card_def.civs)]
-            memo[key] = can_complete_mana_payment_exact(rest, table, next_masks, next_rem, required_civs, face_down_uids=fd_uids, crystal_soul=crystal_soul, face_down_only=face_down_only)
+                next_masks = [*tapped_civ_masks, card_mask]
+            memo[key] = can_complete_mana_payment_exact(rest, table, next_masks, next_rem, required_civs, face_down_uids=fd_uids, crystal_soul=crystal_soul, face_down_only=face_down_only, all_mana_all_civs=all_mana_all_civs)
         if memo[key]:
             valid.append(card)
     return valid

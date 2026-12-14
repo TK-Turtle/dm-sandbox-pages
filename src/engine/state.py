@@ -11,6 +11,8 @@ DEFAULT_CARDS_PATH = PROJECT_ROOT / 'data' / 'cards.json'
 DEFAULT_DECKS_PATH = PROJECT_ROOT / 'data' / 'decks.json'
 MAX_HAND_SLOTS = 14
 MAX_BZ_SLOTS = 8
+OBS_MAX_BZ_SLOTS = MAX_BZ_SLOTS
+ENGINE_MAX_BZ_SLOTS = 20
 MAX_ACTIONS_PER_TURN = 50
 
 def load_card_catalog(cards_path: Path=DEFAULT_CARDS_PATH) -> dict[str, CardDef]:
@@ -50,6 +52,7 @@ class GameState:
     mana_table: ManaProfileTable
     deck: list[CardInstance] = field(default_factory=list)
     shields: list[CardInstance] = field(default_factory=list)
+    shield_under_cards: dict[int, list[CardInstance]] = field(default_factory=dict)
     hand: list[CardInstance] = field(default_factory=list)
     mana_zone: list[CardInstance] = field(default_factory=list)
     battle_zone: list[ElementStack] = field(default_factory=list)
@@ -61,6 +64,7 @@ class GameState:
     virtual_opponent_shields: int = 5
     opponent_has_valhalla: bool = False
     next_instance_id: int = 1
+    next_enter_seq: int = 1
     actions_this_turn: int = 0
     mana_charged_this_turn: bool = False
     elements_entered_this_turn: int = 0
@@ -119,6 +123,9 @@ class GameState:
         uids: list[int] = []
         for zone in (self.deck, self.shields, self.hand, self.mana_zone, self.graveyard, self.revealed_cards):
             for c in zone:
+                uids.append(c.uid)
+        for under_list in self.shield_under_cards.values():
+            for c in under_list:
                 uids.append(c.uid)
         for stack in self.battle_zone:
             for c in stack.all_cards():
@@ -226,8 +233,9 @@ class GameState:
                 evolve_target.temp_sa_turn = self.turn
             stack = evolve_target
         else:
-            stack = ElementStack(instance_id=self.next_instance_id, top_card=card, entered_turn=self.turn, temp_sa_turn=self.turn if grant_temp_sa else -1, last_card_count_snapshot=1)
+            stack = ElementStack(instance_id=self.next_instance_id, top_card=card, entered_turn=self.turn, entered_seq=self.next_enter_seq, temp_sa_turn=self.turn if grant_temp_sa else -1, last_card_count_snapshot=1)
             self.next_instance_id += 1
+            self.next_enter_seq += 1
             self.battle_zone.append(stack)
         self.elements_entered_this_turn += 1
         if card.card_def.card_type == CardType.CREATURE:

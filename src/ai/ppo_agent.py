@@ -39,10 +39,23 @@ def _has_confirmed_lethal(attacker_breakers: list[int], opp_blockers: int, opp_s
 
 def _encode_card_id_bits(numeric_id: int) -> list[float]:
     return [float(numeric_id >> bit & 1) for bit in range(CARD_ID_BITS)]
+CARD_ID_BITS_V3 = 10
+
+def _encode_card_id_bits_v3(numeric_id: int) -> list[float]:
+    return [float(int(numeric_id) >> bit & 1) for bit in range(CARD_ID_BITS_V3)]
+PENDING_CHOICE_KINDS_V3: tuple[str, ...] = ('ADD_TO_HAND', 'CHOOSE_CARD', 'SELECT_CARD', 'SELECT_MANA', 'SELECT_MODE', 'TARGET_CREATURE')
+PENDING_INTERRUPT_TYPES_V3: tuple[str, ...] = ('ATTACK_END_UNTAP', 'COUNTERATTACK', 'DDD', 'HAND_TRIGGER', 'NEO_EVO_TARGET', 'NINJA_CHANGE', 'NINJA_STRIKE', 'REV_CHANGE', 'SELECT_BREAK_SHIELD', 'TRIGGER_ORDER', 'TURN_END_DECLARE', 'YES_NO', 'SHIELD_TRIGGER', 'GUARD_STRIKE', 'MODE_SELECT', 'MEKRAID', 'DECLARE_NAME')
+PENDING_EFFECT_CATEGORIES_V3: tuple[str, ...] = ('DESTROY', 'BOUNCE', 'MANA', 'TAP_FREEZE', 'DRAW_SEARCH', 'SHIELD', 'EVOLVE_PLAY', 'TRIGGER_MODE')
+V3_CHOICE_CTX_DIM = 3 + len(PENDING_CHOICE_KINDS_V3) + len(PENDING_INTERRUPT_TYPES_V3) + len(PENDING_EFFECT_CATEGORIES_V3)
+V3_CAND_SLOTS = 17
+V3_CAND_FEAT_DIM = 22
+BATTLE_OBS_V3_EXT_DIM = MAX_HAND_SLOTS * CARD_ID_BITS_V3 + MAX_BZ_SLOTS * CARD_ID_BITS_V3 + V3_CHOICE_CTX_DIM + V3_CAND_SLOTS * V3_CAND_FEAT_DIM
+BATTLE_OBS_V3_DIM = BATTLE_OBS_V2_DIM + BATTLE_OBS_V3_EXT_DIM
 OBS_VERSION_V1 = 'v1'
 OBS_VERSION_V2 = 'v2'
+OBS_VERSION_V3 = 'v3'
 OBS_VERSION_LEGACY_288 = 'legacy_288'
-VALID_OBS_VERSIONS = (OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_LEGACY_288)
+VALID_OBS_VERSIONS = (OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_V3, OBS_VERSION_LEGACY_288)
 LEGACY_288_OBS_DIM = 288
 
 def get_battle_obs_dim(obs_version: str=OBS_VERSION_V1) -> int:
@@ -50,6 +63,8 @@ def get_battle_obs_dim(obs_version: str=OBS_VERSION_V1) -> int:
         return OBS_DIM
     if obs_version == OBS_VERSION_V2:
         return BATTLE_OBS_V2_DIM
+    if obs_version == OBS_VERSION_V3:
+        return BATTLE_OBS_V3_DIM
     if obs_version == OBS_VERSION_LEGACY_288:
         return LEGACY_288_OBS_DIM
     raise ValueError(f'Unsupported obs_version: {obs_version!r}. Expected one of {VALID_OBS_VERSIONS}.')
@@ -71,6 +86,8 @@ def infer_model_obs_version(model: Any) -> str:
     dim = infer_model_obs_dim(model)
     if dim == LEGACY_288_OBS_DIM:
         return OBS_VERSION_LEGACY_288
+    if dim == BATTLE_OBS_V3_DIM:
+        return OBS_VERSION_V3
     if dim == BATTLE_OBS_V2_DIM:
         return OBS_VERSION_V2
     return OBS_VERSION_V1
@@ -237,11 +254,161 @@ def encode_battle_observation_v2(engine: BattleEngine) -> np.ndarray:
     out[OBS_DIM:] = ext
     return out
 
+def _classify_pending_effect_categories(effect_id: str, prompt: str) -> list[float]:
+    eid = (effect_id or '').upper()
+    pr = prompt or ''
+    cats = [0.0] * len(PENDING_EFFECT_CATEGORIES_V3)
+    if any((k in eid for k in ('DESTROY', 'SLAYER', 'KILL'))) or '破壊' in pr:
+        cats[0] = 1.0
+    if any((k in eid for k in ('BOUNCE', 'RETURN_HAND', 'HAND'))) or '手札に戻' in pr:
+        cats[1] = 1.0
+    if any((k in eid for k in ('MANA', 'BOOST'))) or 'マナ' in pr:
+        cats[2] = 1.0
+    if any((k in eid for k in ('TAP', 'FREEZE', 'GS', 'GUARD_STRIKE'))) or ('タップ' in pr or '攻撃できない' in pr):
+        cats[3] = 1.0
+    if any((k in eid for k in ('DRAW', 'SEARCH', 'ADD_TO_HAND', 'LOOK', 'REVEAL'))) or ('引く' in pr or '手札に加' in pr):
+        cats[4] = 1.0
+    if any((k in eid for k in ('SHIELD', 'BREAK', 'ST'))) or ('シールド' in pr or 'ブレイク' in pr):
+        cats[5] = 1.0
+    if any((k in eid for k in ('EVO', 'NEO', 'PLAY', 'SUMMON', 'CAST', 'DDD', 'REV_CHANGE', 'MEKRAID'))) or ('進化' in pr or '出' in pr or '唱' in pr):
+        cats[6] = 1.0
+    if any((k in eid for k in ('MODE', 'YES_NO', 'TRIGGER', 'ORDER', 'CHOICE'))) or ('モード' in pr or '誘発' in pr or '使いますか' in pr):
+        cats[7] = 1.0
+    return cats
+
+def _infer_candidate_zone_code(card_obj: Any, me: Any, opp: Any, pc_meta: dict[str, Any]) -> tuple[float, float]:
+    uid = getattr(card_obj, 'uid', None)
+    if uid is not None:
+        if any((c.uid == uid for c in me.hand)):
+            return (1.0, 0.2)
+        if any((s.top_card.uid == uid for s in me.battle_zone)):
+            return (1.0, 0.4)
+        if any((c.uid == uid for c in me.mana_zone)):
+            return (1.0, 0.6)
+        if any((c.uid == uid for c in me.graveyard)):
+            return (1.0, 0.8)
+        if any((c.uid == uid for c in me.shields)):
+            return (1.0, 1.0)
+        if any((s.top_card.uid == uid for s in opp.battle_zone)):
+            return (0.0, 0.4)
+        if any((c.uid == uid for c in opp.mana_zone)):
+            return (0.0, 0.6)
+        if any((c.uid == uid for c in opp.graveyard)):
+            return (0.0, 0.8)
+        if any((c.uid == uid for c in opp.shields)):
+            return (0.0, 1.0)
+    z = str(pc_meta.get('source_zone', pc_meta.get('zone', ''))).upper()
+    if 'HAND' in z:
+        return (1.0, 0.2)
+    if 'BATTLE' in z or 'BZ' in z:
+        return (1.0, 0.4)
+    if 'MANA' in z:
+        return (1.0, 0.6)
+    if 'GRAVE' in z:
+        return (1.0, 0.8)
+    if 'SHIELD' in z or 'DECK' in z or 'REVEAL' in z:
+        return (1.0, 1.0)
+    return (1.0, 0.0)
+
+def encode_battle_observation_v3(engine: BattleEngine) -> np.ndarray:
+    base_v2 = encode_battle_observation_v2(engine)
+    out = np.zeros(BATTLE_OBS_V3_DIM, dtype=np.float32)
+    out[:BATTLE_OBS_V2_DIM] = base_v2
+    st = engine.state
+    me = st.players[st.decision_player]
+    opp = st.players[1 - st.decision_player]
+    pos = BATTLE_OBS_V2_DIM
+    for i, card in enumerate(me.hand[:MAX_HAND_SLOTS]):
+        b = pos + i * CARD_ID_BITS_V3
+        out[b:b + CARD_ID_BITS_V3] = _encode_card_id_bits_v3(card.card_def.numeric_id)
+    pos += MAX_HAND_SLOTS * CARD_ID_BITS_V3
+    for i, stack in enumerate(me.battle_zone[:MAX_BZ_SLOTS]):
+        b = pos + i * CARD_ID_BITS_V3
+        out[b:b + CARD_ID_BITS_V3] = _encode_card_id_bits_v3(stack.top_card.card_def.numeric_id)
+    pos += MAX_BZ_SLOTS * CARD_ID_BITS_V3
+    raw_pc = st.pending_choice
+    pc = raw_pc if raw_pc is not None and raw_pc.owner_id == me.player_id else None
+    if pc is not None:
+        out[pos] = 1.0
+        out[pos + 1] = 1.0 if pc.allow_pass else 0.0
+        n_cands = max(len(pc.candidates), len(pc.target_instance_ids), len(getattr(pc, 'candidate_labels', []) or []))
+        out[pos + 2] = min(n_cands / float(V3_CAND_SLOTS), 1.0)
+        ck = str(pc.choice_kind or '')
+        for idx_k, k_name in enumerate(PENDING_CHOICE_KINDS_V3):
+            if ck == k_name:
+                out[pos + 3 + idx_k] = 1.0
+                break
+        it_offset = pos + 3 + len(PENDING_CHOICE_KINDS_V3)
+        itype = str((pc.meta or {}).get('interrupt_type', '') or '')
+        for idx_it, it_name in enumerate(PENDING_INTERRUPT_TYPES_V3):
+            if itype == it_name:
+                out[it_offset + idx_it] = 1.0
+                break
+        cat_offset = it_offset + len(PENDING_INTERRUPT_TYPES_V3)
+        out[cat_offset:cat_offset + len(PENDING_EFFECT_CATEGORIES_V3)] = _classify_pending_effect_categories(str(pc.effect_id or ''), str(pc.prompt or ''))
+    pos += V3_CHOICE_CTX_DIM
+    if pc is not None:
+        pc_meta = pc.meta or {}
+        labels = list(getattr(pc, 'candidate_labels', []) or [])
+        n_slots = min(V3_CAND_SLOTS, max(len(pc.candidates), len(pc.target_instance_ids), len(labels)))
+        is_mode_like = pc.choice_kind in ('SELECT_MODE',) or str(pc_meta.get('interrupt_type', '')) in ('YES_NO', 'MODE_SELECT', 'TRIGGER_ORDER', 'DECLARE_NAME') or (len(labels) > 0 and (not pc.candidates) and (not pc.target_instance_ids))
+        for slot in range(n_slots):
+            cb = pos + slot * V3_CAND_FEAT_DIM
+            out[cb] = 1.0
+            cd = None
+            power_extra = 0.0
+            owner_flag = 1.0
+            zone_code = 0.0
+            if slot < len(pc.target_instance_ids) and pc.target_instance_ids[slot] is not None:
+                tid = pc.target_instance_ids[slot]
+                me_st = me.find_stack(tid)
+                opp_st = opp.find_stack(tid) if me_st is None else None
+                st_target = me_st if me_st is not None else opp_st
+                if st_target is not None:
+                    cd = st_target.top_card.card_def
+                    owner_flag = 1.0 if me_st is not None else 0.0
+                    zone_code = 0.4
+                    power_extra = min(engine._stack_effective_power(me if me_st is not None else opp, st_target) / 20000.0, 1.0)
+            if cd is None and slot < len(pc.candidates) and (pc.candidates[slot] is not None):
+                c_obj = pc.candidates[slot]
+                cd = getattr(c_obj, 'card_def', None)
+                if cd is not None:
+                    owner_flag, zone_code = _infer_candidate_zone_code(c_obj, me, opp, pc_meta)
+                    power_extra = min(cd.power / 20000.0, 1.0) if cd.power > 0 else 1.0 if cd.is_key_card else 0.0
+            if cd is not None:
+                out[cb + 1:cb + 1 + CARD_ID_BITS_V3] = _encode_card_id_bits_v3(cd.numeric_id)
+                out[cb + 11] = min(cd.cost / 12.0, 1.0)
+                out[cb + 12] = min(power_extra, 1.0)
+                for c_idx, civ in enumerate(CIV_ORDER):
+                    out[cb + 13 + c_idx] = 1.0 if cd.civs & civ else 0.0
+            out[cb + 18] = owner_flag
+            out[cb + 19] = zone_code
+            out[cb + 20] = (slot + 1) / float(V3_CAND_SLOTS)
+            out[cb + 21] = 1.0 if is_mode_like else 0.0
+    else:
+        for slot, stack in enumerate(opp.battle_zone[:V3_CAND_SLOTS]):
+            cb = pos + slot * V3_CAND_FEAT_DIM
+            cd = stack.top_card.card_def
+            out[cb] = 1.0
+            out[cb + 1:cb + 1 + CARD_ID_BITS_V3] = _encode_card_id_bits_v3(cd.numeric_id)
+            out[cb + 11] = min(cd.cost / 12.0, 1.0)
+            out[cb + 12] = min(engine._stack_effective_power(opp, stack) / 20000.0, 1.0)
+            for c_idx, civ in enumerate(CIV_ORDER):
+                out[cb + 13 + c_idx] = 1.0 if cd.civs & civ else 0.0
+            out[cb + 18] = 0.0
+            out[cb + 19] = 0.4
+            out[cb + 20] = (slot + 1) / float(V3_CAND_SLOTS)
+            out[cb + 21] = 0.0
+    np.clip(out, 0.0, 1.0, out=out)
+    return out
+
 def encode_battle_observation(engine: BattleEngine, *, obs_version: str=OBS_VERSION_V1) -> np.ndarray:
     if obs_version == OBS_VERSION_V1:
         return _encode_battle_observation_v1(engine)
     if obs_version == OBS_VERSION_V2:
         return encode_battle_observation_v2(engine)
+    if obs_version == OBS_VERSION_V3:
+        return encode_battle_observation_v3(engine)
     if obs_version == OBS_VERSION_LEGACY_288:
         return encode_battle_observation_legacy_288(engine)
     raise ValueError(f'Unsupported obs_version: {obs_version!r}. Expected one of {VALID_OBS_VERSIONS}.')
@@ -342,12 +509,16 @@ def build_battle_action_mask(legal_actions: list[dict[str, Any]]) -> tuple[np.nd
             aid = ACTION_ATTACK_START + idx
         elif kind == 'PLAY_SPELL' and isinstance(idx, int) and (0 <= idx < MAX_HAND_SLOTS):
             aid = ACTION_TRIGGER_START + idx
-        elif kind == 'GUARDMAN' and isinstance(idx, int) and (0 <= idx < max_choice_slots - MAX_BZ_SLOTS):
+        elif kind == 'GUARDMAN' and isinstance(idx, int) and (0 <= idx < max_choice_slots - MAX_BZ_SLOTS - 1):
             aid = ACTION_CHOICE_START + MAX_BZ_SLOTS + idx
         elif kind == 'DIMENSION_COMBINE':
             aid = ACTION_CHOICE_START + max_choice_slots - 1
-        elif kind in ('BLOCK', 'CHOOSE_CARD', 'TARGET_EFFECT', 'RESOLVE_CHOICE', 'NIGHT_RUSH', 'PLAY_MANA', 'PLAY_GRAVE') and isinstance(idx, int) and (idx >= 0):
-            aid = ACTION_CHOICE_START + idx % max(1, max_choice_slots - 1)
+        elif kind == 'PLAY_MANA' and isinstance(idx, int) and (0 <= idx < MAX_BZ_SLOTS):
+            aid = ACTION_CHOICE_START + idx
+        elif kind in ('PLAY_GRAVE', 'NIGHT_RUSH') and isinstance(idx, int) and (0 <= idx < max_choice_slots - MAX_BZ_SLOTS - 1):
+            aid = ACTION_CHOICE_START + MAX_BZ_SLOTS + idx
+        elif kind in ('BLOCK', 'CHOOSE_CARD', 'TARGET_EFFECT', 'RESOLVE_CHOICE') and isinstance(idx, int) and (0 <= idx < max_choice_slots - 1):
+            aid = ACTION_CHOICE_START + idx
         if aid is not None and 0 <= aid < NUM_ACTIONS:
             mask[aid] = True
             action_map.setdefault(aid, []).append(act)
@@ -780,17 +951,29 @@ class HybridBattleAgent:
                         logits = logits - float(np.max(logits))
                         exps = np.exp(logits)
                         probs_np = exps / max(float(np.sum(exps)), 1e-12)
-                scored_candidates: list[tuple[float, dict[str, Any]]] = []
+                tie_breaker = WeightedBattleAgent(weights=AIWeights(temperature=0.0), seed=0)
+
+                def _resolve_slot(cands_list: list[dict[str, Any]]) -> dict[str, Any]:
+                    if len(cands_list) == 1:
+                        return cands_list[0]
+                    best_act = cands_list[0]
+                    best_sc = float('-inf')
+                    for cand_act in cands_list:
+                        sc, _ = tie_breaker._score_action(engine, cand_act)
+                        if sc > best_sc:
+                            best_sc = sc
+                            best_act = cand_act
+                    return best_act
+                scored_slots: list[tuple[float, int, dict[str, Any]]] = []
                 for aid, cands in action_map.items():
                     p_slot = float(probs_np[aid]) if 0 <= aid < len(probs_np) else 0.0
-                    per_cand = p_slot / max(1, len(cands))
-                    for act in cands:
-                        scored_candidates.append((per_cand, act))
-                if scored_candidates:
-                    scored_candidates.sort(key=lambda item: -item[0])
-                    chosen_action = scored_candidates[0][1]['action']
+                    rep_act = _resolve_slot(cands)
+                    scored_slots.append((p_slot, aid, rep_act))
+                if scored_slots:
+                    scored_slots.sort(key=lambda item: -item[0])
+                    chosen_action = scored_slots[0][2]['action']
                     if chosen_action in legal_by_key:
-                        thoughts = [{'action': act['action'], 'label': act.get('label', act['action']), 'score': round(prob * 100.0, 2), 'reason': f'PPO推論(直接) 確信度 {prob * 100.0:.1f}%'} for prob, act in scored_candidates[:5]]
+                        thoughts = [{'action': act['action'], 'label': act.get('label', act['action']), 'score': round(prob * 100.0, 2), 'reason': f'PPO推論(直接) 確信度 {prob * 100.0:.1f}%'} for prob, _aid, act in scored_slots[:5]]
                         return (chosen_action, thoughts)
             except Exception as exc:
                 logger.warning('Direct PPO policy distribution failed; trying predict fallback: %s', exc)
@@ -803,7 +986,17 @@ class HybridBattleAgent:
         cands = action_map.get(action_id)
         if not cands:
             return None
-        chosen = cands[0]
+        if len(cands) == 1:
+            chosen = cands[0]
+        else:
+            tie_breaker = WeightedBattleAgent(weights=AIWeights(temperature=0.0), seed=0)
+            chosen = cands[0]
+            best_sc = float('-inf')
+            for cand_act in cands:
+                sc, _ = tie_breaker._score_action(engine, cand_act)
+                if sc > best_sc:
+                    best_sc = sc
+                    chosen = cand_act
         if chosen['action'] not in legal_by_key:
             return None
         thoughts = [{'action': chosen['action'], 'label': chosen.get('label', chosen['action']), 'score': 100.0, 'reason': 'PPO推論(直接) 選択手'}]

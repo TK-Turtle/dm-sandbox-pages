@@ -1,16 +1,18 @@
 from __future__ import annotations
 import io
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 import numpy as np
 from src.ai.ppo_agent import LEGACY_288_OBS_DIM, OBS_VERSION_LEGACY_288, OBS_VERSION_V1, OBS_VERSION_V2, build_battle_action_mask, build_battle_action_mask_legacy_64, encode_battle_observation, encode_battle_observation_legacy_288, encode_battle_observation_v2
 from src.env.observation import OBS_DIM
-from src.env.opponent_belief import BATTLE_OBS_V2_DIM
+from src.env.opponent_belief import BATTLE_OBS_V2_DIM, BATTLE_OBS_V3_EXT_DIM, encode_opponent_belief_extension_v3
 if TYPE_CHECKING:
     from src.battle.battle_engine import BattleEngine
 MASK_NEG_INF: float = -100000000.0
+OBS_VERSION_V3: str = 'v3'
 
 def _apply_activation(x: np.ndarray, name: str) -> np.ndarray:
     if name == 'tanh':
@@ -51,9 +53,10 @@ class _LayerNormOp:
     eps: float = 1e-05
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
-        mean = np.mean(x, axis=-1, keepdims=True)
-        var = np.var(x, axis=-1, keepdims=True)
-        out = (x - mean) / np.sqrt(var + self.eps)
+        x64 = np.asarray(x, dtype=np.float64)
+        mean = np.mean(x64, axis=-1, keepdims=True)
+        var = np.maximum(np.var(x64, axis=-1, keepdims=True), 0.0)
+        out = ((x64 - mean) / np.sqrt(var + self.eps)).astype(np.float32)
         if self.weight is not None:
             out = out * self.weight
         if self.bias is not None:
@@ -96,11 +99,18 @@ def _run_ops(x: np.ndarray, ops: tuple[Any, ...]) -> np.ndarray:
         cur = op(cur)
     return cur
 
+def _sanitize_logits(logits: np.ndarray) -> np.ndarray:
+    arr = np.asarray(logits, dtype=np.float32).reshape(-1)
+    if not bool(np.all(np.isfinite(arr))):
+        arr = np.nan_to_num(arr, nan=0.0, posinf=50.0, neginf=-50.0).astype(np.float32, copy=False)
+    return arr
+
 class NumpyMaskablePPOAgent:
 
     def __init__(self, meta: dict[str, Any], arrays: dict[str, np.ndarray], *, seed: int=0) -> None:
         self.meta: dict[str, Any] = dict(meta)
         self.rng = np.random.default_rng(seed)
+        self._tie_breaker: Any | None = None
         self._policy_ops = _compile_layer_ops(meta.get('policy_layers'), arrays)
         if not self._policy_ops:
             raise ValueError('Exported PPO .npz has empty policy_layers.')
@@ -122,6 +132,8 @@ class NumpyMaskablePPOAgent:
 
     @staticmethod
     def _infer_obs_version(obs_dim: int) -> str:
+        if obs_dim == BATTLE_OBS_V3_EXT_DIM:
+            return OBS_VERSION_V3
         if obs_dim == BATTLE_OBS_V2_DIM:
             return OBS_VERSION_V2
         if obs_dim == OBS_DIM:
@@ -129,6 +141,29 @@ class NumpyMaskablePPOAgent:
         if obs_dim == LEGACY_288_OBS_DIM:
             return OBS_VERSION_LEGACY_288
         return OBS_VERSION_V1
+
+    def _get_tie_breaker(self) -> Any:
+        if self._tie_breaker is None:
+            from src.ai.weighted_agent import WeightedBattleAgent
+            from src.ai.weights import AIWeights
+            self._tie_breaker = WeightedBattleAgent(weights=AIWeights(temperature=0.0), seed=0)
+        return self._tie_breaker
+
+    def _select_best_candidate(self, engine: BattleEngine, cands: list[dict[str, Any]]) -> dict[str, Any]:
+        if len(cands) <= 1:
+            return cands[0]
+        tb = self._get_tie_breaker()
+        best_act = cands[0]
+        best_score = -1e+18
+        for act in cands:
+            try:
+                sc, _ = tb._score_action(engine, act)
+            except Exception:
+                sc = 0.0
+            if sc > best_score:
+                best_score = sc
+                best_act = act
+        return best_act
 
     @classmethod
     def from_npz(cls, source: str | Path | bytes | bytearray | memoryview | IO[bytes], *, seed: int=0) -> NumpyMaskablePPOAgent:
@@ -159,6 +194,8 @@ class NumpyMaskablePPOAgent:
 
     def _prepare_obs(self, obs: np.ndarray) -> np.ndarray:
         arr = np.asarray(obs, dtype=np.float32)
+        if not bool(np.all(np.isfinite(arr))):
+            arr = np.nan_to_num(arr, nan=0.0, posinf=1.0, neginf=0.0).astype(np.float32, copy=False)
         if arr.ndim == 1:
             if arr.shape[0] < self.obs_dim:
                 raise ValueError(f'Expected obs length >= {self.obs_dim}, got {arr.shape[0]}.')
@@ -188,7 +225,8 @@ class NumpyMaskablePPOAgent:
             return None
         latent = self.forward_latent(obs)
         val = _run_ops(latent, self._obs_value_ops)
-        return float(np.asarray(val, dtype=np.float32).reshape(-1)[0])
+        v = float(np.asarray(val, dtype=np.float32).reshape(-1)[0])
+        return v if math.isfinite(v) else 0.0
 
     def estimate_win_prob(self, obs: np.ndarray) -> float | None:
         val = self.predict_obs_value(obs)
@@ -197,29 +235,31 @@ class NumpyMaskablePPOAgent:
         return float(np.clip(0.5 * (val + 1.0), 0.0, 1.0))
 
     def predict_probs(self, obs: np.ndarray, action_mask: np.ndarray, *, temperature: float=1.0) -> tuple[np.ndarray, np.ndarray]:
-        logits = self.forward_logits(obs).reshape(-1)
+        logits = _sanitize_logits(self.forward_logits(obs))
         mask = np.asarray(action_mask, dtype=bool).reshape(-1)
         if mask.shape[0] != self.n_actions:
             raise ValueError(f'Expected action_mask length {self.n_actions}, got {mask.shape[0]}.')
         if not bool(mask.any()):
             raise ValueError('action_mask has no valid actions.')
         masked_logits = np.where(mask, logits, np.float32(MASK_NEG_INF))
-        temp = max(float(temperature), 1e-06)
-        valid_logits = logits[mask] / temp
+        temp_f = float(temperature)
+        temp = max(temp_f, 1e-06) if math.isfinite(temp_f) else 1.0
+        valid_logits = logits[mask].astype(np.float64) / temp
         max_v = float(np.max(valid_logits))
-        exps = np.exp(valid_logits - max_v)
+        exps = np.exp(np.clip(valid_logits - max_v, -60.0, 0.0))
         z = float(np.sum(exps))
         probs = np.zeros(self.n_actions, dtype=np.float32)
-        if z > 0.0 and np.isfinite(z):
+        if z > 0.0 and math.isfinite(z):
             probs[mask] = (exps / z).astype(np.float32)
         else:
             probs[mask] = np.float32(1.0 / int(mask.sum()))
         return (masked_logits, probs)
 
     def predict_action_id(self, obs: np.ndarray, action_mask: np.ndarray, *, deterministic: bool=True, temperature: float=1.0) -> tuple[int, np.ndarray]:
-        masked_logits, probs = self.predict_probs(obs, action_mask, temperature=1.0 if deterministic else max(float(temperature), 1e-06))
+        temp_f = float(temperature) if math.isfinite(float(temperature)) else 1.0
+        masked_logits, probs = self.predict_probs(obs, action_mask, temperature=1.0 if deterministic or temp_f <= 0.0 else max(temp_f, 1e-06))
         mask = np.asarray(action_mask, dtype=bool).reshape(-1)
-        if deterministic or temperature <= 0.0:
+        if deterministic or temp_f <= 0.0:
             action_id = int(np.argmax(masked_logits))
             if not bool(mask[action_id]):
                 valid_ids = np.flatnonzero(mask)
@@ -228,7 +268,7 @@ class NumpyMaskablePPOAgent:
         valid_ids = np.flatnonzero(mask)
         valid_probs = probs[valid_ids].astype(np.float64)
         total = float(valid_probs.sum())
-        if total <= 0.0 or not np.isfinite(total):
+        if total <= 0.0 or not math.isfinite(total):
             valid_probs = np.full(len(valid_ids), 1.0 / len(valid_ids), dtype=np.float64)
         else:
             valid_probs /= total
@@ -236,6 +276,10 @@ class NumpyMaskablePPOAgent:
         return (action_id, probs)
 
     def encode_engine_obs(self, engine: BattleEngine) -> np.ndarray:
+        if self.obs_version == OBS_VERSION_V3:
+            v1 = encode_battle_observation(engine, obs_version=OBS_VERSION_V1)
+            ext_v3 = encode_opponent_belief_extension_v3(engine)
+            return np.concatenate([v1, ext_v3], axis=0).astype(np.float32, copy=False)
         if self.obs_version == OBS_VERSION_V2:
             return encode_battle_observation_v2(engine)
         if self.obs_version == OBS_VERSION_LEGACY_288:
@@ -257,32 +301,35 @@ class NumpyMaskablePPOAgent:
         obs = self.encode_engine_obs(engine)
         mask, action_map = self.build_engine_mask(legal)
         latent = self.forward_latent(obs)
-        logits = self._action_head(latent).astype(np.float32, copy=False).reshape(-1)
+        logits = _sanitize_logits(self._action_head(latent))
         obs_value: float | None = None
         win_prob: float | None = None
         if self._obs_value_ops:
             raw_v = _run_ops(latent, self._obs_value_ops)
-            obs_value = float(np.asarray(raw_v, dtype=np.float32).reshape(-1)[0])
+            v_num = float(np.asarray(raw_v, dtype=np.float32).reshape(-1)[0])
+            obs_value = v_num if math.isfinite(v_num) else 0.0
             win_prob = float(np.clip(0.5 * (obs_value + 1.0), 0.0, 1.0))
         belief_vec: list[float] | None = None
         if self._belief_ops:
             b_arr = _run_ops(latent, self._belief_ops).astype(np.float32, copy=False).reshape(-1)
-            belief_vec = [round(float(x), 4) for x in b_arr]
+            b_arr = np.nan_to_num(b_arr, nan=0.0, posinf=1.0, neginf=0.0)
+            belief_vec = [round(float(np.clip(x, 0.0, 1.0)), 4) for x in b_arr]
         if not bool(mask.any()):
-            fallback = legal[0]
-            return {'action': fallback['action'], 'action_id': -1, 'label': fallback.get('label', fallback['action']), 'top_actions': [{'action': fallback['action'], 'label': fallback.get('label', fallback['action']), 'prob': 1.0, 'score': 100.0, 'reason': 'PPOフォールバック（マスク外合法手）'}], 'obs_value': obs_value, 'win_prob': win_prob, 'belief': belief_vec, 'obs_version': self.obs_version}
+            fallback = self._select_best_candidate(engine, legal)
+            return {'action': fallback['action'], 'action_id': -1, 'label': fallback.get('label', fallback['action']), 'top_actions': [{'action': fallback['action'], 'label': fallback.get('label', fallback['action']), 'prob': 1.0, 'score': 100.0, 'reason': 'PPOフォールバック（マスク外合法手）'}], 'obs_value': round(obs_value, 4) if obs_value is not None else None, 'win_prob': round(win_prob, 4) if win_prob is not None else None, 'belief': belief_vec, 'obs_version': self.obs_version}
         masked_logits = np.where(mask, logits, np.float32(MASK_NEG_INF))
-        temp = 1.0 if deterministic or temperature <= 0.0 else max(float(temperature), 1e-06)
-        valid_logits = logits[mask] / temp
+        temp_in = float(temperature) if math.isfinite(float(temperature)) else 1.0
+        temp = 1.0 if deterministic or temp_in <= 0.0 else max(temp_in, 1e-06)
+        valid_logits = logits[mask].astype(np.float64) / temp
         max_v = float(np.max(valid_logits))
-        exps = np.exp(valid_logits - max_v)
+        exps = np.exp(np.clip(valid_logits - max_v, -60.0, 0.0))
         z = float(np.sum(exps))
         probs = np.zeros(self.n_actions, dtype=np.float32)
-        if z > 0.0 and np.isfinite(z):
+        if z > 0.0 and math.isfinite(z):
             probs[mask] = (exps / z).astype(np.float32)
         else:
             probs[mask] = np.float32(1.0 / int(mask.sum()))
-        if deterministic or temperature <= 0.0:
+        if deterministic or temp_in <= 0.0:
             chosen_aid = int(np.argmax(masked_logits))
             if not bool(mask[chosen_aid]):
                 chosen_aid = int(np.flatnonzero(mask)[0])
@@ -290,18 +337,17 @@ class NumpyMaskablePPOAgent:
             valid_ids = np.flatnonzero(mask)
             valid_probs = probs[valid_ids].astype(np.float64)
             s = float(valid_probs.sum())
-            valid_probs = valid_probs / s if s > 0.0 and np.isfinite(s) else np.full(len(valid_ids), 1.0 / len(valid_ids))
+            valid_probs = valid_probs / s if s > 0.0 and math.isfinite(s) else np.full(len(valid_ids), 1.0 / len(valid_ids))
             chosen_aid = int(self.rng.choice(valid_ids, p=valid_probs))
         cands = action_map[chosen_aid]
-        chosen_act = cands[0]
-        scored: list[tuple[float, dict[str, Any]]] = []
+        chosen_act = self._select_best_candidate(engine, cands)
+        scored: list[tuple[float, int, dict[str, Any]]] = []
         for aid, act_list in action_map.items():
             p_slot = float(probs[aid]) if 0 <= aid < len(probs) else 0.0
-            per_cand = p_slot / max(1, len(act_list))
-            for act in act_list:
-                scored.append((per_cand, act))
-        scored.sort(key=lambda item: -item[0])
-        top_actions = [{'action': act['action'], 'label': act.get('label', act['action']), 'prob': round(prob, 4), 'score': round(prob * 100.0, 2), 'reason': f'NumPy PPO推論 {prob * 100.0:.1f}%'} for prob, act in scored[:max(1, int(top_k))]]
+            rep_act = chosen_act if aid == chosen_aid else self._select_best_candidate(engine, act_list)
+            scored.append((p_slot, 1 if aid == chosen_aid else 0, rep_act))
+        scored.sort(key=lambda item: (-item[0], -item[1]))
+        top_actions = [{'action': act['action'], 'label': act.get('label', act['action']), 'prob': round(prob, 4), 'score': round(prob * 100.0, 2), 'reason': f'NumPy PPO推論 {prob * 100.0:.1f}%'} for prob, _is_chosen, act in scored[:max(1, int(top_k))]]
         return {'action': chosen_act['action'], 'action_id': chosen_aid, 'label': chosen_act.get('label', chosen_act['action']), 'top_actions': top_actions, 'obs_value': round(obs_value, 4) if obs_value is not None else None, 'win_prob': round(win_prob, 4) if win_prob is not None else None, 'belief': belief_vec, 'obs_version': self.obs_version}
 
     def choose_action(self, engine: BattleEngine, player_idx: int | None=None, *, deterministic: bool=True, temperature: float=1.0) -> str:
