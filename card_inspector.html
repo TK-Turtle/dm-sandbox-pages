@@ -546,6 +546,9 @@
     <button id="mainTabCards" type="button" class="main-view-tab active" data-main-view="cards">
       🃏 カード一覧 &amp; 実装監査
     </button>
+    <button id="mainTabDeck" type="button" class="main-view-tab" data-main-view="deck">
+      🧩 40枚デッキビルダー <span class="badge badge-blue" id="deckTabCount">0/40</span>
+    </button>
     <button id="mainTabTags" type="button" class="main-view-tab" data-main-view="tags">
       🏷️ タグ実装リファレンス <span class="badge badge-blue" id="tagTabCount">0</span>
     </button>
@@ -622,40 +625,66 @@
     </section>
     <aside class="right-pane">
       <div class="pane-tabs">
-        <button id="tabBtnInspector" class="pane-tab active" data-tab="inspector">🔍 カード実装インスペクタ</button>
-        <button id="tabBtnDeck" class="pane-tab" data-tab="deck">🃏 40枚デッキビルダー <span class="badge badge-blue" id="deckTabCount">0/40</span></button>
+        <div class="pane-tab active" style="cursor:default;">🔍 カード実装インスペクタ</div>
       </div>
       <div id="tabInspector" class="tab-panel active">
         <div id="inspectorContent" class="empty-state">
           左の一覧からカードをクリックすると、公式テキスト・CardEffectSpec・EffectAction・BattleEngine個別ハンドラ・未解釈節の詳細が表示されます。
         </div>
       </div>
-      <div id="tabDeck" class="tab-panel">
-        <div class="deck-progress-wrap">
-          <div class="filter-row" style="justify-content:space-between;">
-            <strong style="font-size:13px;">デッキ枚数: <span id="deckTotalNum" style="color:#fde047;">0</span> / 40 枚</strong>
-            <span id="deckStatusHint" style="font-size:11px;color:var(--muted);">同名最大4枚・合計40枚で対戦可能</span>
+      <div id="quickDeckDock" class="quick-deck-dock">
+        <div id="quickDeckHeader" class="quick-deck-header" title="クリックで開閉">
+          <div style="display:flex;align-items:center;gap:7px;">
+            <strong style="font-size:12px;color:#93c5fd;">🃏 デッキ採用カード</strong>
+            <span class="badge badge-blue" id="quickDeckCount">0/40</span>
+            <span style="font-size:11px;color:var(--muted);" id="quickDeckUnique">0 種</span>
           </div>
-          <div class="progress-track"><div id="deckProgressFill" class="progress-fill"></div></div>
-          <div class="filter-row">
-            <input id="deckNameInput" type="text" placeholder="デッキ名（例: マイ2ブロック調整デッキ）" style="flex:1;" />
-            <input id="deckArchetypeInput" type="text" placeholder="archetype" style="width:120px;" />
-          </div>
-          <div class="filter-row">
-            <select id="presetDeckSelect" style="flex:1;">
-              <option value="">-- 既存プリセット (data/decks.json) を読込 --</option>
-            </select>
-            <button id="btnLoadPreset" class="btn-sm">読込</button>
-            <button id="btnClearDeck" class="btn-sm btn-danger">クリア</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="btnQuickDeckOpenBuilder" type="button" class="btn-sm btn-ghost">デッキビルダータブへ</button>
+            <button id="btnToggleQuickDeck" type="button" class="btn-sm btn-ghost">▼ 折りたたむ</button>
           </div>
         </div>
+        <div id="quickDeckList" class="quick-deck-body">
+          <div style="font-size:11.5px;color:var(--muted);text-align:center;padding:6px 0;">カードを追加するとここに一覧表示され、その場で枚数を増減できます。</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+  <div id="viewDeck" class="workspace view-hidden">
+    <section class="list-pane">
+      <div class="filter-box">
+        <div class="filter-row" style="justify-content:space-between;">
+          <strong style="font-size:13.5px;">🧩 採用カード一覧: <span id="deckTotalNum" style="color:#fde047;">0</span> / 40 枚 (<span id="deckUniqueCount">0 種</span>)</strong>
+          <span id="deckStatusHint" style="font-size:11px;color:var(--muted);">同名最大4枚・合計40枚で対戦可能</span>
+        </div>
+        <div class="progress-track"><div id="deckProgressFill" class="progress-fill"></div></div>
+        <div class="filter-row">
+          <select id="presetDeckSelect" style="flex:1;">
+            <option value="">-- 既存プリセット (data/decks.json) を読込 --</option>
+          </select>
+          <button id="btnLoadPreset" class="btn-sm">読込</button>
+          <button id="btnClearDeck" class="btn-sm btn-danger">クリア</button>
+          <button id="btnBackToCards" type="button" class="btn-sm btn-primary">＋ カード一覧から追加</button>
+        </div>
+      </div>
+      <div class="list-meta-bar">
+        <span>コスト昇順で表示（カード名クリックで実装インスペクタへ移動）</span>
+        <span>右端の − / + / × で枚数増減</span>
+      </div>
+      <div class="card-list" id="deckCardList">
+        <div class="empty-state">「カード一覧 &amp; 実装監査」タブで「+」ボタンを押すか、上のプリセットからデッキを読み込んでください。</div>
+      </div>
+    </section>
+    <aside class="right-pane">
+      <div class="pane-tabs">
+        <div class="pane-tab active" style="cursor:default;">📊 デッキ構成分析 &amp; サンドボックス連携</div>
+      </div>
+      <div id="tabDeck" class="tab-panel active">
         <div class="section-box">
-          <div class="section-title">
-            <span>🃏 採用カード一覧（コスト順・ここで枚数増減）</span>
-            <span id="deckUniqueCount" style="color:var(--muted);font-weight:600;">0 種</span>
-          </div>
-          <div class="deck-card-list" id="deckCardList">
-            <div class="empty-state">左のカード一覧で「+」ボタンを押すか、上のプリセットからデッキを読み込んでください。</div>
+          <div class="section-title"><span>デッキ基本情報</span></div>
+          <div class="filter-row">
+            <input id="deckNameInput" type="text" placeholder="デッキ名（例: マイ2ブロック調整デッキ）" style="flex:1;" />
+            <input id="deckArchetypeInput" type="text" placeholder="archetype" style="width:140px;" />
           </div>
         </div>
         <div class="section-box">
@@ -687,22 +716,6 @@
             <div class="civ-ratio-bar" id="civRatioBar"></div>
             <div class="civ-legend" id="civLegend"></div>
           </div>
-        </div>
-      </div>
-      <div id="quickDeckDock" class="quick-deck-dock">
-        <div id="quickDeckHeader" class="quick-deck-header" title="クリックで開閉">
-          <div style="display:flex;align-items:center;gap:7px;">
-            <strong style="font-size:12px;color:#93c5fd;">🃏 デッキ採用カード</strong>
-            <span class="badge badge-blue" id="quickDeckCount">0/40</span>
-            <span style="font-size:11px;color:var(--muted);" id="quickDeckUnique">0 種</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button id="btnQuickDeckOpenBuilder" type="button" class="btn-sm btn-ghost">デッキビルダーを開く</button>
-            <button id="btnToggleQuickDeck" type="button" class="btn-sm btn-ghost">▼ 折りたたむ</button>
-          </div>
-        </div>
-        <div id="quickDeckList" class="quick-deck-body">
-          <div style="font-size:11.5px;color:var(--muted);text-align:center;padding:6px 0;">カードを追加するとここに一覧表示され、その場で枚数を増減できます。</div>
         </div>
       </div>
     </aside>
@@ -831,13 +844,11 @@ function formatStatusBadge(card) {
   return `<span class="badge badge-danger">❌ 未パース (${card.unparsed_count})</span>`;
 }
 function switchTab(tabName) {
-  document.querySelectorAll(".pane-tab").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.tab === tabName);
-  });
-  document.getElementById("tabInspector").classList.toggle("active", tabName === "inspector");
-  document.getElementById("tabDeck").classList.toggle("active", tabName === "deck");
-  const dock = document.getElementById("quickDeckDock");
-  if (dock) dock.classList.toggle("hidden", tabName === "deck");
+  if (tabName === "deck") {
+    switchMainView("deck");
+  } else {
+    switchMainView("cards");
+  }
 }
 function renderSummary(summary) {
   const ratePct = (summary.fully_parsed_rate * 100).toFixed(1);
@@ -1595,6 +1606,7 @@ function switchMainView(viewName) {
     btn.classList.toggle("active", btn.dataset.mainView === viewName);
   });
   document.getElementById("viewCards").classList.toggle("view-hidden", viewName !== "cards");
+  document.getElementById("viewDeck").classList.toggle("view-hidden", viewName !== "deck");
   document.getElementById("viewTags").classList.toggle("view-hidden", viewName !== "tags");
   if (viewName === "tags" && !STATE.selectedTagName && STATE.filteredTags.length > 0) {
     selectTag(STATE.filteredTags[0].tag);
@@ -1894,8 +1906,8 @@ function wireEvents() {
       applyFilters();
     });
   });
-  document.getElementById("tabBtnInspector").onclick = () => switchTab("inspector");
-  document.getElementById("tabBtnDeck").onclick = () => switchTab("deck");
+  document.getElementById("mainTabDeck").onclick = () => switchMainView("deck");
+  document.getElementById("btnBackToCards").onclick = () => switchMainView("cards");
   document.getElementById("btnFilterInDeck").onclick = () => {
     const sel = document.getElementById("deckFilter");
     sel.value = sel.value === "__in_deck__" ? "all" : "__in_deck__";
