@@ -179,7 +179,12 @@ class ElementStack:
 
     @property
     def is_evolution(self) -> bool:
-        return len(self.under_cards) > 0
+        cd = self.top_card.card_def
+        if cd.is_pure_evolution():
+            return True
+        if cd.is_neo_creature():
+            return len(self.under_cards) > 0
+        return False
 
     @property
     def total_cards(self) -> int:
