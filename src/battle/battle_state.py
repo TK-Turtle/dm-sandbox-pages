@@ -55,6 +55,8 @@ class PlayerZoneState:
     spells_cast_this_turn: int = 0
     turbo_rush_active: bool = False
     broke_shield_this_turn: bool = False
+    shields_broken_this_turn: int = 0
+    spell_locked_until_global_turn: int = -1
     used_ssx_turn: dict[tuple[int, str], int] = field(default_factory=dict)
     face_up_shield_uids: set[int] = field(default_factory=set)
     face_down_mana_uids: set[int] = field(default_factory=set)

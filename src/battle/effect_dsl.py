@@ -108,6 +108,16 @@ class EffectAction:
     race_filter: str = ''
     min_destroyed_this_turn: int = 0
     once_per_turn: bool = False
+    keyword: str = ''
+    target_opp: bool = False
+    evo_only: bool = False
+    duration_mode: str = ''
+    target_all: bool = False
+    element_target: bool = False
+    opp_chooses: bool = False
+    civ_filter: Civ = Civ.NONE
+    non_evo_only: bool = False
+    tapped_only: bool = False
 
 @dataclass(frozen=True)
 class CardEffectSpec:
@@ -271,6 +281,7 @@ class CardEffectSpec:
     rinne_infinity: bool = False
     space_charge_civs: Civ = Civ.NONE
     mana_arms_threshold: int = 0
+    mana_arms_civ: Civ = Civ.NONE
     all_mana_all_civs: bool = False
     ssx_unblockable: bool = False
     ssx_power_bonus: int = 0
@@ -621,7 +632,7 @@ def _detect_triggers(clause_clean: str, card_type: str) -> list[str]:
         triggers.append('ON_OPP_ATTACK')
     if '自分のシールドが離れた時' in first_sentence:
         triggers.append('ON_SHIELD_LEAVE')
-    if '破壊された時' in clause_clean or 'バトルゾーンを離れた時' in clause_clean or re.search('この(?:クリーチャー|タマシード|エレメント)が離れた時', clause_clean):
+    if 'ON_ALLY_DESTROY' not in triggers and ('破壊された時' in first_sentence or 'バトルゾーンを離れた時' in first_sentence or re.search('この(?:クリーチャー|タマシード|エレメント)が離れた時', first_sentence)):
         triggers.append('ON_DESTROY')
     if '自分のターンのはじめに' in clause_clean and '次の' not in clause_clean:
         triggers.append('ON_TURN_START')
@@ -636,7 +647,7 @@ def _detect_triggers(clause_clean: str, card_type: str) -> list[str]:
 
 def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional: bool, up_to: bool, require_prev_success: bool, require_prev_fail: bool, is_final_revolution: bool=False, is_ddd_only: bool=False, untap_lock: str='') -> list[EffectAction]:
     found: list[EffectAction] = []
-    flags = {'optional': optional, 'up_to': up_to, 'require_prev_success': require_prev_success, 'require_prev_fail': require_prev_fail, 'is_final_revolution': is_final_revolution, 'is_ddd_only': is_ddd_only}
+    flags = {'optional': optional, 'up_to': up_to, 'require_prev_success': require_prev_success, 'require_prev_fail': require_prev_fail, 'is_final_revolution': is_final_revolution, 'is_ddd_only': is_ddd_only, 'opp_chooses': '相手は自身の' in sentence or '相手は自分の' in sentence}
     if '超魂レイド' in sentence:
         m_cr = re.search('上から(\\d+)枚', sentence)
         ln = int(m_cr.group(1)) if m_cr else 3
@@ -844,17 +855,35 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='GRANT_TEMP_PROTECTION', count=1, **flags))
         return found
-    if '「ブロッカー」を与え' in sentence or '「マッハファイター」を与え' in sentence or '「S・トリガー」を与え' in sentence or ('「ササゲール' in sentence) or ('すべてのバトルに勝つ' in sentence) or ('ハイパーモードを解放' in sentence):
+    if '「ブロッカー」を与え' in sentence or '「マッハファイター」を与え' in sentence or '「スピードアタッカー」を与え' in sentence or ('「スレイヤー」を与え' in sentence) or ('「ジャストダイバー」を与え' in sentence) or ('「S・トリガー」を与え' in sentence) or ('「ササゲール' in sentence) or ('すべてのバトルに勝つ' in sentence) or ('ハイパーモードを解放' in sentence):
+        kw = 'BLOCKER'
+        if '「マッハファイター」' in sentence:
+            kw = 'MACH_FIGHTER'
+        elif '「スピードアタッカー」' in sentence:
+            kw = 'SPEED_ATTACKER'
+        elif '「スレイヤー」' in sentence:
+            kw = 'SLAYER'
+        elif '「ジャストダイバー」' in sentence:
+            kw = 'JUST_DIVER'
+        elif 'すべてのバトルに勝つ' in sentence:
+            kw = 'WIN_ALL_BATTLES'
+        elif 'ハイパーモードを解放' in sentence:
+            kw = 'HYPER_MODE'
+        elif '「ブロックされない」' in sentence or 'ブロックされない' in sentence:
+            kw = 'UNBLOCKABLE'
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='GRANT_KEYWORD_TURN', count=1, **flags))
+            found.append(EffectAction(trigger=trig, op='GRANT_KEYWORD_TURN', count=1, keyword=kw, **flags))
         return found
     if 'そのクリーチャーは攻撃できない' in sentence or ('攻撃もブロックもできない' in sentence and '相手のクリーチャー' not in sentence):
+        dur = 'THIS_TURN' if 'このターン' in sentence and '次の自分のターン' not in sentence else 'UNTIL_MY_NEXT_TURN'
+        t_all = 'すべて' in sentence
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='CANT_ATTACK_OPP_TURN', count=1, **flags))
+            found.append(EffectAction(trigger=trig, op='CANT_ATTACK_OPP_TURN', count=1, duration_mode=dur, target_all=t_all, **flags))
         return found
     if 'このタマシードを' in sentence and '下に置' in sentence or ('タマシードが出た時' in sentence and '下に置' in sentence):
+        evo_only = '進化クリーチャー' in sentence or 'NEOクリーチャー' in sentence
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='PUT_SELF_UNDER_ALLY', count=1, **flags))
+            found.append(EffectAction(trigger=trig, op='PUT_SELF_UNDER_ALLY', count=1, evo_only=evo_only, **flags))
         return found
     if '自分の手札を' in sentence and 'マナゾーンに置' in sentence:
         m_cnt = _COUNT_ENTITY_RE.search(sentence)
@@ -955,7 +984,8 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         return found
     if 'このクリーチャーの下に置' in sentence or ('下に置' in sentence and ('墓地' in sentence or 'マナゾーン' in sentence) and ('山札の下に置' not in sentence)):
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='PUT_GRAVE_OR_MANA_UNDER_SELF', count=1, **flags))
+            _pg_src = 'HAND' if '手札' in sentence else 'MANA' if 'マナゾーン' in sentence else 'GRAVE'
+            found.append(EffectAction(trigger=trig, op='PUT_GRAVE_OR_MANA_UNDER_SELF', count=1, source=_pg_src, **flags))
         return found
     if 'このクリーチャーを手札に戻す' in sentence:
         for trig in triggers:
@@ -1176,8 +1206,9 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
     m_mill = _MILL_RE.search(sentence)
     if m_mill:
         cnt = max(1, min(10, int(m_mill.group(1))))
+        is_opp_mill = '相手は自身の山札' in sentence or '相手の山札' in sentence
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='MILL', count=cnt, **flags))
+            found.append(EffectAction(trigger=trig, op='MILL', count=cnt, target_opp=is_opp_mill, **flags))
     m_sh = _ADD_SHIELD_RE.search(sentence)
     if m_sh:
         cnt = max(1, min(5, int(m_sh.group(1)))) if m_sh.group(1) else 1
@@ -1207,33 +1238,55 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         cnt = int(m_rm.group(2)) if m_rm.group(2) else _extract_count(seg, default=1, cap=3)
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='RECOVER_MANA_TO_HAND', count=max(1, min(3, cnt)), **flags))
+
+    def _target_extras(seg: str) -> dict[str, Any]:
+        combined_s = seg + ' ' + sentence
+        t_all = 'すべて' in seg or '相手のクリーチャーをすべて' in sentence or '相手のエレメントをすべて' in sentence
+        elem = 'エレメント' in seg or '相手のエレメント' in sentence
+        opp_ch = '相手は自身の' in sentence or '相手は自分の' in sentence
+        non_evo = '進化ではない' in combined_s or '非進化' in combined_s
+        tap_only = 'タップしている' in combined_s and 'アンタップしている' not in combined_s
+        civ_f = Civ.NONE
+        m_cf = re.search('相手の([光水闇火自然・]+)の(?:クリーチャー|エレメント)', combined_s)
+        if m_cf:
+            civ_f = _parse_jp_civs(m_cf.group(1))
+        return {'target_all': t_all, 'element_target': elem, 'non_evo_only': non_evo, 'tapped_only': tap_only, 'civ_filter': civ_f}
     m_des = _DESTROY_OPP_RE.search(sentence)
     if m_des and 'バトル中破壊されない' not in sentence:
         seg = m_des.group(0)
         max_p = _extract_max_power(seg) or _extract_max_power(sentence)
         max_c = _extract_max_cost(seg) or _extract_max_cost(sentence)
         cnt = _extract_count(seg, default=1, cap=5)
+        ext = _target_extras(seg)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='DESTROY_OPP', count=cnt, max_power=max_p, max_cost=max_c, **flags))
+            found.append(EffectAction(trigger=trig, op='DESTROY_OPP', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
     m_bnc = _BOUNCE_OPP_RE.search(sentence)
     if m_bnc:
         seg = m_bnc.group(0)
+        max_p = _extract_max_power(seg) or _extract_max_power(sentence)
         max_c = _extract_max_cost(seg) or _extract_max_cost(sentence)
         cnt = _extract_count(seg, default=1, cap=5)
+        ext = _target_extras(seg)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='BOUNCE_OPP', count=cnt, max_cost=max_c, **flags))
+            found.append(EffectAction(trigger=trig, op='BOUNCE_OPP', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
     m_sm = _SEND_OPP_MANA_RE.search(sentence)
     if m_sm:
         seg = m_sm.group(0)
+        max_p = _extract_max_power(seg) or _extract_max_power(sentence)
+        max_c = _extract_max_cost(seg) or _extract_max_cost(sentence)
         cnt = _extract_count(seg, default=1, cap=3)
+        ext = _target_extras(seg)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='SEND_OPP_TO_MANA', count=cnt, **flags))
+            found.append(EffectAction(trigger=trig, op='SEND_OPP_TO_MANA', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
     m_shz = _SHIELDIZE_OPP_RE.search(sentence)
     if m_shz:
         seg = m_shz.group(0)
+        max_p = _extract_max_power(seg) or _extract_max_power(sentence)
+        max_c = _extract_max_cost(seg) or _extract_max_cost(sentence)
         cnt = _extract_count(seg, default=1, cap=3)
+        ext = _target_extras(seg)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='SHIELDIZE_OPP', count=cnt, **flags))
+            found.append(EffectAction(trigger=trig, op='SHIELDIZE_OPP', count=cnt, max_power=max_p, max_cost=max_c, **ext, **flags))
     m_pma = _POWER_MINUS_OPP_ALL_RE.search(sentence)
     if m_pma:
         amt = int(m_pma.group(1))
@@ -1835,10 +1888,13 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
         static_power_bonus = int(m_spb.group(1))
     cost_reduction_amount = 0
     cost_reduction_target = ''
-    m_cr_gen = re.search('自分の、?([^。]*?)(?:召喚|唱える)コストを(\\d+)少なくする', combined_clean)
-    if m_cr_gen:
-        cost_reduction_target = m_cr_gen.group(1).strip()
+    for m_cr_gen in re.finditer('自分の、?([^。■\\n]*?)(?:召喚|唱える)コストを(\\d+)少なくする', combined_clean):
+        tgt_raw = m_cr_gen.group(1).strip()
+        if 'このクリーチャー' in tgt_raw or 'この呪文' in tgt_raw or 'マナ武装' in tgt_raw:
+            continue
+        cost_reduction_target = tgt_raw
         cost_reduction_amount = int(m_cr_gen.group(2))
+        break
     leave_replacement_dest = ''
     if '破壊される時、墓地のかわりにマナゾーンに置' in combined_clean:
         leave_replacement_dest = 'MANA'
@@ -1857,8 +1913,9 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
     space_charge_civs = Civ.NONE
     if 'スペース・チャージ' in combined_clean:
         space_charge_civs = _parse_jp_civs(combined_clean) or Civ.DARKNESS
-    m_ma = re.search('マナ武装\\s*(\\d+)', combined_clean)
+    m_ma = re.search('マナ武装\\s*(\\d+)([^。\\n]*)', combined_clean)
     mana_arms_threshold = int(m_ma.group(1)) if m_ma else 0
+    mana_arms_civ = _parse_jp_civs(m_ma.group(2)) if m_ma else Civ.NONE
     all_mana_all_civs = 'すべての文明を持つかのようにタップしてもよい' in combined_clean or '自分のマナゾーンにあるカードは、すべての文明を持つ' in combined_clean
     if 'エクストラEXライフ' in combined_clean:
         ex_life = True
@@ -2164,7 +2221,7 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
                 unparsed_clauses.append(clause_clean.strip())
     if j_change > 0:
         _collect_into(actions, seen_keys, EffectAction(trigger='ON_ATTACK', op='J_CHANGE', max_cost=j_change, optional=True))
-    return CardEffectSpec(name=name, card_type=card_type, blocker=blocker, speed_attacker=speed_attacker, mach_fighter=mach_fighter, slayer=slayer, shield_trigger=shield_trigger, super_shield_trigger=super_shield_trigger, guard_strike=guard_strike, just_diver=just_diver, neo_evolution=neo_evolution, g_neo=g_neo, star_evolution=star_evolution, cant_attack_players=cant_attack_players, untap_end_of_turn=untap_end_of_turn, ignore_cannot_attack=ignore_cannot_attack, breakers=breakers, powered_breaker=powered_breaker, world_breaker=world_breaker, hyper_mode=hyper_mode, ddd_cost=ddd_cost, ddd_civs=ddd_civs, ddd_alt_cost=ddd_alt_cost, ddd_requires_mana_civs=ddd_requires_mana_civs, ddd_cost_reduce_by_attacker_cost=ddd_cost_reduce_by_attacker_cost, ddd_from_grave=ddd_from_grave, ddd_from_mana=ddd_from_mana, ninja_strike_mana=ninja_strike_mana, ninja_strike_civ=ninja_strike_civ, has_rev_change=has_rev_change, rev_change_civs=rev_change_civs, rev_change_min_power=rev_change_min_power, final_revolution=final_revolution, opp_turn_end_free_cast_min_creatures=opp_turn_end_free_cast_min_creatures, mode_count=mode_count, mode_allow_repeat=mode_allow_repeat, modes=modes, actions=tuple(actions), escape=escape, grant_escape_others=grant_escape_others, guardman=guardman, super_guardman=super_guardman, s_max_evolution=s_max_evolution, z_rush=z_rush, turbo_rush=turbo_rush, ex_life=ex_life, abyss_rush=abyss_rush, extreme_final_revolution=extreme_final_revolution, opp_max_creatures_per_turn=opp_max_creatures_per_turn, opp_max_spells_per_turn=opp_max_spells_per_turn, opp_cant_win=opp_cant_win, lose_replacement=lose_replacement, cross_gear_grant_sa=cross_gear_grant_sa, cross_gear_free_cross_on_etb=cross_gear_free_cross_on_etb, cross_gear_recross_on_attack=cross_gear_recross_on_attack, is_twinpact=is_twinpact, spell_side_name=spell_side_name, spell_side_cost=spell_side_cost, spell_side_civs=spell_side_civs, spell_side_text=spell_side_text, hyper_power=hyper_power, hyper_breakers=hyper_breakers, hyper_text=hyper_text, hyper_actions=tuple(hyper_actions), ssx_actions=tuple(ssx_actions), ssx_blocker=ssx_blocker, ssx_slayer=ssx_slayer, ssx_speed_attacker=ssx_speed_attacker, ssx_neo_cost_minus_1=ssx_neo_cost_minus_1, ssx_cost_protection=ssx_cost_protection, night_rush_cost=night_rush_cost, night_rush_civs=night_rush_civs, grant_grave_abyss_night_rush_cost=grant_grave_abyss_night_rush_cost, grant_grave_abyss_night_rush_civs=grant_grave_abyss_night_rush_civs, stay_burst=stay_burst, counterattack_cost=counterattack_cost, counterattack_civs=counterattack_civs, shield_trigger_plus=shield_trigger_plus, st_plus_actions=tuple(st_plus_actions), battle_send_to_abyss=battle_send_to_abyss, abyss_leave_discard_2=abyss_leave_discard_2, on_break_revive_abyss_max_cost=on_break_revive_abyss_max_cost, grant_all_creatures_sa=grant_all_creatures_sa, hand_discard_immune=hand_discard_immune, cant_be_attacked=cant_be_attacked, power_bonus_per_empty_hand_player=power_bonus_per_empty_hand_player, cost_minus_per_creature=cost_minus_per_creature, cost_minus_per_distinct_grave_creature_cost=cost_minus_per_distinct_grave_creature_cost, sympathy_grave_and_mana=sympathy_grave_and_mana, can_attack_player_on_enter=can_attack_player_on_enter, memotta_copy_from_shield=memotta_copy_from_shield, crystal_soul=crystal_soul, eternal_k=eternal_k, opp_low_cost_cant_attack_by_face_down_mana=opp_low_cost_cant_attack_by_face_down_mana, ninja_change_cost=ninja_change_cost, power_bonus_per_grave_creature=power_bonus_per_grave_creature, civil_count_threshold=civil_count_threshold, civil_count_civ=civil_count_civ, cc_opp_enters_tapped=cc_opp_enters_tapped, cc_opp_tapped_power_minus=cc_opp_tapped_power_minus, cc_opp_tapped_breakers_minus=cc_opp_tapped_breakers_minus, cc_on_draw_opp_discard=cc_on_draw_opp_discard, cc_on_shield_leave_break_opp=cc_on_shield_leave_break_opp, cc_mill_self_revive=cc_mill_self_revive, other_creatures_power_plus=other_creatures_power_plus, other_creatures_powered_breaker=other_creatures_powered_breaker, dimension_cell_part=dimension_cell_part, kuon_geldo_attack_bottom_3=kuon_geldo_attack_bottom_3, leave_or_lose_replace_grave_to_deck_bottom=leave_or_lose_replace_grave_to_deck_bottom, grave_threshold_creature=grave_threshold_creature, self_mana_summon_min_grave=self_mana_summon_min_grave, self_mana_summon_cost=self_mana_summon_cost, self_mana_summon_civs=self_mana_summon_civs, grant_mana_summon_once_per_turn=grant_mana_summon_once_per_turn, leave_or_lose_replace_mana_to_grave=leave_or_lose_replace_mana_to_grave, meta_non_hand_opp_to_mana=meta_non_hand_opp_to_mana, once_per_turn_shield_to_grave_cost_minus=once_per_turn_shield_to_grave_cost_minus, sacrifice_for_abyss_cost_minus=sacrifice_for_abyss_cost_minus, sasageru=sasageru, chokon_raid=chokon_raid, j_climb=j_climb, j_big=j_big, j_change=j_change, joe_cost_minus=joe_cost_minus, smash_burst=smash_burst, recycle=recycle, charger=charger, saber_target=saber_target, shield_saber=shield_saber, sympathy_target=sympathy_target, sympathy_double=sympathy_double, alt_cast_grave_min=alt_cast_grave_min, alt_cast_cost=alt_cast_cost, alt_cast_civs=alt_cast_civs, kirifudash_cost=kirifudash_cost, kirifudash_civs=kirifudash_civs, null_breaker=null_breaker, power_attacker=power_attacker, powered_blocker=powered_blocker, battle_power_bonus=battle_power_bonus, cant_attack=cant_attack, unblockable=unblockable, untargetable=untargetable, must_attack=must_attack, must_be_attacked=must_be_attacked, may_enter_tapped=may_enter_tapped, summon_from_grave=summon_from_grave, summon_from_mana=summon_from_mana, neo_cost_minus=neo_cost_minus, power_bonus_per_under_card=power_bonus_per_under_card, static_power_bonus=static_power_bonus, cost_reduction_amount=cost_reduction_amount, cost_reduction_target=cost_reduction_target, leave_replacement_dest=leave_replacement_dest, meta_no_non_hand_enter=meta_no_non_hand_enter, meta_spell_lock_max_cost=meta_spell_lock_max_cost, peek_top_deck=peek_top_deck, rinne_infinity=rinne_infinity, space_charge_civs=space_charge_civs, mana_arms_threshold=mana_arms_threshold, all_mana_all_civs=all_mana_all_civs, ssx_unblockable=ssx_unblockable, ssx_power_bonus=ssx_power_bonus, ssx_leave_under_to_grave=ssx_leave_under_to_grave, fushigiverse_cost=fushigiverse_cost, fushigiverse_civs=fushigiverse_civs, galaxhield_cost=galaxhield_cost, galaxhield_civs=galaxhield_civs, vividraw_cost=vividraw_cost, vividraw_civs=vividraw_civs, buzzrender_cost=buzzrender_cost, buzzrender_civs=buzzrender_civs, mugen_climb=mugen_climb, majik_bomber=majik_bomber, bad_cost_minus=bad_cost_minus, attack_chance_cond=attack_chance_cond, rev_zero_trigger=rev_zero_trigger, shield_go=shield_go, eternal_omega=eternal_omega, soul_shift=soul_shift, kizuna=kizuna, shield_force=shield_force, conditional_shield_trigger=conditional_shield_trigger, cast_from_mana=cast_from_mana, win_all_battles=win_all_battles, must_be_chosen=must_be_chosen, opp_cant_attack_player=opp_cant_attack_player, summon_from_deck_top=summon_from_deck_top, opp_no_creature_on_attack=opp_no_creature_on_attack, conditional_leave_immunity=conditional_leave_immunity, grant_all_creatures_blocker=grant_all_creatures_blocker, grant_shield_st=grant_shield_st, ssx_grant_mana_summon=ssx_grant_mana_summon, ssx_grant_grave_summon=ssx_grant_grave_summon, ssx_spell_untargetable=ssx_spell_untargetable, ssx_leave_tap_replace=ssx_leave_tap_replace, ssx_leave_to_mana_replace=ssx_leave_to_mana_replace, ssx_leave_shield_to_hand=ssx_leave_shield_to_hand, ssx_grant_shield_st=ssx_grant_shield_st, ssx_on_evolve_mach_fighter=ssx_on_evolve_mach_fighter, ssx_shield_leave_under_to_grave=ssx_shield_leave_under_to_grave, ssx_counter_non_creature_to_mana=ssx_counter_non_creature_to_mana, g_zero_cond=g_zero_cond, alt_summon_cost=alt_summon_cost, alt_summon_civs=alt_summon_civs, opp_enters_tapped=opp_enters_tapped, opp_mana_enters_tapped=opp_mana_enters_tapped, opp_creature_enters_tapped=opp_creature_enters_tapped, opp_smaller_creature_enters_tapped=opp_smaller_creature_enters_tapped, hyper_opp_mana_enters_tapped=hyper_opp_mana_enters_tapped, hyper_opp_bz_enters_tapped=hyper_opp_bz_enters_tapped, hyper_self_revive_tapped=hyper_self_revive_tapped, enters_tapped=enters_tapped, can_attack_untapped=can_attack_untapped, opp_must_attack=opp_must_attack, indestructible_in_battle=indestructible_in_battle, opp_trigger_lock=opp_trigger_lock, opp_deck_lock=opp_deck_lock, opp_cost_tax=opp_cost_tax, opp_max_breakers=opp_max_breakers, opp_turn_power_bonus=opp_turn_power_bonus, shield_burn_on_break=shield_burn_on_break, mana_charge_from_grave=mana_charge_from_grave, grant_tapped_slayer=grant_tapped_slayer, grant_shield_saber_all=grant_shield_saber_all, evolve_any_civ=evolve_any_civ, double_mana_value=double_mana_value, draw_replacement=draw_replacement, discard_replacement_play=discard_replacement_play, opp_choice_steal=opp_choice_steal, battle_redirect_self=battle_redirect_self, summon_restriction=summon_restriction, shield_break_redirect=shield_break_redirect, opp_enter_replacement_dest=opp_enter_replacement_dest, power_mod_dynamic=power_mod_dynamic, ddd_cost_reduction=ddd_cost_reduction, evo_cost_reduction=evo_cost_reduction, total_clauses=total_clauses, unparsed_clauses=tuple(unparsed_clauses))
+    return CardEffectSpec(name=name, card_type=card_type, blocker=blocker, speed_attacker=speed_attacker, mach_fighter=mach_fighter, slayer=slayer, shield_trigger=shield_trigger, super_shield_trigger=super_shield_trigger, guard_strike=guard_strike, just_diver=just_diver, neo_evolution=neo_evolution, g_neo=g_neo, star_evolution=star_evolution, cant_attack_players=cant_attack_players, untap_end_of_turn=untap_end_of_turn, ignore_cannot_attack=ignore_cannot_attack, breakers=breakers, powered_breaker=powered_breaker, world_breaker=world_breaker, hyper_mode=hyper_mode, ddd_cost=ddd_cost, ddd_civs=ddd_civs, ddd_alt_cost=ddd_alt_cost, ddd_requires_mana_civs=ddd_requires_mana_civs, ddd_cost_reduce_by_attacker_cost=ddd_cost_reduce_by_attacker_cost, ddd_from_grave=ddd_from_grave, ddd_from_mana=ddd_from_mana, ninja_strike_mana=ninja_strike_mana, ninja_strike_civ=ninja_strike_civ, has_rev_change=has_rev_change, rev_change_civs=rev_change_civs, rev_change_min_power=rev_change_min_power, final_revolution=final_revolution, opp_turn_end_free_cast_min_creatures=opp_turn_end_free_cast_min_creatures, mode_count=mode_count, mode_allow_repeat=mode_allow_repeat, modes=modes, actions=tuple(actions), escape=escape, grant_escape_others=grant_escape_others, guardman=guardman, super_guardman=super_guardman, s_max_evolution=s_max_evolution, z_rush=z_rush, turbo_rush=turbo_rush, ex_life=ex_life, abyss_rush=abyss_rush, extreme_final_revolution=extreme_final_revolution, opp_max_creatures_per_turn=opp_max_creatures_per_turn, opp_max_spells_per_turn=opp_max_spells_per_turn, opp_cant_win=opp_cant_win, lose_replacement=lose_replacement, cross_gear_grant_sa=cross_gear_grant_sa, cross_gear_free_cross_on_etb=cross_gear_free_cross_on_etb, cross_gear_recross_on_attack=cross_gear_recross_on_attack, is_twinpact=is_twinpact, spell_side_name=spell_side_name, spell_side_cost=spell_side_cost, spell_side_civs=spell_side_civs, spell_side_text=spell_side_text, hyper_power=hyper_power, hyper_breakers=hyper_breakers, hyper_text=hyper_text, hyper_actions=tuple(hyper_actions), ssx_actions=tuple(ssx_actions), ssx_blocker=ssx_blocker, ssx_slayer=ssx_slayer, ssx_speed_attacker=ssx_speed_attacker, ssx_neo_cost_minus_1=ssx_neo_cost_minus_1, ssx_cost_protection=ssx_cost_protection, night_rush_cost=night_rush_cost, night_rush_civs=night_rush_civs, grant_grave_abyss_night_rush_cost=grant_grave_abyss_night_rush_cost, grant_grave_abyss_night_rush_civs=grant_grave_abyss_night_rush_civs, stay_burst=stay_burst, counterattack_cost=counterattack_cost, counterattack_civs=counterattack_civs, shield_trigger_plus=shield_trigger_plus, st_plus_actions=tuple(st_plus_actions), battle_send_to_abyss=battle_send_to_abyss, abyss_leave_discard_2=abyss_leave_discard_2, on_break_revive_abyss_max_cost=on_break_revive_abyss_max_cost, grant_all_creatures_sa=grant_all_creatures_sa, hand_discard_immune=hand_discard_immune, cant_be_attacked=cant_be_attacked, power_bonus_per_empty_hand_player=power_bonus_per_empty_hand_player, cost_minus_per_creature=cost_minus_per_creature, cost_minus_per_distinct_grave_creature_cost=cost_minus_per_distinct_grave_creature_cost, sympathy_grave_and_mana=sympathy_grave_and_mana, can_attack_player_on_enter=can_attack_player_on_enter, memotta_copy_from_shield=memotta_copy_from_shield, crystal_soul=crystal_soul, eternal_k=eternal_k, opp_low_cost_cant_attack_by_face_down_mana=opp_low_cost_cant_attack_by_face_down_mana, ninja_change_cost=ninja_change_cost, power_bonus_per_grave_creature=power_bonus_per_grave_creature, civil_count_threshold=civil_count_threshold, civil_count_civ=civil_count_civ, cc_opp_enters_tapped=cc_opp_enters_tapped, cc_opp_tapped_power_minus=cc_opp_tapped_power_minus, cc_opp_tapped_breakers_minus=cc_opp_tapped_breakers_minus, cc_on_draw_opp_discard=cc_on_draw_opp_discard, cc_on_shield_leave_break_opp=cc_on_shield_leave_break_opp, cc_mill_self_revive=cc_mill_self_revive, other_creatures_power_plus=other_creatures_power_plus, other_creatures_powered_breaker=other_creatures_powered_breaker, dimension_cell_part=dimension_cell_part, kuon_geldo_attack_bottom_3=kuon_geldo_attack_bottom_3, leave_or_lose_replace_grave_to_deck_bottom=leave_or_lose_replace_grave_to_deck_bottom, grave_threshold_creature=grave_threshold_creature, self_mana_summon_min_grave=self_mana_summon_min_grave, self_mana_summon_cost=self_mana_summon_cost, self_mana_summon_civs=self_mana_summon_civs, grant_mana_summon_once_per_turn=grant_mana_summon_once_per_turn, leave_or_lose_replace_mana_to_grave=leave_or_lose_replace_mana_to_grave, meta_non_hand_opp_to_mana=meta_non_hand_opp_to_mana, once_per_turn_shield_to_grave_cost_minus=once_per_turn_shield_to_grave_cost_minus, sacrifice_for_abyss_cost_minus=sacrifice_for_abyss_cost_minus, sasageru=sasageru, chokon_raid=chokon_raid, j_climb=j_climb, j_big=j_big, j_change=j_change, joe_cost_minus=joe_cost_minus, smash_burst=smash_burst, recycle=recycle, charger=charger, saber_target=saber_target, shield_saber=shield_saber, sympathy_target=sympathy_target, sympathy_double=sympathy_double, alt_cast_grave_min=alt_cast_grave_min, alt_cast_cost=alt_cast_cost, alt_cast_civs=alt_cast_civs, kirifudash_cost=kirifudash_cost, kirifudash_civs=kirifudash_civs, null_breaker=null_breaker, power_attacker=power_attacker, powered_blocker=powered_blocker, battle_power_bonus=battle_power_bonus, cant_attack=cant_attack, unblockable=unblockable, untargetable=untargetable, must_attack=must_attack, must_be_attacked=must_be_attacked, may_enter_tapped=may_enter_tapped, summon_from_grave=summon_from_grave, summon_from_mana=summon_from_mana, neo_cost_minus=neo_cost_minus, power_bonus_per_under_card=power_bonus_per_under_card, static_power_bonus=static_power_bonus, cost_reduction_amount=cost_reduction_amount, cost_reduction_target=cost_reduction_target, leave_replacement_dest=leave_replacement_dest, meta_no_non_hand_enter=meta_no_non_hand_enter, meta_spell_lock_max_cost=meta_spell_lock_max_cost, peek_top_deck=peek_top_deck, rinne_infinity=rinne_infinity, space_charge_civs=space_charge_civs, mana_arms_threshold=mana_arms_threshold, mana_arms_civ=mana_arms_civ, all_mana_all_civs=all_mana_all_civs, ssx_unblockable=ssx_unblockable, ssx_power_bonus=ssx_power_bonus, ssx_leave_under_to_grave=ssx_leave_under_to_grave, fushigiverse_cost=fushigiverse_cost, fushigiverse_civs=fushigiverse_civs, galaxhield_cost=galaxhield_cost, galaxhield_civs=galaxhield_civs, vividraw_cost=vividraw_cost, vividraw_civs=vividraw_civs, buzzrender_cost=buzzrender_cost, buzzrender_civs=buzzrender_civs, mugen_climb=mugen_climb, majik_bomber=majik_bomber, bad_cost_minus=bad_cost_minus, attack_chance_cond=attack_chance_cond, rev_zero_trigger=rev_zero_trigger, shield_go=shield_go, eternal_omega=eternal_omega, soul_shift=soul_shift, kizuna=kizuna, shield_force=shield_force, conditional_shield_trigger=conditional_shield_trigger, cast_from_mana=cast_from_mana, win_all_battles=win_all_battles, must_be_chosen=must_be_chosen, opp_cant_attack_player=opp_cant_attack_player, summon_from_deck_top=summon_from_deck_top, opp_no_creature_on_attack=opp_no_creature_on_attack, conditional_leave_immunity=conditional_leave_immunity, grant_all_creatures_blocker=grant_all_creatures_blocker, grant_shield_st=grant_shield_st, ssx_grant_mana_summon=ssx_grant_mana_summon, ssx_grant_grave_summon=ssx_grant_grave_summon, ssx_spell_untargetable=ssx_spell_untargetable, ssx_leave_tap_replace=ssx_leave_tap_replace, ssx_leave_to_mana_replace=ssx_leave_to_mana_replace, ssx_leave_shield_to_hand=ssx_leave_shield_to_hand, ssx_grant_shield_st=ssx_grant_shield_st, ssx_on_evolve_mach_fighter=ssx_on_evolve_mach_fighter, ssx_shield_leave_under_to_grave=ssx_shield_leave_under_to_grave, ssx_counter_non_creature_to_mana=ssx_counter_non_creature_to_mana, g_zero_cond=g_zero_cond, alt_summon_cost=alt_summon_cost, alt_summon_civs=alt_summon_civs, opp_enters_tapped=opp_enters_tapped, opp_mana_enters_tapped=opp_mana_enters_tapped, opp_creature_enters_tapped=opp_creature_enters_tapped, opp_smaller_creature_enters_tapped=opp_smaller_creature_enters_tapped, hyper_opp_mana_enters_tapped=hyper_opp_mana_enters_tapped, hyper_opp_bz_enters_tapped=hyper_opp_bz_enters_tapped, hyper_self_revive_tapped=hyper_self_revive_tapped, enters_tapped=enters_tapped, can_attack_untapped=can_attack_untapped, opp_must_attack=opp_must_attack, indestructible_in_battle=indestructible_in_battle, opp_trigger_lock=opp_trigger_lock, opp_deck_lock=opp_deck_lock, opp_cost_tax=opp_cost_tax, opp_max_breakers=opp_max_breakers, opp_turn_power_bonus=opp_turn_power_bonus, shield_burn_on_break=shield_burn_on_break, mana_charge_from_grave=mana_charge_from_grave, grant_tapped_slayer=grant_tapped_slayer, grant_shield_saber_all=grant_shield_saber_all, evolve_any_civ=evolve_any_civ, double_mana_value=double_mana_value, draw_replacement=draw_replacement, discard_replacement_play=discard_replacement_play, opp_choice_steal=opp_choice_steal, battle_redirect_self=battle_redirect_self, summon_restriction=summon_restriction, shield_break_redirect=shield_break_redirect, opp_enter_replacement_dest=opp_enter_replacement_dest, power_mod_dynamic=power_mod_dynamic, ddd_cost_reduction=ddd_cost_reduction, evo_cost_reduction=evo_cost_reduction, total_clauses=total_clauses, unparsed_clauses=tuple(unparsed_clauses))
 
 def _load_raw_2block_cards(path: Path=DEFAULT_2BLOCK_CARDS_PATH) -> list[dict[str, Any]]:
     with path.open('r', encoding='utf-8') as fh:
