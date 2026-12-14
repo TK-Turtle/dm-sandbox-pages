@@ -767,10 +767,22 @@ def _w07_temp_blocker_static(engine: 'BattleEngine', owner: 'PlayerZoneState', s
         return True
     return None
 
+def _w07_sasageru_declined(engine: 'BattleEngine', stack: ElementStack) -> bool:
+    decline_ids = getattr(engine, '_decline_opt_cost_ids', None) or getattr(engine.state, '_decline_opt_cost_ids', None) or set()
+    if 'SASAGERU' in decline_ids or stack.top_card.card_id in decline_ids:
+        return True
+    active_uids = getattr(engine, '_active_sasageru_uids', None)
+    if active_uids is not None:
+        if stack.top_card.uid not in active_uids and stack.instance_id not in active_uids:
+            return True
+    return False
+
 def _cost_mod_sasageru_2(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo_target: ElementStack | None, cost: int, req_civs: Civ, hook_owner: 'PlayerZoneState', hook_stack: ElementStack | None) -> int | None:
     if hook_stack is None or player is not hook_owner:
         return None
     if card.card_def.card_type != CardType.CREATURE or not _is_dispector(card.card_def):
+        return None
+    if _w07_sasageru_declined(engine, hook_stack):
         return None
     used_map = _state_map(engine, '_w07_sasageru2_pending')
     used_map[hook_stack.instance_id] = (engine.state.global_turn, card.uid)
@@ -787,7 +799,7 @@ def _on_ally_play_sasageru_2(engine: 'BattleEngine', owner: 'PlayerZoneState', s
         return True
     used_map = getattr(engine.state, '_w07_sasageru2_pending', None) or {}
     from_zone = ctx.get('from_zone')
-    if getattr(played_st, '_skip_sasageru_destroy', False) or (from_zone is not None and from_zone not in ('HAND', 'HAND_SUMMON', 'MANA_SUMMON', 'GRAVE_SUMMON', 'DDD', 'ST_SUMMON')):
+    if _w07_sasageru_declined(engine, source_stack) or getattr(played_st, '_skip_sasageru_destroy', False) or (from_zone is not None and from_zone not in ('HAND', 'HAND_SUMMON', 'MANA_SUMMON', 'GRAVE_SUMMON', 'DDD', 'ST_SUMMON')):
         used_map.pop(source_stack.instance_id, None)
         return True
     rec = used_map.get(source_stack.instance_id)

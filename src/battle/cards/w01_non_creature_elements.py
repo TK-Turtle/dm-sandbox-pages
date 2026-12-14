@@ -835,8 +835,18 @@ register_trigger_handler('dm26rp1_023', 'ON_TURN_START', _white_neowave_trigger,
 register_choice_handler('W01_WHITE_NEOWAVE_PLAY', _choice_white_neowave_play)
 register_spec_override('dm26rp1_024', lambda cd, sp: patch_spec(sp, breakers=0, actions=()), workstream=WS)
 
+def _w01_opt_cost_declined(engine: BattleEngine, *keys: str, ctx: dict[str, Any] | None=None) -> bool:
+    for container in (getattr(engine, '_decline_opt_cost_ids', None), getattr(engine.state, '_decline_opt_cost_ids', None), ctx.get('decline_opt_cost_ids') if isinstance(ctx, dict) else None):
+        if container:
+            for k in keys:
+                if k in container:
+                    return True
+    return False
+
 def _green_grandcross_cost_mod(engine: BattleEngine, player: PlayerZoneState, card: CardInstance, evo_target: ElementStack | None, cost: int, civs: Civ, h_owner: PlayerZoneState, h_stack: ElementStack | None) -> int:
     if player.player_id != h_owner.player_id or card.card_def.card_type != CardType.CREATURE:
+        return cost
+    if _w01_opt_cost_declined(engine, 'GREEN_GRANDCROSS', 'dm26rp1_024'):
         return cost
     p_map = getattr(player, 'used_once_per_turn', None) or {}
     if p_map.get('green_grandcross_cost') == engine.state.global_turn:
@@ -852,6 +862,8 @@ def _green_grandcross_on_turn_end(engine: BattleEngine, owner: PlayerZoneState, 
     return _open_opt_draw_choice(engine, owner, _card_name(source_card, source_stack, '魂が休む庭園 グリーン・グランドクロス'), 1, ctx)
 
 def _green_grandcross_on_ally_play(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if _w01_opt_cost_declined(engine, 'GREEN_GRANDCROSS', 'dm26rp1_024', ctx=ctx):
+        return True
     if ctx.get('is_summon') is False or ctx.get('paid_mana') is False or ctx.get('from_zone') in ('DECK', 'EFFECT', 'REV_CHANGE', 'SHIELD', 'GRAVE'):
         return True
     entered = _resolve_played_stack(owner, ctx)
@@ -1205,13 +1217,23 @@ register_trigger_handler('dm26rp1_043', 'ON_SHIELD_LEAVE', _balzaak_on_shield_le
 register_choice_handler('W01_BALZAAK_DISCARD_THEN_DRAW2', _choice_balzaak_discard_then_draw2)
 register_spec_override('dm26rp1_057', lambda cd, sp: patch_spec(sp, breakers=0, shield_break_redirect=True, actions=()), workstream=WS)
 
-def _saint_castle_repl_shield_break(engine: BattleEngine, defender: PlayerZoneState, castle_card: CardInstance, **kwargs: Any) -> bool:
+def _saint_castle_repl_shield_break(engine: BattleEngine, defender: PlayerZoneState, castle_card: CardInstance, ctx: dict[str, Any] | None=None, **kwargs: Any) -> bool:
+    break_ctx: dict[str, Any] = {}
+    if isinstance(ctx, dict):
+        break_ctx.update(ctx)
+    if kwargs:
+        break_ctx.update(kwargs)
+    if not break_ctx.get('is_creature_attack', True):
+        return False
+    if break_ctx.get('skip_saint_castle', False):
+        return False
     if castle_card not in defender.shields or castle_card.uid not in defender.face_up_shield_uids:
         return False
     if getattr(castle_card, '_skip_saint_castle_repl', False):
         return False
     ret_p, ret_d = _repl_ret_phase_dp(engine, defender)
-    pc = PendingChoice(effect_id='W01_SAINT_CASTLE_REPL', choice_kind='MODE', owner_id=defender.player_id, source_card_name=castle_card.name, prompt=f'《{castle_card.name}》: シールドブレイクのかわりにこのシールドをブレイクさせますか？（任意）', candidates=[castle_card], candidate_labels=[f'[置換] 《{castle_card.name}》のみをブレイクさせる'], allow_pass=True, pass_label='使わない（通常のブレイクを受ける）', return_phase=ret_p, return_decision_player=ret_d, pool=[castle_card])
+    pc = PendingChoice(effect_id='W01_SAINT_CASTLE_REPL', choice_kind='MODE', owner_id=defender.player_id, source_card_name=castle_card.name, prompt=f'《{castle_card.name}》: シールドブレイクのかわりにこのシールドをブレイクさせますか？（任意）', candidates=[castle_card], candidate_labels=[f'[置換] 《{castle_card.name}》のみをブレイクさせる'], allow_pass=True, pass_label='使わない（通常のブレイクを受ける）', return_phase=ret_p, return_decision_player=ret_d, pool=[castle_card], meta=dict(break_ctx))
+    setattr(pc, 'extra', dict(break_ctx))
     engine._open_effect_choice(pc)
     return True
 
@@ -1226,8 +1248,57 @@ def _choice_w01_saint_castle_repl(engine: BattleEngine, me: PlayerZoneState, opp
             if hasattr(engine, '_on_cards_put_to_grave'):
                 engine._on_cards_put_to_grave(me, [popped])
             engine.state.event_log.append(f'  -> 《我竜塔第一層 セイント・キャッスル》置換: かわりにこのシールドのみをブレイクさせ墓地へ')
-    else:
-        engine.state.event_log.append('  -> 《我竜塔第一層 セイント・キャッスル》置換を使用しない')
+        engine._finish_effect_choice(pc)
+        return True
+    engine.state.event_log.append('  -> 《我竜塔第一層 セイント・キャッスル》置換を使用しない')
+    saved = getattr(pc, 'extra', None)
+    if not isinstance(saved, dict) or not saved:
+        saved = pc.meta if isinstance(pc.meta, dict) else {}
+    shield_uids = saved.get('shield_uids')
+    raw_count = saved.get('count') if saved.get('count') is not None else saved.get('break_count')
+    has_resume = bool(shield_uids) or (raw_count is not None and int(raw_count) > 0)
+    if has_resume:
+        atk_pl = saved.get('attacker_player')
+        if atk_pl is None:
+            atk_pid = saved.get('attacker_player_id')
+            atk_pl = engine.state.players[int(atk_pid)] if atk_pid is not None else opp
+        def_pl = saved.get('defender')
+        if def_pl is None:
+            def_pid = saved.get('defender_id')
+            def_pl = engine.state.players[int(def_pid)] if def_pid is not None else me
+        attacker = saved.get('attacker')
+        if attacker is None:
+            aid = saved.get('attacker_id') if saved.get('attacker_id') is not None else saved.get('break_attacker_id')
+            if aid is not None:
+                attacker = atk_pl.find_stack(int(aid))
+        reason = str(saved.get('reason') or saved.get('break_reason') or '')
+        resume_meta = saved.get('resume_meta') or saved.get('break_resume_meta')
+        allow_choose = bool(saved.get('allow_choose', True))
+        if castle_card is not None:
+            setattr(castle_card, '_skip_saint_castle_repl', True)
+        try:
+            if shield_uids and hasattr(engine, '_execute_break_shields_by_uids'):
+                try:
+                    engine._execute_break_shields_by_uids(atk_pl, def_pl, list(shield_uids), reason=reason, resume_meta=resume_meta, attacker=attacker, skip_saint_castle=True)
+                except TypeError:
+                    engine._execute_break_shields_by_uids(atk_pl, def_pl, list(shield_uids), reason=reason, resume_meta=resume_meta, attacker=attacker)
+            elif raw_count is not None and int(raw_count) > 0:
+                cnt = int(raw_count)
+                if hasattr(engine, '_break_shields'):
+                    engine._break_shields(atk_pl, def_pl, cnt, reason=reason, resume_meta=resume_meta, attacker=attacker, allow_choose=allow_choose)
+                elif hasattr(engine, '_execute_break_shields_by_uids'):
+                    uids = [sh.uid for sh in def_pl.shields[:cnt]]
+                    try:
+                        engine._execute_break_shields_by_uids(atk_pl, def_pl, uids, reason=reason, resume_meta=resume_meta, attacker=attacker, skip_saint_castle=True)
+                    except TypeError:
+                        engine._execute_break_shields_by_uids(atk_pl, def_pl, uids, reason=reason, resume_meta=resume_meta, attacker=attacker)
+        finally:
+            if castle_card is not None:
+                setattr(castle_card, '_skip_saint_castle_repl', False)
+    if engine.state.phase == 'GAME_OVER':
+        return True
+    if engine.state.phase == 'EFFECT_CHOICE' and engine.state.pending_choice is not None and (engine.state.pending_choice is not pc):
+        return True
     engine._finish_effect_choice(pc)
     return True
 register_replacement_hook('dm26rp1_057', 'ON_SHIELD_BREAK', _saint_castle_repl_shield_break, workstream=WS)

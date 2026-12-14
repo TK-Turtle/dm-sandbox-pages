@@ -470,7 +470,8 @@ def _on_zadan_exec_grave(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Pl
                     _execute_free_card(engine, owner, card, from_zone='GRAVE', spell_to_deck_bottom=True)
             finally:
                 setattr(engine.state, 'force_sst_bonus', prev_force_sst)
-    engine._finish_effect_choice(pc)
+    if engine.state.pending_choice is None:
+        engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm26rp3_002', 'ON_PLAY', _zadan_on_play_or_attack, workstream=WS)
 register_trigger_handler('dm26rp3_002', 'ON_ATTACK', _zadan_on_play_or_attack, workstream=WS)
@@ -540,34 +541,70 @@ register_choice_handler('W08_OPP_SELF_DISCARD', _on_opp_self_discard)
 register_spec_override('dm26rp3_039', lambda cd, sp: patch_spec(sp, sasageru=0, actions=()), workstream=WS)
 
 def _hemogro_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo: ElementStack | None, cost: int, civs: Civ, h_owner: 'PlayerZoneState', h_stack: ElementStack | None) -> int:
-    if h_stack is not None and h_stack is not evo and (player.player_id == h_owner.player_id):
-        if card.card_def.card_type == CardType.CREATURE and _is_race(card.card_def, 'ディスペクター'):
-            return max(1, cost - 2)
+    if h_stack is None or h_stack is evo or player.player_id != h_owner.player_id:
+        return cost
+    if h_stack.is_sealed or h_stack not in player.battle_zone:
+        return cost
+    decline_ids = getattr(engine, '_decline_opt_cost_ids', None)
+    if decline_ids and ('dm26rp3_039' in decline_ids or h_stack.instance_id in decline_ids or h_stack.top_card.uid in decline_ids):
+        return cost
+    active_sas = getattr(engine, '_active_sasageru_uids', None)
+    if active_sas is not None and (h_stack.top_card.uid not in active_sas and h_stack.instance_id not in active_sas):
+        return cost
+    if card.card_def.card_type == CardType.CREATURE and _is_race(card.card_def, 'ディスペクター'):
+        return max(1, cost - 2)
     return cost
 register_static_hook('dm26rp3_039', 'COST_MOD', _hemogro_cost_mod, workstream=WS)
 
 def _hemogro_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
-    if source_stack is None or source_stack not in owner.battle_zone:
+    if source_stack is None or source_stack not in owner.battle_zone or source_stack.is_sealed:
         return True
     entered = ctx.get('entered_stack') or _find_stack(owner, ctx.get('entered_stack_id') or ctx.get('played_stack_id'))
     if entered is None or entered is source_stack:
         return True
     if not _is_race(entered.top_card.card_def, 'ディスペクター'):
         return True
-    if ctx.get('was_summoned') is False or getattr(entered, 'was_summoned', None) is False:
+    if ctx.get('was_summoned') is False or getattr(entered, 'was_summoned', None) is False or ctx.get('paid_mana') is False:
         return True
     if getattr(entered, '_skip_sasageru_destroy', False) or ctx.get('skip_sasageru'):
         return True
+    decline_ids = getattr(engine, '_decline_opt_cost_ids', None)
+    if decline_ids and ('dm26rp3_039' in decline_ids or source_stack.instance_id in decline_ids or source_stack.top_card.uid in decline_ids):
+        return True
+    active_sas = getattr(engine, '_active_sasageru_uids', None)
+    if active_sas is not None:
+        if source_stack.top_card.uid not in active_sas and source_stack.instance_id not in active_sas:
+            return True
+        engine._destroy_stack(owner, source_stack)
+        return True
+    fz = ctx.get('from_zone') or getattr(entered, 'entered_from_zone', None)
+    if ctx.get('sasageru_used') or getattr(entered, '_sasageru_used', False) or fz == 'HAND':
+        engine._destroy_stack(owner, source_stack)
+        return True
+    untapped_mana = [m for m in owner.mana_zone if not m.tapped]
+    if len(untapped_mana) >= 2:
+        return _open_choice(engine, owner.player_id, 'W08_HEMOGRO_SASAGERU_SAC', 'MODE', '闇影 ヘモグロ-2', f'ササゲール2: 《{source_stack.top_card.name}》を破壊してコスト-2しますか？（しない場合は追加2マナ支払い）', candidate_labels=[f'[ササゲール2使用] 《{source_stack.top_card.name}》を破壊する'], allow_pass=True, pass_label='使わない（通常コストとして2マナ支払う）', ctx=ctx, meta={'owner_id': owner.player_id, 'stack_id': source_stack.instance_id, 'tap_mana_on_pass': True})
     engine._destroy_stack(owner, source_stack)
     return True
 
 def _on_hemogro_sasageru_sac(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
-    if int(act['index']) == 0:
-        owner = engine.state.players[pc.meta['owner_id']]
+    owner = engine.state.players[pc.meta['owner_id']]
+    if act.get('kind') == 'PASS' or act.get('action') == 'PASS' or int(act.get('index', 0)) != 0:
+        if pc.meta.get('tap_mana_on_pass'):
+            tapped = 0
+            for m in owner.mana_zone:
+                if not m.tapped:
+                    m.tapped = True
+                    tapped += 1
+                    if tapped >= 2:
+                        break
+        engine.state.event_log.append('  -> 闇影 ヘモグロ-2: ササゲール2を使わず通常コストで召喚')
+    else:
         stk = _find_stack(owner, pc.meta['stack_id'])
         if stk is not None and stk in owner.battle_zone:
             engine._destroy_stack(owner, stk)
-    engine._finish_effect_choice(pc)
+    if engine.state.pending_choice is None:
+        engine._finish_effect_choice(pc)
     return True
 
 def _hemogro_on_destroy(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -938,9 +975,12 @@ register_static_hook('dm26rp1_s005', 'COST_MOD', _braize_cost_mod, workstream=WS
 
 def _braize_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     fz = ctx.get('from_zone') or (getattr(source_stack, 'entered_from_zone', None) if source_stack is not None else None)
-    if fz in ('GRAVE', 'GRAVE_SUMMON'):
+    already_sac = bool(ctx.get('braize_sac_done')) or (source_stack is not None and bool(getattr(source_stack, '_braize_sac_done', False) or getattr(source_card, '_braize_sac_done', False)))
+    if fz in ('GRAVE', 'GRAVE_SUMMON') and (not already_sac) and (ctx.get('was_summoned') is not False) and (ctx.get('paid_mana') is not False):
         others = [s for s in owner.battle_zone if s is not source_stack and _is_creature_stack(engine, owner, s)]
         if others:
+            if source_stack is not None:
+                setattr(source_stack, '_braize_sac_done', True)
             return _open_choice(engine, owner.player_id, 'W08_BRAIZE_SAC_ALLY', 'STACK', '冥幽のU ブライゼジェネレイド', '墓地召喚コストとして破壊する自分のクリーチャーを1体選ぶ', candidates=[s.top_card for s in others], target_instance_ids=[s.instance_id for s in others], candidate_labels=[f'[破壊] {s.top_card.name}' for s in others], allow_pass=False, ctx=ctx, meta={'owner_id': owner.player_id, 'source_stack_id': source_stack.instance_id if source_stack is not None else None})
     if owner.shields:
         engine._break_shields(owner, owner, 2, '冥幽のU ブライゼジェネレイド', attacker=source_stack, allow_choose=True)
@@ -961,10 +1001,16 @@ def _on_braize_sac_ally(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Pla
                 cur_cnt = int(getattr(src_stk, '_w08_braize_skip_untap_count', 0))
                 if cur_cnt > 0:
                     setattr(src_stk, '_w08_braize_skip_untap_count', cur_cnt - 1)
+    if engine.state.pending_choice is not None:
+        if owner.shields and src_stk is not None and (src_stk in owner.battle_zone):
+            engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_PLAY', source_card=src_stk.top_card, source_stack_id=src_stk.instance_id, payload={'from_zone': 'HAND', 'braize_sac_done': True})
+        return True
+    if owner.shields:
+        engine.state.return_phase = pc.return_phase
+        engine.state.decision_player = pc.return_decision_player if pc.return_decision_player is not None else engine.state.turn_player
+        engine._break_shields(owner, owner, 2, '冥幽のU ブライゼジェネレイド', attacker=src_stk, allow_choose=True)
     if engine.state.pending_choice is None:
         engine._finish_effect_choice(pc)
-    if owner.shields:
-        engine._break_shields(owner, owner, 2, '冥幽のU ブライゼジェネレイド', attacker=src_stk, allow_choose=True)
     return True
 
 def _braize_on_ally_destroy(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:

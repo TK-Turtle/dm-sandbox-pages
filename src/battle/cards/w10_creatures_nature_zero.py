@@ -365,6 +365,32 @@ def consume_sasageru_elements(engine: 'BattleEngine', player: 'PlayerZoneState',
         total_reduction += val
     return total_reduction
 
+def _w10_opt_cost_declined(engine: 'BattleEngine', *keys: str, ctx: dict[str, Any] | None=None) -> bool:
+    for container in (getattr(engine, '_decline_opt_cost_ids', None), getattr(engine.state, '_decline_opt_cost_ids', None), ctx.get('decline_opt_cost_ids') if isinstance(ctx, dict) else None):
+        if container:
+            for k in keys:
+                if k in container:
+                    return True
+    return False
+
+def _w10_sasageru_declined(engine: 'BattleEngine', stack: ElementStack) -> bool:
+    if getattr(engine.state, '_w10_sasageru_decline', False):
+        return True
+    if _w10_opt_cost_declined(engine, 'SASAGERU', canonical_card_id(stack.top_card.card_id)):
+        return True
+    active_uids = getattr(engine, '_active_sasageru_uids', None)
+    if active_uids is not None:
+        if stack.top_card.uid not in active_uids and stack.instance_id not in active_uids:
+            return True
+    return False
+
+def _sasageru2_pending_map(engine: 'BattleEngine') -> dict[int, tuple[int, int]]:
+    m = getattr(engine.state, '_w10_sasageru2_pending', None)
+    if m is None:
+        m = {}
+        setattr(engine.state, '_w10_sasageru2_pending', m)
+    return m
+
 def _sasageru2_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo_target: ElementStack | None, cost: int, req_civs: Civ, hook_owner: 'PlayerZoneState', hook_stack: ElementStack | None) -> int | None:
     if hook_stack is None or player is not hook_owner:
         return None
@@ -372,7 +398,7 @@ def _sasageru2_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card:
         return None
     if not _is_race(card.card_def, 'ディスペクター'):
         return None
-    if getattr(engine.state, '_w10_sasageru_decline', False):
+    if _w10_sasageru_declined(engine, hook_stack):
         return None
     reduction = 2
     granted = _granted_sasageru2_map(engine)
@@ -386,7 +412,29 @@ def _sasageru2_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card:
                 continue
             if granted.get((player.player_id, other.instance_id)) == gturn:
                 reduction += 2
+    _sasageru2_pending_map(engine)[hook_stack.instance_id] = (gturn, card.uid)
     return max(1, cost - reduction)
+
+def _sasageru2_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if source_stack is None or source_stack not in owner.battle_zone or source_stack.is_sealed:
+        return True
+    played_id = ctx.get('played_stack_id')
+    played_st = _find_stack_by_id(owner, played_id) if played_id is not None else None
+    if played_st is None or played_st is source_stack:
+        return True
+    if not _is_race(played_st.top_card.card_def, 'ディスペクター'):
+        return True
+    pending = getattr(engine.state, '_w10_sasageru2_pending', None) or {}
+    from_zone = ctx.get('from_zone')
+    if _w10_sasageru_declined(engine, source_stack) or getattr(played_st, '_skip_sasageru_destroy', False) or ctx.get('is_summon') is False or (ctx.get('paid_mana') is False) or (from_zone is not None and from_zone not in ('HAND', 'HAND_SUMMON', 'MANA_SUMMON', 'GRAVE_SUMMON', 'DDD', 'ST_SUMMON')):
+        pending.pop(source_stack.instance_id, None)
+        return True
+    rec = pending.get(source_stack.instance_id)
+    if rec and rec[0] == engine.state.global_turn and (rec[1] == played_st.top_card.uid):
+        pending.pop(source_stack.instance_id, None)
+        engine.state.event_log.append(f'  -> ササゲール2: 《{played_st.top_card.name}》召喚のため《{source_stack.top_card.name}》を破壊')
+        engine._destroy_stack(owner, source_stack)
+    return True
 
 def _kondama_on_mana_put(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     placed = _resolve_mana_put_card(owner, ctx)
@@ -420,6 +468,7 @@ def _kondama_sasageru_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp:
     return True
 register_spec_override('dm26rp3_020', lambda cd, sp: patch_spec(sp, guard_strike=True, sasageru=0, actions=()), workstream=WS)
 register_static_hook('dm26rp3_020', 'COST_MOD', _sasageru2_cost_mod, workstream=WS)
+register_trigger_handler('dm26rp3_020', 'ON_ALLY_PLAY', _sasageru2_on_ally_play, workstream=WS)
 register_trigger_handler('dm26rp3_020', 'ON_MANA_PUT', _kondama_on_mana_put, workstream=WS)
 register_trigger_handler('dm26rp3_020', 'ON_TURN_START', _kondama_on_turn_start, workstream=WS)
 register_choice_handler('W10_KONDAMA_SASAGERU', _kondama_sasageru_choice)
@@ -510,6 +559,7 @@ def _watan_grant_mf_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: '
     return True
 register_spec_override('dm26rp3_073', lambda cd, sp: patch_spec(sp, mach_fighter=True, sasageru=0, actions=()), workstream=WS)
 register_static_hook('dm26rp3_073', 'COST_MOD', _sasageru2_cost_mod, workstream=WS)
+register_trigger_handler('dm26rp3_073', 'ON_ALLY_PLAY', _sasageru2_on_ally_play, workstream=WS)
 register_trigger_handler('dm26rp3_073', 'ON_DESTROY', _watan_on_leave, workstream=WS)
 register_trigger_handler('dm26rp3_073', 'ON_LEAVE', _watan_on_leave, workstream=WS)
 register_choice_handler('W10_WATAN_GRANT_MF', _watan_grant_mf_choice)
@@ -707,6 +757,8 @@ register_choice_handler('W10_GACHI_DEADMAN_GJ', _gachi_deadman_gj_choice)
 
 def _may_enter_tapped_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if source_stack is None or source_stack not in owner.battle_zone or source_stack.tapped:
+        return True
+    if getattr(source_stack, '_may_enter_tapped_handled', False):
         return True
     name = source_card.name if source_card else source_stack.top_card.name
     if ctx.get('allow_interactive', True):
@@ -993,23 +1045,33 @@ register_choice_handler('W10_MILLION_VEGETA_REPLACE', _million_vegeta_replace_ch
 def _leopards_horn_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo_target: ElementStack | None, cost: int, req_civs: Civ, hook_owner: 'PlayerZoneState', hook_stack: ElementStack | None) -> tuple[int, Civ] | None:
     if hook_stack is not None:
         return None
+    if getattr(engine.state, '_w10_decline_g_zero', False) or _w10_opt_cost_declined(engine, 'G_ZERO', 'LEOPARDS_HORN_G_ZERO', 'dm26rp1_006'):
+        return None
     total_creatures = sum((1 for pl in engine.state.players for s in pl.battle_zone if _is_creature_stack(engine, pl, s)))
-    if total_creatures >= 7 and (not getattr(engine.state, '_w10_decline_g_zero', False)):
+    if total_creatures >= 7:
         return (0, Civ.NONE)
     return None
 
-def _leopards_horn_mana_value_mod(engine: 'BattleEngine', owner: 'PlayerZoneState', hook_owner: 'PlayerZoneState', hook_stack: ElementStack | None) -> int | None:
+def _leopards_horn_mana_value_mod(engine: 'BattleEngine', owner: 'PlayerZoneState', *args: Any) -> int | None:
+    if len(args) == 2:
+        hook_owner, hook_stack = args
+    elif len(args) >= 3:
+        hook_owner, hook_stack = (args[-2], args[-1])
+    else:
+        return None
     if hook_stack is None or owner is not hook_owner:
+        return None
+    if hook_stack not in hook_owner.battle_zone or hook_stack.is_sealed:
         return None
     if _count_mana_card_types(owner) >= 4:
         return 2
     return None
-register_spec_override('dm26rp1_006', lambda cd, sp: patch_spec(sp, mach_fighter=True, powered_breaker=True, double_mana_value=True, power_mod_dynamic='MANA_1000', actions=()), workstream=WS)
+register_spec_override('dm26rp1_006', lambda cd, sp: patch_spec(sp, mach_fighter=True, powered_breaker=True, double_mana_value=False, power_mod_dynamic='MANA_1000', actions=()), workstream=WS)
 register_static_hook('dm26rp1_006', 'COST_MOD', _leopards_horn_cost_mod, workstream=WS)
 register_static_hook('dm26rp1_006', 'MANA_VALUE_MOD', _leopards_horn_mana_value_mod, workstream=WS)
 
 def _juton_on_shield_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
-    if source_stack is None or source_stack not in owner.battle_zone or source_stack.is_sealed or source_stack.tapped:
+    if source_stack is None or source_stack not in owner.battle_zone or source_stack.is_sealed:
         return True
     dest = ctx.get('dest')
     if dest is not None and str(dest).upper() not in ('HAND', 'LEAVE', 'GRAVE', 'GRAVEYARD'):
@@ -1031,8 +1093,7 @@ def _juton_on_shield_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', sou
         return True
     name = source_card.name if source_card else '呪遁の化身'
     if ctx.get('allow_interactive', True):
-        return _open_choice(engine, owner.player_id, 'W10_JUTON_TO_MANA', 'MODE', name, f'《{name}》をタップして、シールドゾーンから移動した《{moved_card.name}》をマナゾーンに置きますか？', candidate_labels=[f'タップして《{moved_card.name}》をマナゾーンに置く', '置かない'], allow_pass=False, ctx=ctx, meta={'card_uid': moved_card.uid, 'zone_src': zone_src, 'source_stack_id': source_stack.instance_id})
-    source_stack.tapped = True
+        return _open_choice(engine, owner.player_id, 'W10_JUTON_TO_MANA', 'MODE', name, f'《{name}》: シールドゾーンから移動した《{moved_card.name}》をマナゾーンに置きますか？', candidate_labels=[f'《{moved_card.name}》をマナゾーンに置く', '置かない'], allow_pass=False, ctx=ctx, meta={'card_uid': moved_card.uid, 'zone_src': zone_src, 'source_stack_id': source_stack.instance_id})
     if zone_src == 'HAND' and moved_card in owner.hand:
         owner.hand.remove(moved_card)
         engine._put_to_mana(owner, moved_card)
@@ -1044,16 +1105,15 @@ def _juton_on_shield_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', sou
 def _juton_to_mana_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
     if int(act.get('index', 1)) == 0:
         src = _find_stack_by_id(me, pc.meta.get('source_stack_id'))
-        if src is not None and (not src.is_sealed) and (not src.tapped):
+        if src is not None and (not src.is_sealed):
             uid = pc.meta.get('card_uid')
             zone_src = pc.meta.get('zone_src')
             zone = me.hand if zone_src == 'HAND' else me.graveyard
             c = next((x for x in zone if x.uid == uid), None)
             if c is not None:
-                src.tapped = True
                 zone.remove(c)
                 engine._put_to_mana(me, c)
-                engine.state.event_log.append(f'  -> {pc.source_card_name}効果: タップして《{c.name}》をマナゾーンに置いた')
+                engine.state.event_log.append(f'  -> {pc.source_card_name}効果: 《{c.name}》をマナゾーンに置いた')
     engine._finish_effect_choice(pc)
     return True
 register_spec_override('dm26rp1_020', lambda cd, sp: patch_spec(sp, mach_fighter=True, breakers=2, ninja_strike_mana=2, ninja_strike_civ=Civ.NATURE, actions=()), workstream=WS)
@@ -1546,7 +1606,7 @@ def _yupi_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: Card
         return None
     if not bool(card.card_def.civs & (Civ.LIGHT | Civ.FIRE | Civ.NATURE)):
         return None
-    if getattr(engine.state, '_w10_yupi_decline', False):
+    if getattr(engine.state, '_w10_yupi_decline', False) or _w10_opt_cost_declined(engine, 'YUPI', 'dm25rp1_076'):
         return None
     if hook_stack.used_once_per_turn.get('w10_yupi_cost_mod') == engine.state.global_turn:
         return None
@@ -1559,7 +1619,7 @@ register_spec_override('dm25rp1_076', lambda cd, sp: patch_spec(sp, guard_strike
 def _yupi_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if source_stack is None or source_stack.is_sealed:
         return True
-    if getattr(engine.state, '_w10_yupi_decline', False):
+    if getattr(engine.state, '_w10_yupi_decline', False) or _w10_opt_cost_declined(engine, 'YUPI', 'dm25rp1_076', ctx=ctx):
         return True
     if source_stack.used_once_per_turn.get('w10_yupi_cost_mod') == engine.state.global_turn:
         return True

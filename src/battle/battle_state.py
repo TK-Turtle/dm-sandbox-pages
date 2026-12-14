@@ -56,6 +56,7 @@ class PendingChoice:
     return_phase: str = 'MAIN'
     pool: list[CardInstance] = field(default_factory=list)
     meta: dict[str, Any] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
     owner_id: int | None = None
     return_decision_player: int | None = None
 
@@ -81,6 +82,7 @@ class PlayerZoneState:
     spells_cast_this_turn: int = 0
     turbo_rush_active: bool = False
     broke_shield_this_turn: bool = False
+    broke_shield_this_attack: bool = False
     shields_broken_this_turn: int = 0
     spell_locked_until_global_turn: int = -1
     used_ssx_turn: dict[tuple[int, str], int] = field(default_factory=dict)
