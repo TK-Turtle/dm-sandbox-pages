@@ -67,7 +67,7 @@ def _execute_free_card(engine: BattleEngine, me: PlayerZoneState, card: CardInst
         return
     engine._deploy_creature_with_neo_choice(me, card, from_zone=from_zone)
 
-def _filter_opp_creatures(opp: PlayerZoneState, *, global_turn: int, max_power: int | None=None, max_cost: int | None=None, untapped_only: bool=False, source_cost: int | None=None) -> list[ElementStack]:
+def _filter_opp_creatures(opp: PlayerZoneState, *, global_turn: int, max_power: int | None=None, max_cost: int | None=None, untapped_only: bool=False, source_cost: int | None=None, engine: BattleEngine | None=None) -> list[ElementStack]:
     res: list[ElementStack] = []
     for s in opp.battle_zone:
         if not s.is_creature or s.is_sealed:
@@ -76,7 +76,8 @@ def _filter_opp_creatures(opp: PlayerZoneState, *, global_turn: int, max_power: 
             continue
         if source_cost is not None and 'ssx_cost_protection' in s.effective_super_soul_x() and (source_cost < s.top_card.card_def.cost):
             continue
-        if max_power is not None and s.effective_power() > max_power:
+        eff_pw = engine._stack_effective_power(opp, s) if engine is not None else s.effective_power()
+        if max_power is not None and eff_pw > max_power:
             continue
         if max_cost is not None and s.top_card.card_def.cost > max_cost:
             continue
@@ -85,7 +86,7 @@ def _filter_opp_creatures(opp: PlayerZoneState, *, global_turn: int, max_power: 
         res.append(s)
     return res
 
-def _apply_target_opp_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, target: ElementStack, op: str, source_name: str) -> None:
+def _apply_target_opp_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, target: ElementStack, op: str, source_name: str, *, untap_lock: str='') -> None:
     st = engine.state
     if op == 'DESTROY_OPP':
         engine._destroy_stack(opp, target)
@@ -98,7 +99,15 @@ def _apply_target_opp_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZ
         engine._remove_specific_opp_element(me, opp, target, 'shield', f'{source_name}効果')
     elif op == 'TAP_OPP':
         engine._set_stack_tapped(opp, target, True)
-        st.event_log.append(f'  -> {source_name}効果: 《{target.top_card.name}》をタップ')
+        if untap_lock == 'UNTIL_MY_NEXT_TURN':
+            until_turn = st.global_turn + 1 if me.player_id == st.turn_player else st.global_turn
+            target.cannot_untap_until_global_turn = max(target.cannot_untap_until_global_turn, until_turn)
+            st.event_log.append(f'  -> {source_name}効果: 《{target.top_card.name}》をタップ（次の自分のターンのはじめまでアンタップしない）')
+        elif untap_lock == 'SKIP_OPP_NEXT_UNTAP':
+            target.skip_next_untap_step = True
+            st.event_log.append(f'  -> {source_name}効果: 《{target.top_card.name}》をタップ（次の相手のターンのはじめにアンタップしない）')
+        else:
+            st.event_log.append(f'  -> {source_name}効果: 《{target.top_card.name}》をタップ')
     elif op == 'FREEZE_OPP':
         until_turn = st.global_turn + 1 if me.player_id == st.turn_player else st.global_turn
         target.freeze_until_global_turn = max(target.freeze_until_global_turn, until_turn)
@@ -932,7 +941,10 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
         remaining = actions[idx + 1:]
         op = action.op
         is_opt = action.optional or action.up_to
-        base_meta: dict[str, Any] = {'op': op, 'remaining_actions': remaining, 'source_stack_id': source_stack.instance_id if source_stack is not None else None, 'source_card': source_card, 'return_phase': return_phase, 'prev_succeeded': prev_succeeded}
+        once_key = f'{action.trigger}:{action.op}' if action.once_per_turn else ''
+        if once_key and source_stack is not None and (source_stack.used_once_per_turn.get(once_key) == st.global_turn):
+            continue
+        base_meta: dict[str, Any] = {'op': op, 'remaining_actions': remaining, 'source_stack_id': source_stack.instance_id if source_stack is not None else None, 'source_card': source_card, 'return_phase': return_phase, 'prev_succeeded': prev_succeeded, 'once_per_turn_key': once_key}
         if resume_attack_ctx:
             base_meta.update(resume_attack_ctx)
         if mode_ctx:
@@ -947,6 +959,8 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
                 engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_YES_NO', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'{source_name}の任意効果：{desc}？（任意）', candidates=[source_card], target_instance_ids=[None], candidate_labels=[f'[発動する] {desc}'], allow_pass=True, pass_label='発動しない', return_phase=return_phase, meta=yes_no_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
                 return True
             prev_succeeded = _run_immediate_op(engine, me, opp, source_name, action, source_stack)
+            if action.once_per_turn and source_stack is not None and prev_succeeded:
+                source_stack.used_once_per_turn[f'{action.trigger}:{action.op}'] = st.global_turn
             if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
                 return True
             continue
@@ -1135,21 +1149,30 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_RECOVER_MANA', choice_kind='ADD_TO_HAND', source_card_name=source_name, prompt='マナゾーンから手札に加えるカードを1枚選んでください', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=[f'[マナ回収] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=is_opt, pass_label='回収しない', return_phase=return_phase, meta=base_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
             return True
         if op in ('DESTROY_OPP', 'BOUNCE_OPP', 'SEND_OPP_TO_MANA', 'SHIELDIZE_OPP', 'TAP_OPP', 'FREEZE_OPP', 'SEND_TO_ABYSS', 'ADD_SEAL_OPP'):
+            if op in ('TAP_OPP', 'FREEZE_OPP') and action.count >= 5:
+                all_opp = [s for s in opp.battle_zone if engine._is_stack_creature(opp, s) and (not s.is_sealed)]
+                for s in all_opp:
+                    _apply_target_opp_op(engine, me, opp, s, op, source_name, untap_lock=action.untap_lock)
+                prev_succeeded = bool(all_opp)
+                continue
             if op == 'TAP_OPP':
-                targets = _filter_opp_creatures(opp, global_turn=st.global_turn, untapped_only=True) or _filter_opp_creatures(opp, global_turn=st.global_turn)
+                if action.untap_lock:
+                    targets = _filter_opp_creatures(opp, global_turn=st.global_turn)
+                else:
+                    targets = _filter_opp_creatures(opp, global_turn=st.global_turn, untapped_only=True) or _filter_opp_creatures(opp, global_turn=st.global_turn)
             else:
-                targets = _filter_opp_creatures(opp, global_turn=st.global_turn, max_power=action.max_power, max_cost=action.max_cost)
+                targets = _filter_opp_creatures(opp, global_turn=st.global_turn, max_power=action.max_power, max_cost=action.max_cost, engine=engine)
             if not targets:
                 prev_succeeded = False
                 continue
             if not allow_interactive:
-                best = max(targets, key=lambda s: s.effective_power())
-                _apply_target_opp_op(engine, me, opp, best, op, source_name)
+                best = max(targets, key=lambda s: engine._stack_effective_power(opp, s))
+                _apply_target_opp_op(engine, me, opp, best, op, source_name, untap_lock=action.untap_lock)
                 prev_succeeded = True
                 continue
             op_jp_map = {'DESTROY_OPP': '破壊', 'BOUNCE_OPP': 'バウンス', 'SEND_OPP_TO_MANA': 'マナ送り', 'SHIELDIZE_OPP': 'シールド化', 'TAP_OPP': 'タップ', 'FREEZE_OPP': '攻撃・ブロック不可付与', 'SEND_TO_ABYSS': '深淵送り', 'ADD_SEAL_OPP': '封印付与'}
             op_jp = op_jp_map[op]
-            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_TARGET_OPP', choice_kind='TARGET_CREATURE', source_card_name=source_name, prompt=f'{op_jp}する相手のクリーチャーを1体選んでください', candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], candidate_labels=[f'[{op_jp}] {s.top_card.name}（P:{s.effective_power()}）' for s in targets], allow_pass=is_opt, pass_label=f'{op_jp}しない', return_phase=return_phase, meta=base_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_TARGET_OPP', choice_kind='TARGET_CREATURE', source_card_name=source_name, prompt=f'{op_jp}する相手のクリーチャーを1体選んでください', candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], candidate_labels=[f'[{op_jp}] {s.top_card.name}（P:{engine._stack_effective_power(opp, s)}）' for s in targets], allow_pass=is_opt, pass_label=f'{op_jp}しない', return_phase=return_phase, meta={**base_meta, 'untap_lock': action.untap_lock}, owner_id=me.player_id, return_decision_player=return_decision_player))
             return True
         if op == 'BATTLE_SELF_AND_OPP':
             my_c = [s for s in me.battle_zone if s.is_creature and (not s.is_sealed)]
@@ -1230,6 +1253,9 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
     effect_id = pc.effect_id
     src_stack_id = pc.meta.get('source_stack_id')
     src_stack = me.find_stack(int(src_stack_id)) if src_stack_id is not None else None
+    opt_key = pc.meta.get('once_per_turn_key') or ''
+    if act['kind'] != 'PASS' and opt_key and (src_stack is not None):
+        src_stack.used_once_per_turn[opt_key] = st.global_turn
     src_card: CardInstance | None = pc.meta.get('source_card')
     mode_ctx: dict[str, Any] | None = pc.meta.get('mode_ctx')
     prev_succeeded = bool(pc.meta.get('prev_succeeded', True))
@@ -1389,7 +1415,7 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
             tid = pc.target_instance_ids[act['index']]
             target = opp.find_stack(tid) if tid is not None else None
             if target is not None:
-                _apply_target_opp_op(engine, me, opp, target, str(pc.meta.get('op', 'DESTROY_OPP')), pc.source_card_name)
+                _apply_target_opp_op(engine, me, opp, target, str(pc.meta.get('op', 'DESTROY_OPP')), pc.source_card_name, untap_lock=str(pc.meta.get('untap_lock', '')))
                 prev_succeeded = True
             else:
                 prev_succeeded = False

@@ -264,6 +264,23 @@ class WeightedBattleAgent:
                     score += w.w_play_creature * 0.45
                 if cd.civs & ~me.mana_civs() != 0:
                     score += w.w_mono_color_mana * 0.4
+                if pc.effect_id == 'PERFECT_IGNITION_COUNT_CHOICE':
+                    return (2.0 if idx == 0 else 1.2, f'パーフェクトイグニッション回数({idx})')
+                if pc.effect_id == 'PERFECT_IGNITION_MODE_PICK':
+                    tapped_mana = sum((1 for c in me.mana_zone if c.tapped))
+                    if idx == 0:
+                        return (1.6 if me.battle_zone else 0.1, 'モード①(攻撃終了時アンタップ)')
+                    if idx == 1:
+                        return (0.4 + 0.35 * min(4, tapped_mana), 'モード②(マナ4アンタップ)')
+                    return (1.3 if len(me.deck) >= 5 else -1.0, 'モード③(3枚墓地＆回収)')
+                if pc.effect_id == 'HYPER_SELF_REVIVE_CHOICE':
+                    return (2.2, 'ハイパー破壊時蘇生')
+                if pc.effect_id == 'GOLGY_OGER_MANA_BOOST':
+                    k = act['index']
+                    safe_max = max(0, len(me.deck) - 2)
+                    if k > safe_max:
+                        return (-5.0, f'山札切れ回避({k}枚)')
+                    return (0.5 + 0.4 * k, f'ゴルギー任意ブースト({k}枚)')
                 if pc.effect_id == 'GOLGY_OGER_MANA_RECOVER' and (not cd.is_key_card):
                     score -= 0.7
                 return (score, f'手札回収({cd.name})')

@@ -150,10 +150,14 @@ class ElementStack:
     extra_breakers_until_turn: int = -1
     extra_breakers_value: int = 0
     freeze_until_global_turn: int = -1
+    cannot_untap_until_global_turn: int = -1
+    skip_next_untap_step: bool = False
     seals: list[CardInstance] = field(default_factory=list)
     crossed_to_id: int | None = None
     hyper_mode_until_turn: int = -1
     z_rush_global_turn: int = 0
+    attack_end_untap_global_turn: int = 0
+    used_once_per_turn: dict[str, int] = field(default_factory=dict)
     ex_life_shield_uid: int | None = None
     d_switch_used: bool = False
     original_card_def: CardDef | None = None
@@ -195,9 +199,7 @@ class ElementStack:
         return len(self.seals) > 0
 
     def is_hyper_active(self, current_owner_turn: int, current_global_turn: int=0) -> bool:
-        if current_global_turn > 0 and self.z_rush_global_turn == current_global_turn:
-            return True
-        return self.hyper_mode_until_turn >= current_owner_turn
+        return current_owner_turn < self.hyper_mode_until_turn
 
     def all_cards(self) -> list[CardInstance]:
         return [self.top_card, *self.under_cards]
