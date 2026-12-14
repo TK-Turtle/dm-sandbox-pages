@@ -183,6 +183,7 @@ class BattleState:
     next_enter_seq: int = 1
     current_break_count: int = 0
     shield_left_global_turn: int = 0
+    action_history: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def create(cls, human_deck_id: str='area26_deari_redzone', ai_deck_id: str='area26_golgy_oger', seed: int=42, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH, first_player: int=0) -> BattleState:

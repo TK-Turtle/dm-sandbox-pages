@@ -1348,6 +1348,30 @@ class BattleEngine:
                 actions.append({'action': 'PASS', 'kind': 'PASS', 'label': pc.pass_label})
         return actions
 
+    def _record_public_action(self, actor_id: int, act: dict[str, Any]) -> None:
+        st = self.state
+        me = st.players[actor_id]
+        kind = str(act.get('kind', 'OTHER'))
+        numeric_id = 0
+        cost = 0
+        is_multi = 0
+        is_st_gs = 0
+        cd = None
+        idx = act.get('index')
+        if kind in ('MANA_CHARGE', 'PLAY_CARD', 'PLAY_SPELL') and isinstance(idx, int) and (0 <= idx < len(me.hand)):
+            cd = me.hand[idx].card_def
+        elif kind in ('ATTACK', 'BLOCK', 'GUARDMAN', 'CROSS', 'HYPER') and isinstance(idx, int) and (0 <= idx < len(me.battle_zone)):
+            cd = me.battle_zone[idx].top_card.card_def
+        if cd is not None:
+            numeric_id = int(getattr(cd, 'numeric_id', 0) or 0)
+            cost = int(getattr(cd, 'cost', 0) or 0)
+            is_multi = 1 if cd.is_multicolor() else 0
+            text = str(getattr(cd, 'text', '') or '')
+            is_st_gs = 1 if 'S・トリガー' in text or 'G・ストライク' in text or getattr(cd, 'has_shield_trigger', False) else 0
+        st.action_history.append({'turn': int(st.global_turn), 'actor': int(actor_id), 'kind': kind, 'numeric_id': numeric_id, 'cost': cost, 'is_multicolor': is_multi, 'is_st_or_gs': is_st_gs})
+        if len(st.action_history) > 16:
+            del st.action_history[:-16]
+
     def step(self, action_key: str) -> None:
         st = self.state
         if st.phase == 'GAME_OVER':
@@ -1357,6 +1381,7 @@ class BattleEngine:
             raise ValueError(f"Illegal action '{action_key}' in phase {st.phase}")
         act = legal[action_key]
         me = st.players[st.decision_player]
+        self._record_public_action(st.decision_player, act)
         if st.phase == 'MANA_CHARGE':
             if act['kind'] == 'PASS':
                 st.event_log.append(f'[{me.name}] マナチャージしない')

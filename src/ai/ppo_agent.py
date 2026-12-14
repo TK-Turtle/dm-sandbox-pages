@@ -56,11 +56,16 @@ V3_CAND_SLOTS = 17
 V3_CAND_FEAT_DIM = 22
 BATTLE_OBS_V3_EXT_DIM = MAX_HAND_SLOTS * CARD_ID_BITS_V3 + MAX_BZ_SLOTS * CARD_ID_BITS_V3 + V3_CHOICE_CTX_DIM + V3_CAND_SLOTS * V3_CAND_FEAT_DIM
 BATTLE_OBS_V3_DIM = BATTLE_OBS_V2_DIM + BATTLE_OBS_V3_EXT_DIM
+V4_HIST_SLOTS = 12
+V4_HIST_FEAT_DIM = 24
+BATTLE_OBS_V4_EXT_DIM = V4_HIST_SLOTS * V4_HIST_FEAT_DIM
+BATTLE_OBS_V4_DIM = BATTLE_OBS_V3_DIM + BATTLE_OBS_V4_EXT_DIM
 OBS_VERSION_V1 = 'v1'
 OBS_VERSION_V2 = 'v2'
 OBS_VERSION_V3 = 'v3'
+OBS_VERSION_V4 = 'v4'
 OBS_VERSION_LEGACY_288 = 'legacy_288'
-VALID_OBS_VERSIONS = (OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_V3, OBS_VERSION_LEGACY_288)
+VALID_OBS_VERSIONS = (OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_V3, OBS_VERSION_V4, OBS_VERSION_LEGACY_288)
 LEGACY_288_OBS_DIM = 288
 
 def get_battle_obs_dim(obs_version: str=OBS_VERSION_V1) -> int:
@@ -70,6 +75,8 @@ def get_battle_obs_dim(obs_version: str=OBS_VERSION_V1) -> int:
         return BATTLE_OBS_V2_DIM
     if obs_version == OBS_VERSION_V3:
         return BATTLE_OBS_V3_DIM
+    if obs_version == OBS_VERSION_V4:
+        return BATTLE_OBS_V4_DIM
     if obs_version == OBS_VERSION_LEGACY_288:
         return LEGACY_288_OBS_DIM
     raise ValueError(f'Unsupported obs_version: {obs_version!r}. Expected one of {VALID_OBS_VERSIONS}.')
@@ -91,6 +98,8 @@ def infer_model_obs_version(model: Any) -> str:
     dim = infer_model_obs_dim(model)
     if dim == LEGACY_288_OBS_DIM:
         return OBS_VERSION_LEGACY_288
+    if dim == BATTLE_OBS_V4_DIM:
+        return OBS_VERSION_V4
     if dim == BATTLE_OBS_V3_DIM:
         return OBS_VERSION_V3
     if dim == BATTLE_OBS_V2_DIM:
@@ -407,6 +416,33 @@ def encode_battle_observation_v3(engine: BattleEngine) -> np.ndarray:
             out[cb + 21] = 0.0
     np.clip(out, 0.0, 1.0, out=out)
     return out
+_V4_ACTION_KIND_IDX: dict[str, int] = {'MANA_CHARGE': 0, 'PLAY_CARD': 1, 'PLAY_SPELL': 2, 'CROSS': 3, 'HYPER': 3, 'ATTACK': 4, 'BLOCK': 5, 'GUARDMAN': 5, 'CHOOSE_CARD': 6, 'TARGET_EFFECT': 6, 'RESOLVE_CHOICE': 6, 'PASS': 7}
+
+def encode_battle_observation_v4(engine: BattleEngine) -> np.ndarray:
+    base_v3 = encode_battle_observation_v3(engine)
+    out = np.zeros(BATTLE_OBS_V4_DIM, dtype=np.float32)
+    out[:BATTLE_OBS_V3_DIM] = base_v3
+    st = engine.state
+    dp = int(st.decision_player)
+    cur_turn = int(st.global_turn)
+    hist = getattr(st, 'action_history', None) or []
+    recent = list(reversed(hist[-V4_HIST_SLOTS:]))
+    for slot, rec in enumerate(recent):
+        hb = BATTLE_OBS_V3_DIM + slot * V4_HIST_FEAT_DIM
+        out[hb + 0] = 1.0
+        out[hb + 1] = 1.0 if int(rec.get('actor', dp)) != dp else 0.0
+        turn_delta = max(0, cur_turn - int(rec.get('turn', cur_turn)))
+        out[hb + 2] = min(turn_delta / 10.0, 1.0)
+        k_idx = _V4_ACTION_KIND_IDX.get(str(rec.get('kind', 'PASS')), 7)
+        out[hb + 3 + k_idx] = 1.0
+        nid = int(rec.get('numeric_id', 0) or 0)
+        if nid > 0:
+            out[hb + 11:hb + 11 + CARD_ID_BITS_V3] = _encode_card_id_bits_v3(nid)
+        out[hb + 21] = min(float(rec.get('cost', 0) or 0) / 12.0, 1.0)
+        out[hb + 22] = 1.0 if rec.get('is_multicolor') else 0.0
+        out[hb + 23] = 1.0 if rec.get('is_st_or_gs') else 0.0
+    np.clip(out, 0.0, 1.0, out=out)
+    return out
 
 def encode_battle_observation(engine: BattleEngine, *, obs_version: str=OBS_VERSION_V1) -> np.ndarray:
     if obs_version == OBS_VERSION_V1:
@@ -415,6 +451,8 @@ def encode_battle_observation(engine: BattleEngine, *, obs_version: str=OBS_VERS
         return encode_battle_observation_v2(engine)
     if obs_version == OBS_VERSION_V3:
         return encode_battle_observation_v3(engine)
+    if obs_version == OBS_VERSION_V4:
+        return encode_battle_observation_v4(engine)
     if obs_version == OBS_VERSION_LEGACY_288:
         return encode_battle_observation_legacy_288(engine)
     raise ValueError(f'Unsupported obs_version: {obs_version!r}. Expected one of {VALID_OBS_VERSIONS}.')
