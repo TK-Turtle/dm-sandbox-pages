@@ -65,9 +65,7 @@ def _execute_free_card(engine: BattleEngine, me: PlayerZoneState, card: CardInst
         else:
             me.graveyard.append(card)
         return
-    stack = engine._enter_battle_zone(me, card, from_zone=from_zone)
-    if stack is not None and stack in me.battle_zone:
-        engine._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=stack.top_card, source_stack_id=stack.instance_id)
+    engine._deploy_creature_with_neo_choice(me, card, from_zone=from_zone)
 
 def _filter_opp_creatures(opp: PlayerZoneState, *, global_turn: int, max_power: int | None=None, max_cost: int | None=None, untapped_only: bool=False, source_cost: int | None=None) -> list[ElementStack]:
     res: list[ElementStack] = []
@@ -383,9 +381,10 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
                 st.resolving_zone.append(chosen_card)
                 engine._enqueue_trigger(owner_id=me.player_id, trigger_type='SPELL_RESOLVE', source_card=chosen_card, source_stack_id=None, payload={'resolving_dest': dest_after})
             else:
-                new_stack = engine._enter_battle_zone(me, chosen_card, evo_target=None)
                 st.event_log.append(f'  -> {source_name}効果: {chosen_zone_label}から《{chosen_card.name}》をコストを支払わずに出した')
-                engine._enqueue_trigger(owner_id=me.player_id, trigger_type='ON_PLAY', source_card=chosen_card, source_stack_id=new_stack.instance_id)
+                _, opened_neo = engine._deploy_creature_with_neo_choice(me, chosen_card, from_zone='HAND' if chosen_zone_label == '手札' else 'GRAVE' if chosen_zone_label == '墓地' else 'MANA', log_prefix=source_name)
+                if opened_neo:
+                    return True
             return True
         return False
     if op == 'CHOKON_RAID':
@@ -956,6 +955,8 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
                 engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_YES_NO', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'{source_name}の任意効果：{desc}？（任意）', candidates=[source_card], target_instance_ids=[None], candidate_labels=[f'[発動する] {desc}'], allow_pass=True, pass_label='発動しない', return_phase=return_phase, meta=yes_no_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
                 return True
             prev_succeeded = _run_immediate_op(engine, me, opp, source_name, action, source_stack)
+            if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
+                return True
             continue
         if op == 'LOOK_TOP_ADD_HAND':
             if not me.deck or (not action.up_to and action.look_n > len(me.deck) and ('ロマノグリラ' in source_name)):
