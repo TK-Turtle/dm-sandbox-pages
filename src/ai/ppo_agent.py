@@ -44,6 +44,11 @@ CARD_ID_BITS_V3 = 10
 def _encode_card_id_bits_v3(numeric_id: int) -> list[float]:
     return [float(int(numeric_id) >> bit & 1) for bit in range(CARD_ID_BITS_V3)]
 PENDING_CHOICE_KINDS_V3: tuple[str, ...] = ('ADD_TO_HAND', 'CHOOSE_CARD', 'SELECT_CARD', 'SELECT_MANA', 'SELECT_MODE', 'TARGET_CREATURE')
+PENDING_CHOICE_KIND_ALIASES_V3: dict[str, str] = {'MODE': 'SELECT_MODE', 'CARD': 'SELECT_CARD', 'STACK': 'TARGET_CREATURE'}
+
+def normalize_pending_choice_kind_v3(choice_kind: str | None) -> str:
+    raw = str(choice_kind or '').strip()
+    return PENDING_CHOICE_KIND_ALIASES_V3.get(raw, raw)
 PENDING_INTERRUPT_TYPES_V3: tuple[str, ...] = ('ATTACK_END_UNTAP', 'COUNTERATTACK', 'DDD', 'HAND_TRIGGER', 'NEO_EVO_TARGET', 'NINJA_CHANGE', 'NINJA_STRIKE', 'REV_CHANGE', 'SELECT_BREAK_SHIELD', 'TRIGGER_ORDER', 'TURN_END_DECLARE', 'YES_NO', 'SHIELD_TRIGGER', 'GUARD_STRIKE', 'MODE_SELECT', 'MEKRAID', 'DECLARE_NAME')
 PENDING_EFFECT_CATEGORIES_V3: tuple[str, ...] = ('DESTROY', 'BOUNCE', 'MANA', 'TAP_FREEZE', 'DRAW_SEARCH', 'SHIELD', 'EVOLVE_PLAY', 'TRIGGER_MODE')
 V3_CHOICE_CTX_DIM = 3 + len(PENDING_CHOICE_KINDS_V3) + len(PENDING_INTERRUPT_TYPES_V3) + len(PENDING_EFFECT_CATEGORIES_V3)
@@ -333,7 +338,7 @@ def encode_battle_observation_v3(engine: BattleEngine) -> np.ndarray:
         out[pos + 1] = 1.0 if pc.allow_pass else 0.0
         n_cands = max(len(pc.candidates), len(pc.target_instance_ids), len(getattr(pc, 'candidate_labels', []) or []))
         out[pos + 2] = min(n_cands / float(V3_CAND_SLOTS), 1.0)
-        ck = str(pc.choice_kind or '')
+        ck = normalize_pending_choice_kind_v3(pc.choice_kind)
         for idx_k, k_name in enumerate(PENDING_CHOICE_KINDS_V3):
             if ck == k_name:
                 out[pos + 3 + idx_k] = 1.0
@@ -351,7 +356,8 @@ def encode_battle_observation_v3(engine: BattleEngine) -> np.ndarray:
         pc_meta = pc.meta or {}
         labels = list(getattr(pc, 'candidate_labels', []) or [])
         n_slots = min(V3_CAND_SLOTS, max(len(pc.candidates), len(pc.target_instance_ids), len(labels)))
-        is_mode_like = pc.choice_kind in ('SELECT_MODE',) or str(pc_meta.get('interrupt_type', '')) in ('YES_NO', 'MODE_SELECT', 'TRIGGER_ORDER', 'DECLARE_NAME') or (len(labels) > 0 and (not pc.candidates) and (not pc.target_instance_ids))
+        ck_norm = normalize_pending_choice_kind_v3(pc.choice_kind)
+        is_mode_like = ck_norm in ('SELECT_MODE',) or str(pc_meta.get('interrupt_type', '')) in ('YES_NO', 'MODE_SELECT', 'TRIGGER_ORDER', 'DECLARE_NAME') or (len(labels) > 0 and (not pc.candidates) and (not pc.target_instance_ids))
         for slot in range(n_slots):
             cb = pos + slot * V3_CAND_FEAT_DIM
             out[cb] = 1.0

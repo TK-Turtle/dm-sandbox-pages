@@ -1377,21 +1377,45 @@ def _marsbujin_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card:
     return cost
 
 def _marsbujin_saber_multicolor(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, h_stack: ElementStack | None) -> bool:
-    if h_stack is not None and target is not h_stack and (h_stack in owner.battle_zone) and target.top_card.card_def.is_multicolor():
-        owner.battle_zone.remove(h_stack)
-        owner.cannot_leave_until.pop(h_stack.instance_id, None)
-        moved = h_stack.all_cards()
-        for c in moved:
-            c.tapped = False
-            owner.graveyard.append(c)
-        engine._on_cards_put_to_grave(owner, moved)
-        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_DESTROY', source_card=h_stack.top_card, source_stack_id=h_stack.instance_id)
-        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=h_stack.top_card, source_stack_id=h_stack.instance_id)
-        engine.state.event_log.append(f'  -> セイバー：多色エレメント(看護妖精マルスブジン): 身代わりに破壊され《{target.top_card.name}》は場にとどまる')
+    if h_stack is None or target is h_stack or h_stack not in owner.battle_zone or (not target.top_card.card_def.is_multicolor()):
+        return False
+    declined: set[int] = getattr(engine.state, '_w09_marsbujin_declined_ids', set())
+    if target.instance_id in declined:
+        return False
+    if engine.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+        _open_choice(engine, owner.player_id, 'W09_MARSBUJIN_SABER', 'MODE', '看護妖精マルスブジン', f'セイバー：多色エレメント：《{target.top_card.name}》のかわりに《看護妖精マルスブジン》を破壊してもよい', candidate_labels=['かわりに破壊する（セイバー）', '破壊しない'], allow_pass=True, pass_label='破壊しない', meta={'owner_id': owner.player_id, 'target_id': target.instance_id, 'h_stack_id': h_stack.instance_id})
         return True
-    return False
+    engine._destroy_stack(owner, h_stack)
+    if h_stack in owner.battle_zone:
+        return False
+    engine.state.event_log.append(f'  -> セイバー：多色エレメント(看護妖精マルスブジン): 身代わりに破壊され《{target.top_card.name}》は場にとどまる')
+    return True
+
+def _marsbujin_saber_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    owner = engine.state.players[int(pc.meta.get('owner_id', me.player_id))]
+    target = owner.find_stack(pc.meta.get('target_id'))
+    h_stack = owner.find_stack(pc.meta.get('h_stack_id'))
+    engine._finish_effect_choice(pc)
+    use_saber = (act.get('kind') != 'PASS' and act.get('action') != 'PASS') and int(act.get('index', 1)) == 0
+    if use_saber and h_stack is not None and (h_stack in owner.battle_zone):
+        engine._destroy_stack(owner, h_stack)
+        if h_stack not in owner.battle_zone:
+            engine.state.event_log.append(f"  -> セイバー：多色エレメント(看護妖精マルスブジン): 身代わりに破壊され《{(target.top_card.name if target else '')}》は場にとどまる")
+            return True
+    if target is not None and target in owner.battle_zone:
+        declined = getattr(engine.state, '_w09_marsbujin_declined_ids', None)
+        if declined is None:
+            declined = set()
+            setattr(engine.state, '_w09_marsbujin_declined_ids', declined)
+        declined.add(target.instance_id)
+        try:
+            engine._destroy_stack(owner, target)
+        finally:
+            declined.discard(target.instance_id)
+    return True
 register_static_hook('dm25rp4_071', 'COST_MOD', _marsbujin_cost_mod, workstream=WS)
 register_replacement_hook('dm25rp4_071', 'ON_DESTROY', _marsbujin_saber_multicolor, workstream=WS)
+register_choice_handler('W09_MARSBUJIN_SABER', _marsbujin_saber_choice)
 register_spec_override('dm25rp3_018', lambda cd, sp: patch_spec(sp, shield_trigger=True, actions=()), workstream=WS)
 
 def _azafaust_open_destroy_step(engine: 'BattleEngine', owner: 'PlayerZoneState', max_cost: int, ctx: dict[str, Any]) -> bool:

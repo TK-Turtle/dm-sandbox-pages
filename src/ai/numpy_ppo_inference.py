@@ -6,13 +6,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 import numpy as np
-from src.ai.ppo_agent import LEGACY_288_OBS_DIM, OBS_VERSION_LEGACY_288, OBS_VERSION_V1, OBS_VERSION_V2, build_battle_action_mask, build_battle_action_mask_legacy_64, encode_battle_observation, encode_battle_observation_legacy_288, encode_battle_observation_v2
+from src.ai.ppo_agent import BATTLE_OBS_V3_DIM, LEGACY_288_OBS_DIM, OBS_VERSION_LEGACY_288, OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_V3, build_battle_action_mask, build_battle_action_mask_legacy_64, encode_battle_observation, encode_battle_observation_legacy_288, encode_battle_observation_v2, encode_battle_observation_v3
 from src.env.observation import OBS_DIM
 from src.env.opponent_belief import BATTLE_OBS_V2_DIM, BATTLE_OBS_V3_EXT_DIM, encode_opponent_belief_extension_v3
 if TYPE_CHECKING:
     from src.battle.battle_engine import BattleEngine
 MASK_NEG_INF: float = -100000000.0
-OBS_VERSION_V3: str = 'v3'
+OBS_VERSION_V3_EXT: str = 'v3_ext'
 
 def _apply_activation(x: np.ndarray, name: str) -> np.ndarray:
     if name == 'tanh':
@@ -132,8 +132,10 @@ class NumpyMaskablePPOAgent:
 
     @staticmethod
     def _infer_obs_version(obs_dim: int) -> str:
-        if obs_dim == BATTLE_OBS_V3_EXT_DIM:
+        if obs_dim == BATTLE_OBS_V3_DIM:
             return OBS_VERSION_V3
+        if obs_dim == BATTLE_OBS_V3_EXT_DIM:
+            return OBS_VERSION_V3_EXT
         if obs_dim == BATTLE_OBS_V2_DIM:
             return OBS_VERSION_V2
         if obs_dim == OBS_DIM:
@@ -277,6 +279,8 @@ class NumpyMaskablePPOAgent:
 
     def encode_engine_obs(self, engine: BattleEngine) -> np.ndarray:
         if self.obs_version == OBS_VERSION_V3:
+            return encode_battle_observation_v3(engine)
+        if self.obs_version == OBS_VERSION_V3_EXT:
             v1 = encode_battle_observation(engine, obs_version=OBS_VERSION_V1)
             ext_v3 = encode_opponent_belief_extension_v3(engine)
             return np.concatenate([v1, ext_v3], axis=0).astype(np.float32, copy=False)

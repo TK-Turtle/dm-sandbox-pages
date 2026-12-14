@@ -26,6 +26,7 @@
   "src/battle/battle_engine.py",
   "src/env/__init__.py",
   "src/env/observation.py",
+  "src/env/card_features.py",
   "src/env/god_observation.py",
   "src/env/opponent_belief.py",
   "src/ai/__init__.py",

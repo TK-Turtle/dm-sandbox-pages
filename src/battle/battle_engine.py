@@ -551,11 +551,7 @@ class BattleEngine:
             if s.is_sealed:
                 continue
             if canonical_card_id(s.top_card.card_id) == 'atsuki_redzone_z':
-                if defer_triggers:
-                    self._enqueue_trigger(owner_id=opp.player_id, trigger_type='REDZONE_Z_DRAW', source_card=s.top_card, source_stack_id=s.instance_id)
-                else:
-                    self._draw(opp, 1)
-                    self.state.event_log.append(f'  -> 熱き邪道 レッドゾーンZ効果: 相手シールド離脱により1枚ドロー')
+                self._enqueue_trigger(owner_id=opp.player_id, trigger_type='REDZONE_Z_DRAW', source_card=s.top_card, source_stack_id=s.instance_id)
             elif self._stack_has_dsl_trigger(opp, s, 'ON_OPP_SHIELD_LEAVE'):
                 self._enqueue_trigger(owner_id=opp.player_id, trigger_type='ON_OPP_SHIELD_LEAVE', source_card=s.top_card, source_stack_id=s.instance_id)
         for s in list(owner.battle_zone):
@@ -637,9 +633,11 @@ class BattleEngine:
         opp = st.players[1 - st.decision_player]
         me_stack_by_id = {s.instance_id: (j, s) for j, s in enumerate(me.battle_zone)}
         opp_stack_by_id = {s.instance_id: (j, s) for j, s in enumerate(opp.battle_zone)}
-        is_hidden_shield_choice = pc.effect_id in ('SELECT_BREAK_SHIELD', 'ESCAPE_OPTIONAL_REPL', 'W05_KAKUSEI_SELF_BREAK', 'W07_OPT_SHIELD_REPL') or pc.effect_id.startswith('W06_ESCAPE_')
+        is_hidden_shield_choice = pc.effect_id in ('SELECT_BREAK_SHIELD', 'ESCAPE_OPTIONAL_REPL', 'W05_KAKUSEI_SELF_BREAK', 'W07_OPT_SHIELD_REPL', 'EVERLAST_MANA_ARMS5_REPL') or pc.effect_id.startswith('W06_ESCAPE_') or (pc.effect_id == 'AUTO_DSL_SELECT_ZONE_CARD' and pc.meta.get('zone_select_code') == 'SHIELD')
         if pc.effect_id == 'SELECT_BREAK_SHIELD':
             shield_owner = st.players[int(pc.meta.get('break_defender_id', 1 - st.decision_player))]
+        elif pc.effect_id == 'EVERLAST_MANA_ARMS5_REPL':
+            shield_owner = st.players[int(pc.meta.get('everlast_owner_id', pc.owner_id if pc.owner_id is not None else st.decision_player))]
         elif is_hidden_shield_choice:
             shield_owner = st.players[int(pc.meta.get('escape_owner_id', pc.owner_id if pc.owner_id is not None else st.decision_player))]
         else:
@@ -1209,7 +1207,7 @@ class BattleEngine:
         seen_sigs: set[tuple[Any, ...]] = set()
         for _ in range(32):
             changed = False
-            for p in st.players:
+            for p in (st.players[st.turn_player], st.players[1 - st.turn_player]):
                 if p.deck:
                     setattr(p, '_deck_was_nonempty', True)
                 elif getattr(p, '_deck_was_nonempty', False) and st.phase not in ('INIT', 'EFFECT_CHOICE', 'RESOLVE_CHOICE'):
@@ -1574,7 +1572,7 @@ class BattleEngine:
             stack.cannot_attack_until_global_turn = max(stack.cannot_attack_until_global_turn, until_t)
             st.event_log.append(f'  -> 時の団長 ミラダンテ槍効果: 《{stack.top_card.name}》は次の相手のターンのはじめまで攻撃できない')
 
-    def _try_everlast_mana_arms5_replace(self, owner: PlayerZoneState, stack: ElementStack) -> bool:
+    def _try_everlast_mana_arms5_replace(self, owner: PlayerZoneState, stack: ElementStack, *, leave_kind: str='DESTROY', dest: str='', actor_id: int | None=None, reason: str='', defer_triggers: bool=False, ignore_opp_leave_immunity: bool=False) -> bool:
         if not stack.is_creature:
             return False
         if len(owner.shields) < 2:
@@ -1584,20 +1582,28 @@ class BattleEngine:
         light_mana = sum((1 for mc in owner.mana_zone if mc.uid not in owner.face_down_mana_uids and bool(mc.card_def.civs & Civ.LIGHT)))
         if light_mana < 5:
             return False
-        for _ in range(2):
-            self._pop_shield_card(owner, 0, to_hand=True, allow_st=False)
-        self.state.event_log.append(f'  -> 天V王 エバーラスト(マナ武装5): 《{stack.top_card.name}》が離れるかわりにシールドを2つ手札へ(ST不可)')
+        st = self.state
+        if st.pending_choice is not None:
+            ret_phase = st.pending_choice.return_phase
+            ret_dp = st.pending_choice.return_decision_player if st.pending_choice.return_decision_player is not None else st.turn_player
+        else:
+            ret_phase = st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else 'MAIN'
+            ret_dp = st.decision_player
+        labels = [f'シールド{i + 1}: 《{sh.name}》（表向き）' if sh.uid in owner.face_up_shield_uids else f'シールド{i + 1}（裏向き）' for i, sh in enumerate(owner.shields)]
+        self._open_effect_choice(PendingChoice(effect_id='EVERLAST_MANA_ARMS5_REPL', choice_kind='CARD', source_card_name=stack.top_card.name, prompt=f'天V王 エバーラスト(マナ武装5): 《{stack.top_card.name}》が離れるかわりにシールドを2つ手札に加えますか？（1枚目を選択・ST不可）', candidates=list(owner.shields), target_instance_ids=[None] * len(owner.shields), candidate_labels=labels, allow_pass=True, pass_label='使わない（場から離れる）', return_phase=ret_phase, return_decision_player=ret_dp, owner_id=owner.player_id, meta={'everlast_owner_id': owner.player_id, 'everlast_stack_id': stack.instance_id, 'picked_uids': [], 'leave_kind': leave_kind, 'dest': dest, 'actor_id': actor_id, 'reason': reason, 'defer_triggers': defer_triggers, 'ignore_opp_leave_immunity': ignore_opp_leave_immunity}))
         return True
+
+    def _open_everlast_deck_shield_opt(self, me: PlayerZoneState, card: CardInstance, ret_phase: str, ret_dp: int | None=None) -> None:
+        if not me.deck:
+            return
+        st = self.state
+        self._open_effect_choice(PendingChoice(effect_id='EVERLAST_DECK_SHIELD_OPT', choice_kind='MODE', source_card_name=card.name, prompt='天V王 エバーラスト: 山札の上から1枚目をシールド化しますか？（任意）', candidates=[card], target_instance_ids=[None], candidate_labels=['[シールド化] 山札の上から1枚をシールドゾーンに置く'], allow_pass=True, pass_label='シールド化しない', return_phase=ret_phase, return_decision_player=ret_dp if ret_dp is not None else st.decision_player, owner_id=me.player_id, meta={}))
 
     def _open_everlast_shieldize_choice(self, me: PlayerZoneState, opp: PlayerZoneState, card: CardInstance, ret_phase: str) -> None:
         st = self.state
         target_pairs: list[tuple[PlayerZoneState, ElementStack]] = [(opp, s) for s in opp.battle_zone if not s.is_sealed and (not self._is_untargetable(opp, s))] + [(me, s) for s in me.battle_zone if not s.is_sealed]
         if not target_pairs:
-            if me.deck:
-                top_c = me.deck.pop(0)
-                top_c.tapped = False
-                me.shields.append(top_c)
-                st.event_log.append('  -> 天V王 エバーラスト効果: 対象なしのため山札の上から1枚をシールド化')
+            self._open_everlast_deck_shield_opt(me, card, ret_phase, st.decision_player)
             return
         self._open_effect_choice(PendingChoice(effect_id='EVERLAST_SHIELDIZE_OR_DECK', choice_kind='TARGET_CREATURE', source_card_name=card.name, prompt='天V王 エバーラスト: シールド化するエレメントを1つ選ぶ（選ばなければ山札の上1枚をシールド化）', candidates=[s.top_card for _, s in target_pairs], target_instance_ids=[s.instance_id for _, s in target_pairs], candidate_labels=[f"[{('相手' if owner_p.player_id == opp.player_id else '自分')}シールド化] {s.top_card.name}" for owner_p, s in target_pairs], allow_pass=True, pass_label='選ばない（山札の上1枚をシールド化）', return_phase=ret_phase, meta={'opp_id': opp.player_id, 'target_owner_ids': [owner_p.player_id for owner_p, _ in target_pairs]}, owner_id=me.player_id, return_decision_player=st.decision_player))
 
@@ -1864,19 +1870,7 @@ class BattleEngine:
                 max_c = len(owner.hand)
                 nc_cands = [c for c in owner.hand if c.card_def.card_type != CardType.CREATURE and c.card_def.cost <= max_c and (c.card_def.card_type != CardType.SPELL or self._can_player_cast_spell(owner, spell_cost=c.card_def.cost))]
                 if nc_cands:
-                    chosen = max(nc_cands, key=lambda c: c.card_def.cost)
-                    owner.hand.remove(chosen)
-                    if chosen.card_def.card_type == CardType.SPELL:
-                        owner.spells_cast_this_turn += 1
-                        self._begin_resolving_spell(owner, chosen)
-                        st.event_log.append(f'  -> アドミラル・アレグル(ハイパー攻撃時): 手札から《{chosen.name}》を無料実行')
-                        self._apply_simple_card_effect(owner, chosen, None)
-                        self._flush_resolving_spells()
-                    else:
-                        st.event_log.append(f'  -> アドミラル・アレグル(ハイパー攻撃時): 手札から《{chosen.name}》を無料実行')
-                        new_s = self._enter_battle_zone(owner, chosen, from_zone='EFFECT', is_summon=False)
-                        if new_s in owner.battle_zone:
-                            self._finalize_deployed_creature(owner, chosen, new_s, enqueue_on_play=True)
+                    self._open_effect_choice(PendingChoice(effect_id='ADMIRAL_ALEGRE_FREE_PLAY', choice_kind='SELECT_CARD', source_card_name=trig.source_card.name, prompt=f'アドミラル・アレグル(ハイパー攻撃時): 手札からコスト{max_c}以下の非クリーチャーを1枚タダで実行しますか？（任意）', candidates=nc_cands, target_instance_ids=[None] * len(nc_cands), candidate_labels=[f'[無料実行] {c.name}（コスト{c.card_def.cost}）' for c in nc_cands], allow_pass=True, pass_label='実行しない', return_phase=ret_phase, return_decision_player=st.decision_player, owner_id=owner.player_id, meta={}))
             return
         if cid == 'genesis_golphan':
             self._start_target_opp_creature_choice(defender, dest='shield', source_card_name=trig.source_card.name, reason='創世竜 ゴルファウンデーション(攻撃時)', allow_pass=True, return_phase=ret_phase)
@@ -1918,9 +1912,16 @@ class BattleEngine:
                     self._open_effect_choice(PendingChoice(effect_id='SMASH_BURST_OPTIONAL', choice_kind='MODE', source_card_name=stack.top_card.name, prompt=f'スマッシュ・バースト({stack.top_card.name}): 呪文側《{sp_name_sb}》をコストを支払わずに唱えますか？', candidates=[stack.top_card], target_instance_ids=[stack.instance_id], candidate_labels=[f'[唱える] 《{sp_name_sb}》'], allow_pass=True, pass_label='唱えない', return_phase=ret_phase, return_decision_player=owner.player_id, owner_id=owner.player_id, meta={'smash_burst_stack_id': stack.instance_id}))
                     return True
         elif trig.trigger_type == 'REDZONE_Z_DRAW':
-            if len(owner.deck) > 1:
-                self._draw(owner, 1)
-                st.event_log.append('  -> 熱き邪道 レッドゾーンZ効果: 1枚ドロー')
+            if owner.deck:
+                self._open_effect_choice(PendingChoice(effect_id='REDZONE_Z_DRAW_OPT', choice_kind='MODE', source_card_name=trig.source_card.name, prompt='熱き邪道 レッドゾーンZ: 相手のシールドが離れた時、カードを1枚引きますか？（任意）', candidates=[trig.source_card], target_instance_ids=[trig.source_stack_id], candidate_labels=['[ドローする] カードを1枚引く'], allow_pass=True, pass_label='ドローしない', return_phase=ret_phase, return_decision_player=st.decision_player, owner_id=owner.player_id, meta={}))
+        elif trig.trigger_type == 'DEATH_WERMUT_SPACE_CHARGE':
+            civs_val = int(trig.payload.get('civs', 0))
+            civ_list = [cname for cname, cbit in (('LIGHT', Civ.LIGHT), ('WATER', Civ.WATER), ('DARKNESS', Civ.DARKNESS), ('FIRE', Civ.FIRE)) if bool(civs_val & int(cbit))]
+            if civ_list:
+                self._advance_death_wermut_sc(owner, st.players[1 - owner.player_id], trig.source_card, civ_list, ret_phase, st.decision_player)
+        elif trig.trigger_type == 'TOP_GIJA_DESTROY_MANA':
+            if owner.mana_zone:
+                self._open_effect_choice(PendingChoice(effect_id='TOP_GIJA_DESTROY_MANA', choice_kind='SELECT_CARD', source_card_name=trig.source_card.name, prompt='轟速奪取 トップギジャ(破壊時): 自分のマナゾーンから墓地に置くカードを1枚選んでください', candidates=list(owner.mana_zone), target_instance_ids=[None] * len(owner.mana_zone), candidate_labels=[f'[墓地へ] {c.name}（コスト{c.card_def.cost}）' for c in owner.mana_zone], allow_pass=False, return_phase=ret_phase, return_decision_player=st.decision_player, owner_id=owner.player_id, meta={}))
         elif trig.trigger_type == 'MEMOTTA_BOUNCE':
             if stack is not None and stack in owner.battle_zone:
                 owner.battle_zone.remove(stack)
@@ -2119,14 +2120,11 @@ class BattleEngine:
             opp = st.players[1 - owner.player_id]
             disc_uid = trig.payload.get('discarded_uid')
             disc_card = next((c for c in opp.graveyard if c.uid == disc_uid), None) if disc_uid is not None else None
-            if canonical_card_id(trig.source_card.card_id) == 'saga_in_zenaku' and disc_card is not None and (disc_card.card_def.card_type == CardType.SPELL) and self._can_player_cast_spell(owner, spell_cost=disc_card.card_def.cost):
-                opp.graveyard.remove(disc_card)
-                self._on_cards_left_grave(opp, [disc_card])
-                owner.spells_cast_this_turn += 1
-                self._begin_resolving_spell(owner, disc_card, dest_owner_id=opp.player_id, dest='GRAVE')
-                st.event_log.append(f'  -> {trig.source_card.name}効果: 相手が捨てた呪文《{disc_card.name}》をタダで唱える')
-                self._apply_simple_card_effect(owner, disc_card, None)
-                self._flush_resolving_spells()
+            is_tp_spell = bool(disc_card is not None and disc_card.card_def.card_type != CardType.SPELL and disc_card.card_def.spell_side_text)
+            disc_sp_cost = (disc_card.card_def.spell_side_cost if disc_card.card_def.spell_side_cost is not None else disc_card.card_def.cost) if disc_card is not None and is_tp_spell else disc_card.card_def.cost if disc_card is not None else 0
+            if canonical_card_id(trig.source_card.card_id) == 'saga_in_zenaku' and disc_card is not None and (disc_card.card_def.card_type == CardType.SPELL or is_tp_spell) and self._can_player_cast_spell(owner, spell_cost=disc_sp_cost):
+                sp_disp = disc_card.card_def.spell_side_name or disc_card.name if is_tp_spell else disc_card.name
+                self._open_effect_choice(PendingChoice(effect_id='SAGA_IN_ZENAKU_CAST_OPP_SPELL', choice_kind='MODE', source_card_name=trig.source_card.name, prompt=f'～世紀末の善悪～: 相手が捨てた呪文《{sp_disp}》をコストを支払わずに唱えますか？（任意）', candidates=[disc_card], target_instance_ids=[None], candidate_labels=[f'[タダで唱える] 《{sp_disp}》'], allow_pass=True, pass_label='唱えない', return_phase=ret_phase, return_decision_player=st.decision_player, owner_id=owner.player_id, meta={'disc_uid': disc_card.uid, 'opp_id': opp.player_id, 'is_twinpact_spell': is_tp_spell}))
             else:
                 execute_triggered_effects(self, owner.player_id, trig.source_card.card_def, 'ON_OPP_DISCARD', source_stack=stack, source_card=trig.source_card, return_phase=ret_phase, return_decision_player=st.decision_player, force_hyper=bool(trig.payload.get('was_hyper', False)))
         elif trig.trigger_type in ('ON_ATTACK_END', 'ON_TURN_START', 'ON_TURN_END', 'ON_OPP_TURN_END', 'ON_TAP', 'ON_UNTAP', 'ON_BLOCK', 'ON_BREAK', 'ON_OPP_ATTACK', 'ON_OPP_BLOCK', 'ON_SHIELD_LEAVE', 'ON_OPP_PLAY', 'ON_OPP_FREE_PLAY', 'ON_OPP_NON_SUMMON_PLAY', 'ON_OPP_NON_HAND_PLAY', 'ON_OPP_OVER_MANA_PLAY', 'ON_OPP_DESTROY', 'ON_BATTLE_WIN', 'ON_SHIELD_ADD', 'ON_GRAVE_PUT', 'ON_ALLY_DESTROY', 'ON_UNDER_LEAVE', 'ON_CAST_SPELL', 'ON_OPP_DISCARD', 'ON_MANA_PUT', 'ON_TARGETED', 'ON_GRAVE_LEAVE', 'ON_BLOCKED', 'ON_OPP_SHIELD_LEAVE', 'ON_SELF_DISCARD', 'ON_DRAW', 'ON_MILL', 'ON_LEAVE', 'ON_OTHER_LEAVE', 'ON_BATTLE', 'ON_EVOLVE', 'ON_ALLY_PLAY', 'ON_ANY_DESTROY', 'ON_OPP_TAP', 'ON_ALLY_ATTACK', 'ON_BEFORE_BREAK', 'REV_ZERO_TRIGGER'):
@@ -2409,6 +2407,30 @@ class BattleEngine:
             self._resolve_attack_end(attacker_player, attacker)
             return
 
+    def _advance_death_wermut_sc(self, owner: PlayerZoneState, opp: PlayerZoneState, src_card: CardInstance, civs: list[str], ret_phase: str, ret_dp: int) -> bool:
+        rem = list(civs)
+        while rem:
+            c = rem.pop(0)
+            if c == 'LIGHT':
+                if owner.deck:
+                    self._open_effect_choice(PendingChoice(effect_id='DEATH_WERMUT_SC_LIGHT', choice_kind='MODE', source_card_name=src_card.name, prompt=f'スペース・チャージ光({src_card.name}): 山札の上から1枚をシールド化しますか？（任意）', candidates=[src_card], target_instance_ids=[None], candidate_labels=['[シールド化] 山札の上から1枚をシールドゾーンに置く'], allow_pass=True, pass_label='シールド化しない', return_phase=ret_phase, return_decision_player=ret_dp, owner_id=owner.player_id, meta={'remaining_civs': rem, 'src_card': src_card, 'sc_owner_id': owner.player_id}))
+                    return True
+            elif c == 'WATER':
+                opp_cr = [os for os in opp.battle_zone if os.is_creature and (not os.is_sealed) and (not self._is_untargetable(opp, os))]
+                if opp_cr:
+                    self._open_effect_choice(PendingChoice(effect_id='DEATH_WERMUT_SC_WATER', choice_kind='TARGET_CREATURE', source_card_name=src_card.name, prompt=f'スペース・チャージ水({src_card.name}): 相手クリーチャーを1体手札に戻しますか？（任意）', candidates=[os.top_card for os in opp_cr], target_instance_ids=[os.instance_id for os in opp_cr], candidate_labels=[f'[手札に戻す] {os.top_card.name}' for os in opp_cr], allow_pass=True, pass_label='戻さない', return_phase=ret_phase, return_decision_player=ret_dp, owner_id=owner.player_id, meta={'remaining_civs': rem, 'src_card': src_card, 'sc_owner_id': owner.player_id}))
+                    return True
+            elif c == 'DARKNESS':
+                if opp.hand:
+                    self._open_effect_choice(PendingChoice(effect_id='DEATH_WERMUT_SC_DARKNESS_OPT', choice_kind='MODE', source_card_name=src_card.name, prompt=f'スペース・チャージ闇({src_card.name}): 相手に手札を1枚選ばせて捨てさせますか？（任意）', candidates=[src_card], target_instance_ids=[None], candidate_labels=['[ハンデス] 相手に手札を1枚捨てさせる'], allow_pass=True, pass_label='使わない', return_phase=ret_phase, return_decision_player=ret_dp, owner_id=owner.player_id, meta={'remaining_civs': rem, 'src_card': src_card, 'sc_owner_id': owner.player_id}))
+                    return True
+            elif c == 'FIRE':
+                my_cr = [ms for ms in owner.battle_zone if ms.is_creature and (not ms.is_sealed)]
+                if my_cr:
+                    self._open_effect_choice(PendingChoice(effect_id='DEATH_WERMUT_SC_FIRE', choice_kind='TARGET_CREATURE', source_card_name=src_card.name, prompt=f'スペース・チャージ火({src_card.name}): パワーを+6000する自分のクリーチャーを1体選びますか？（任意）', candidates=[ms.top_card for ms in my_cr], target_instance_ids=[ms.instance_id for ms in my_cr], candidate_labels=[f'[パワー+6000] {ms.top_card.name}' for ms in my_cr], allow_pass=True, pass_label='パワー+6000しない', return_phase=ret_phase, return_decision_player=ret_dp, owner_id=owner.player_id, meta={'remaining_civs': rem, 'src_card': src_card, 'sc_owner_id': owner.player_id}))
+                    return True
+        return False
+
     def _resolve_effect_choice(self, me: PlayerZoneState, act: dict[str, Any]) -> None:
         st = self.state
         pc = st.pending_choice
@@ -2451,6 +2473,338 @@ class BattleEngine:
                     self._cast_twinpact_spell_in_place(me, sb_stack)
                     if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
                         return
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'PRESIDENT_GOLPHAN_DRAW':
+            n = 0 if act['kind'] == 'PASS' else int(act['index'])
+            if n > 0:
+                self._draw(me, n)
+                st.event_log.append(f'  -> 竜社長 ゴルファウンデーション効果: {n}ドロー')
+            else:
+                st.event_log.append('  -> 竜社長 ゴルファウンデーション効果: ドローしない（0枚）')
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'REDZONE_Z_DRAW_OPT':
+            if act['kind'] != 'PASS' and me.deck:
+                self._draw(me, 1)
+                st.event_log.append('  -> 熱き邪道 レッドゾーンZ効果: 1枚ドロー')
+            else:
+                st.event_log.append('  -> 熱き邪道 レッドゾーンZ効果: ドローしない')
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'EVERLAST_MANA_ARMS5_REPL':
+            ev_owner = st.players[int(pc.meta.get('everlast_owner_id', me.player_id))]
+            ev_stack_id = int(pc.meta.get('everlast_stack_id', -1))
+            ev_stack = ev_owner.find_stack(ev_stack_id)
+            if act['kind'] == 'PASS':
+                if ev_stack is not None and ev_stack in ev_owner.battle_zone:
+                    if pc.meta.get('leave_kind') == 'REMOVE':
+                        actor_p = st.players[int(pc.meta.get('actor_id', 1 - ev_owner.player_id))]
+                        self._remove_specific_opp_element(actor_p, ev_owner, ev_stack, str(pc.meta.get('dest', 'hand')), str(pc.meta.get('reason', '')), is_targeted=False, skip_everlast=True)
+                    else:
+                        self._destroy_stack(ev_owner, ev_stack, defer_triggers=bool(pc.meta.get('defer_triggers', False)), ignore_opp_leave_immunity=bool(pc.meta.get('ignore_opp_leave_immunity', False)), skip_everlast=True)
+                    if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
+                        return
+                self._finish_effect_choice(pc)
+                return
+            idx = int(act['index'])
+            chosen_sh = pc.candidates[idx] if 0 <= idx < len(pc.candidates) else None
+            picked_uids = list(pc.meta.get('picked_uids') or [])
+            if chosen_sh is not None and chosen_sh.uid not in picked_uids:
+                picked_uids.append(chosen_sh.uid)
+            if len(picked_uids) < 2:
+                rem_sh = [sh for sh in ev_owner.shields if sh.uid not in picked_uids]
+                if rem_sh:
+                    labels = [f'シールド{i + 1}: 《{sh.name}》（表向き）' if sh.uid in ev_owner.face_up_shield_uids else f'シールド{i + 1}（裏向き）' for i, sh in enumerate(rem_sh)]
+                    new_meta = dict(pc.meta)
+                    new_meta['picked_uids'] = picked_uids
+                    self._open_effect_choice(PendingChoice(effect_id='EVERLAST_MANA_ARMS5_REPL', choice_kind='CARD', source_card_name=pc.source_card_name, prompt=f'天V王 エバーラスト(マナ武装5): 手札に加える2枚目のシールドを選んでください（ST不可）', candidates=rem_sh, target_instance_ids=[None] * len(rem_sh), candidate_labels=labels, allow_pass=False, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, owner_id=ev_owner.player_id, meta=new_meta))
+                    return
+            for uid in picked_uids:
+                sh_i = next((i for i, sc in enumerate(ev_owner.shields) if sc.uid == uid), None)
+                if sh_i is not None:
+                    self._pop_shield_card(ev_owner, sh_i, to_hand=True, allow_st=False)
+            st.event_log.append(f'  -> 天V王 エバーラスト(マナ武装5): 《{pc.source_card_name}》が離れるかわりにシールドを{len(picked_uids)}つ手札へ(ST不可)')
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'EVERLAST_DECK_SHIELD_OPT':
+            if act['kind'] != 'PASS' and me.deck:
+                top_c = me.deck.pop(0)
+                top_c.tapped = False
+                me.shields.append(top_c)
+                st.event_log.append('  -> 天V王 エバーラスト効果: 山札の上から1枚をシールド化')
+            else:
+                st.event_log.append('  -> 天V王 エバーラスト効果: 山札からのシールド化はしない')
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'NAISHOEL_OPTIONAL_REPL':
+            n_owner = st.players[int(pc.meta.get('naishoel_owner_id', me.player_id))]
+            n_stack_id = int(pc.meta.get('naishoel_stack_id', -1))
+            n_stack = n_owner.find_stack(n_stack_id)
+            if act['kind'] == 'PASS':
+                if n_stack is not None and n_stack in n_owner.battle_zone:
+                    self._destroy_stack(n_owner, n_stack, defer_triggers=bool(pc.meta.get('defer_triggers', False)), ignore_opp_leave_immunity=bool(pc.meta.get('ignore_opp_leave_immunity', False)), skip_naishoel=True)
+                    if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
+                        return
+                self._finish_effect_choice(pc)
+                return
+            if n_stack is not None and n_stack in n_owner.battle_zone:
+                n_owner.battle_zone.remove(n_stack)
+                n_owner.cannot_leave_until.pop(n_stack.instance_id, None)
+                for c in n_stack.all_cards():
+                    c.tapped = False
+                    n_owner.shields.append(c)
+                st.event_log.append(f'  -> ナイッショエル置換: 進化クリーチャー《{n_stack.top_card.name}》は破壊されるかわりにシールド化')
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'ADMIRAL_ALEGRE_FREE_PLAY':
+            if act['kind'] == 'PASS':
+                st.event_log.append('  -> アドミラル・アレグル(ハイパー攻撃時): 無料実行しない')
+                self._finish_effect_choice(pc)
+                return
+            chosen = pc.candidates[int(act['index'])]
+            if chosen in me.hand:
+                me.hand.remove(chosen)
+                if chosen.card_def.card_type == CardType.SPELL:
+                    me.spells_cast_this_turn += 1
+                    self._begin_resolving_spell(me, chosen)
+                    st.event_log.append(f'  -> アドミラル・アレグル(ハイパー攻撃時): 手札から《{chosen.name}》を無料実行')
+                    self._apply_simple_card_effect(me, chosen, None)
+                    if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
+                        return
+                    self._flush_resolving_spells()
+                else:
+                    st.event_log.append(f'  -> アドミラル・アレグル(ハイパー攻撃時): 手札から《{chosen.name}》を無料実行')
+                    new_s = self._enter_battle_zone(me, chosen, from_zone='EFFECT', is_summon=False)
+                    if new_s in me.battle_zone:
+                        self._finalize_deployed_creature(me, chosen, new_s, enqueue_on_play=True)
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'MIRADANTE_SPEAR_DRAW':
+            n = 0 if act['kind'] == 'PASS' else int(act['index'])
+            if n > 0:
+                self._draw(me, n)
+                st.event_log.append(f'  -> 時の団長 ミラダンテ槍(ファイナル革命): {n}ドロー')
+            else:
+                st.event_log.append('  -> 時の団長 ミラダンテ槍(ファイナル革命): ドローしない（0枚）')
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'SAGA_IN_ZENAKU_CAST_OPP_SPELL':
+            if act['kind'] == 'PASS':
+                st.event_log.append(f'  -> {pc.source_card_name}効果: 相手の呪文を唱えない')
+                self._finish_effect_choice(pc)
+                return
+            disc_uid = pc.meta.get('disc_uid')
+            opp_p = st.players[int(pc.meta.get('opp_id', 1 - me.player_id))]
+            is_tp_spell = bool(pc.meta.get('is_twinpact_spell', False))
+            disc_card = next((c for c in opp_p.graveyard if c.uid == disc_uid), None)
+            if disc_card is not None:
+                opp_p.graveyard.remove(disc_card)
+                self._on_cards_left_grave(opp_p, [disc_card])
+                me.spells_cast_this_turn += 1
+                if is_tp_spell:
+                    cd = disc_card.card_def
+                    sp_cd = CardDef(card_id=f'{cd.card_id}__spell', numeric_id=cd.numeric_id, name=cd.spell_side_name or cd.name, card_type=CardType.SPELL, civs=cd.spell_side_civs or cd.civs, cost=cd.spell_side_cost if cd.spell_side_cost is not None else cd.cost, text=cd.spell_side_text)
+                    self._begin_resolving_spell(me, disc_card, dest_owner_id=opp_p.player_id, dest='GRAVE', spell_spec=get_compiled_spec(sp_cd))
+                    st.event_log.append(f'  -> {pc.source_card_name}効果: 相手が捨てた呪文側《{sp_cd.name}》をタダで唱える')
+                    opened = execute_triggered_effects(self, me.player_id, sp_cd, 'SPELL_RESOLVE', source_card=disc_card, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, allow_interactive=True)
+                    if opened or (st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None):
+                        return
+                    self._flush_resolving_spells()
+                else:
+                    self._begin_resolving_spell(me, disc_card, dest_owner_id=opp_p.player_id, dest='GRAVE')
+                    st.event_log.append(f'  -> {pc.source_card_name}効果: 相手が捨てた呪文《{disc_card.name}》をタダで唱える')
+                    self._apply_simple_card_effect(me, disc_card, None)
+                    if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
+                        return
+                    self._flush_resolving_spells()
+            self._finish_effect_choice(pc)
+            return
+        if effect_id in ('DEATH_WERMUT_SC_LIGHT', 'DEATH_WERMUT_SC_WATER', 'DEATH_WERMUT_SC_DARKNESS_OPT', 'DEATH_WERMUT_SC_DARKNESS_DISCARD', 'DEATH_WERMUT_SC_FIRE'):
+            rem_civs = list(pc.meta.get('remaining_civs') or [])
+            src_card_sc = pc.meta.get('src_card') or (pc.candidates[0] if pc.candidates else None)
+            sc_owner = st.players[int(pc.meta.get('sc_owner_id', me.player_id))]
+            sc_opp = st.players[1 - sc_owner.player_id]
+            if effect_id == 'DEATH_WERMUT_SC_LIGHT':
+                if act['kind'] != 'PASS' and sc_owner.deck:
+                    sc_c = sc_owner.deck.pop(0)
+                    sc_c.tapped = False
+                    sc_owner.shields.append(sc_c)
+                    st.event_log.append(f'  -> スペース・チャージ光({pc.source_card_name}): 山札上1枚をシールド化')
+            elif effect_id == 'DEATH_WERMUT_SC_WATER':
+                if act['kind'] != 'PASS':
+                    tid = pc.target_instance_ids[int(act['index'])]
+                    tgt = sc_opp.find_stack(tid) if tid is not None else None
+                    if tgt is not None:
+                        self._remove_specific_opp_element(sc_owner, sc_opp, tgt, 'hand', f'スペース・チャージ水({pc.source_card_name})')
+                        if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
+                            return
+            elif effect_id == 'DEATH_WERMUT_SC_DARKNESS_OPT':
+                if act['kind'] != 'PASS' and sc_opp.hand:
+                    self._open_effect_choice(PendingChoice(effect_id='DEATH_WERMUT_SC_DARKNESS_DISCARD', choice_kind='SELECT_CARD', source_card_name=pc.source_card_name, prompt=f'スペース・チャージ闇({pc.source_card_name}): 捨てる手札を1枚選んでください', candidates=list(sc_opp.hand), target_instance_ids=[None] * len(sc_opp.hand), candidate_labels=[f'[捨てる] {c.name}（コスト{c.card_def.cost}）' for c in sc_opp.hand], allow_pass=False, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, owner_id=sc_opp.player_id, meta={'remaining_civs': rem_civs, 'src_card': src_card_sc, 'sc_owner_id': sc_owner.player_id}))
+                    return
+            elif effect_id == 'DEATH_WERMUT_SC_DARKNESS_DISCARD':
+                chosen_d = pc.candidates[int(act['index'])]
+                if chosen_d in sc_opp.hand:
+                    sc_opp.hand.remove(chosen_d)
+                    chosen_d.tapped = False
+                    sc_opp.graveyard.append(chosen_d)
+                    st.event_log.append(f'  -> スペース・チャージ闇({pc.source_card_name}): 相手は《{chosen_d.name}》を捨てた')
+                    self._on_opp_cards_discarded(sc_owner, sc_opp, [chosen_d])
+                    self._on_cards_put_to_grave(sc_opp, [chosen_d])
+            elif effect_id == 'DEATH_WERMUT_SC_FIRE':
+                if act['kind'] != 'PASS':
+                    tid = pc.target_instance_ids[int(act['index'])]
+                    ally_t = sc_owner.find_stack(tid) if tid is not None else None
+                    if ally_t is not None:
+                        ally_t.power_mod_turn += 6000
+                        st.event_log.append(f'  -> スペース・チャージ火({pc.source_card_name}): 《{ally_t.top_card.name}》パワー+6000')
+            if rem_civs and src_card_sc is not None:
+                if self._advance_death_wermut_sc(sc_owner, sc_opp, src_card_sc, rem_civs, pc.return_phase, pc.return_decision_player if pc.return_decision_player is not None else st.turn_player):
+                    return
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'SAKUSAKU_MANA_RECOVER':
+            chosen_m = pc.candidates[int(act['index'])]
+            if chosen_m in me.mana_zone:
+                me.mana_zone.remove(chosen_m)
+                me.face_down_mana_uids.discard(chosen_m.uid)
+                chosen_m.tapped = False
+                me.hand.append(chosen_m)
+                st.event_log.append(f'  -> サクサク打つべしナウ: マナから《{chosen_m.name}》を回収')
+                if chosen_m.card_def.card_type == CardType.CREATURE and chosen_m.card_def.power >= 6000:
+                    opp_p = st.players[int(pc.meta.get('opp_id', 1 - me.player_id))]
+                    self._start_target_opp_creature_choice(opp_p, dest='mana', source_card_name=pc.source_card_name, reason='サクサク打つべしナウ(パワー6000以上回収ボーナス)', allow_pass=True, return_phase=pc.return_phase, include_elements=True, max_cost=6)
+                    if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
+                        return
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'GINDAN_FAIRY_TAP':
+            opp_p = st.players[int(pc.meta.get('opp_id', 1 - me.player_id))]
+            tid = pc.target_instance_ids[int(act['index'])]
+            until_t = int(pc.meta.get('until_t', st.global_turn + 1))
+            picked_ids = list(pc.meta.get('picked_ids') or [])
+            rem_picks = int(pc.meta.get('remaining_picks', 1))
+            tgt = opp_p.find_stack(tid) if tid is not None else None
+            if tgt is not None:
+                self._notify_creature_targeted_by_opp(opp_p, tgt)
+                self._set_stack_tapped(opp_p, tgt, True)
+                tgt.cannot_untap_until_global_turn = max(tgt.cannot_untap_until_global_turn, until_t)
+                st.event_log.append(f'  -> 吟弾の妖精: 《{tgt.top_card.name}》をタップ＆次自ターンまでアンタップ不可')
+                picked_ids.append(tgt.instance_id)
+            rem_picks -= 1
+            if rem_picks > 0:
+                rem_opp = [s for s in opp_p.battle_zone if s.is_creature and (not s.is_sealed) and (not self._is_untargetable(opp_p, s)) and (s.instance_id not in picked_ids)]
+                if rem_opp:
+                    self._open_effect_choice(PendingChoice(effect_id='GINDAN_FAIRY_TAP', choice_kind='TARGET_CREATURE', source_card_name=pc.source_card_name, prompt=f'吟弾の妖精: タップして次自ターンまでアンタップ不可にする相手クリーチャーを選んでください（残り{rem_picks}体）', candidates=[s.top_card for s in rem_opp], target_instance_ids=[s.instance_id for s in rem_opp], candidate_labels=[f'[タップ＆フリーズ] {s.top_card.name}' for s in rem_opp], allow_pass=False, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, owner_id=me.player_id, meta={'opp_id': opp_p.player_id, 'remaining_picks': rem_picks, 'picked_ids': picked_ids, 'until_t': until_t}))
+                    return
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'ABYSS_LOVE_LEAVE_REPL':
+            al_owner = st.players[int(pc.meta.get('owner_id', me.player_id))]
+            al_stack_id = int(pc.meta.get('stack_id', -1))
+            al_stack = al_owner.find_stack(al_stack_id)
+            if act['kind'] == 'PASS':
+                if al_stack is not None and al_stack in al_owner.battle_zone:
+                    if pc.meta.get('leave_kind') == 'REMOVE':
+                        actor_p = st.players[int(pc.meta.get('actor_id', 1 - al_owner.player_id))]
+                        self._remove_specific_opp_element(actor_p, al_owner, al_stack, str(pc.meta.get('dest', 'hand')), str(pc.meta.get('reason', '')), is_targeted=False, skip_abyss_love=True)
+                    else:
+                        self._destroy_stack(al_owner, al_stack, defer_triggers=bool(pc.meta.get('defer_triggers', False)), ignore_opp_leave_immunity=bool(pc.meta.get('ignore_opp_leave_immunity', False)), skip_abyss_love=True)
+                    if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
+                        return
+                self._finish_effect_choice(pc)
+                return
+            if len(al_owner.deck) >= 5:
+                milled = [al_owner.deck.pop(0) for _ in range(5)]
+                for mc in milled:
+                    mc.tapped = False
+                al_owner.graveyard.extend(milled)
+                self._on_cards_put_to_grave(al_owner, milled)
+                st.event_log.append(f'  -> {pc.source_card_name}置換: 山札上5枚を墓地に置き場にとどまる')
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'TOP_GIJA_DESTROY_MANA':
+            chosen_mg = pc.candidates[int(act['index'])]
+            if chosen_mg in me.mana_zone:
+                me.mana_zone.remove(chosen_mg)
+                me.face_down_mana_uids.discard(chosen_mg.uid)
+                chosen_mg.tapped = False
+                me.graveyard.append(chosen_mg)
+                self._on_cards_put_to_grave(me, [chosen_mg])
+                st.event_log.append(f'  -> トップギジャ破壊時: マナから《{chosen_mg.name}》を墓地へ')
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'SABER_OPTIONAL_REPL':
+            s_owner = st.players[int(pc.meta.get('saber_owner_id', me.player_id))]
+            tgt_sid = int(pc.meta.get('saber_target_stack_id', -1))
+            tgt_stack = s_owner.find_stack(tgt_sid)
+            if act['kind'] == 'PASS':
+                if tgt_stack is not None and tgt_stack in s_owner.battle_zone:
+                    self._destroy_stack(s_owner, tgt_stack, defer_triggers=bool(pc.meta.get('defer_triggers', False)), ignore_opp_leave_immunity=bool(pc.meta.get('ignore_opp_leave_immunity', False)), skip_saber=True)
+                    if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
+                        return
+                self._finish_effect_choice(pc)
+                return
+            chosen_sid = pc.target_instance_ids[int(act['index'])]
+            saber_ally = s_owner.find_stack(chosen_sid) if chosen_sid is not None else None
+            if saber_ally is not None and saber_ally in s_owner.battle_zone:
+                was_hyper_sb = saber_ally.is_hyper_active(s_owner.turn_count, st.global_turn)
+                has_on_destroy = self._stack_has_dsl_trigger(s_owner, saber_ally, 'ON_DESTROY')
+                has_on_leave = self._stack_has_dsl_trigger(s_owner, saber_ally, 'ON_LEAVE')
+                self._restore_copied_card(saber_ally)
+                s_owner.battle_zone.remove(saber_ally)
+                s_owner.cannot_leave_until.pop(saber_ally.instance_id, None)
+                st.elements_destroyed_this_turn += 1
+                saber_cards = saber_ally.all_cards()
+                for sc in saber_cards:
+                    sc.tapped = False
+                s_owner.graveyard.extend(saber_cards)
+                self._on_cards_put_to_grave(s_owner, saber_cards)
+                if has_on_destroy:
+                    self._enqueue_trigger(owner_id=s_owner.player_id, trigger_type='ON_DESTROY', source_card=saber_ally.top_card, source_stack_id=None, payload={'was_hyper': was_hyper_sb})
+                if has_on_leave:
+                    self._enqueue_trigger(owner_id=s_owner.player_id, trigger_type='ON_LEAVE', source_card=saber_ally.top_card, source_stack_id=None, payload={'was_hyper': was_hyper_sb, 'reason': 'DESTROY'})
+                st.event_log.append(f'  -> セイバー置換: 《{saber_ally.top_card.name}》を破壊して《{pc.source_card_name}》は場にとどまる')
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'SHIELD_SABER_OPTIONAL_REPL':
+            atk_p = st.players[int(pc.meta.get('attacker_player_id', 1 - me.player_id))]
+            def_p = st.players[int(pc.meta.get('defender_id', me.player_id))]
+            brk_cnt = int(pc.meta.get('break_count', 1))
+            brk_reason = str(pc.meta.get('break_reason', ''))
+            brk_resume = dict(pc.meta.get('break_resume_meta') or {})
+            atk_id = pc.meta.get('break_attacker_id')
+            atk_stk = atk_p.find_stack(atk_id) if atk_id is not None else None
+            allow_ch = bool(pc.meta.get('allow_choose', True))
+            if act['kind'] == 'PASS':
+                opened_b = self._break_shields(atk_p, def_p, brk_cnt, reason=brk_reason, resume_meta=brk_resume, attacker=atk_stk, allow_choose=allow_ch, skip_shield_saber=True)
+                if opened_b or (st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None) or st.phase == 'GAME_OVER':
+                    return
+                self._finish_effect_choice(pc)
+                return
+            chosen_sid = pc.target_instance_ids[int(act['index'])]
+            ss_ally = def_p.find_stack(chosen_sid) if chosen_sid is not None else None
+            if ss_ally is not None and ss_ally in def_p.battle_zone:
+                was_hyper_ss = ss_ally.is_hyper_active(def_p.turn_count, st.global_turn)
+                has_on_destroy = self._stack_has_dsl_trigger(def_p, ss_ally, 'ON_DESTROY')
+                self._restore_copied_card(ss_ally)
+                def_p.battle_zone.remove(ss_ally)
+                def_p.cannot_leave_until.pop(ss_ally.instance_id, None)
+                st.elements_destroyed_this_turn += 1
+                ss_cards = ss_ally.all_cards()
+                for sc in ss_cards:
+                    sc.tapped = False
+                def_p.graveyard.extend(ss_cards)
+                self._on_cards_put_to_grave(def_p, ss_cards)
+                if has_on_destroy:
+                    self._enqueue_trigger(owner_id=def_p.player_id, trigger_type='ON_DESTROY', source_card=ss_ally.top_card, source_stack_id=None, payload={'was_hyper': was_hyper_ss})
+                st.event_log.append(f'  -> シールド・セイバー置換: 《{ss_ally.top_card.name}》を破壊してシールドブレイクを1つ防いだ')
+                brk_cnt -= 1
+            if brk_cnt > 0:
+                opened_b = self._break_shields(atk_p, def_p, brk_cnt, reason=brk_reason, resume_meta=brk_resume, attacker=atk_stk, allow_choose=allow_ch, skip_shield_saber=False)
+                if opened_b or (st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None) or st.phase == 'GAME_OVER':
+                    return
             self._finish_effect_choice(pc)
             return
         if effect_id == 'SELECT_MANA_PAYMENT':
@@ -3128,10 +3482,9 @@ class BattleEngine:
         if effect_id == 'EVERLAST_SHIELDIZE_OR_DECK':
             if act['kind'] == 'PASS':
                 if me.deck:
-                    top_c = me.deck.pop(0)
-                    top_c.tapped = False
-                    me.shields.append(top_c)
-                    st.event_log.append('  -> 天V王 エバーラスト効果: 山札の上から1枚をシールド化')
+                    src_c = pc.candidates[0] if pc.candidates else me.deck[0]
+                    self._open_everlast_deck_shield_opt(me, src_c, pc.return_phase, pc.return_decision_player)
+                    return
             else:
                 idx = act['index']
                 tgt_id = pc.target_instance_ids[idx]
@@ -4004,31 +4357,9 @@ class BattleEngine:
                 if s.is_sealed or not s.is_creature:
                     continue
                 sp = get_compiled_spec(s.top_card.card_def)
-                if canonical_card_id(s.top_card.card_id) == 'death_wermut' or (sp.space_charge_civs != Civ.NONE and bool(card.card_def.civs & sp.space_charge_civs)):
-                    if canonical_card_id(s.top_card.card_id) == 'death_wermut':
-                        if bool(card.card_def.civs & Civ.LIGHT) and owner.deck:
-                            sc_c = owner.deck.pop(0)
-                            sc_c.tapped = False
-                            owner.shields.append(sc_c)
-                            st.event_log.append(f'  -> スペース・チャージ光({s.top_card.name}): 山札上1枚をシールド化')
-                        if bool(card.card_def.civs & Civ.WATER):
-                            opp_cr = [os for os in opp.battle_zone if os.is_creature and (not os.is_sealed) and (not self._is_untargetable(opp, os))]
-                            if opp_cr:
-                                tgt = max(opp_cr, key=lambda x: self._stack_effective_power(opp, x))
-                                self._remove_specific_opp_element(owner, opp, tgt, 'hand', f'スペース・チャージ水({s.top_card.name})')
-                        if bool(card.card_def.civs & Civ.DARKNESS) and opp.hand:
-                            dc = opp.hand.pop(0)
-                            dc.tapped = False
-                            opp.graveyard.append(dc)
-                            st.event_log.append(f'  -> スペース・チャージ闇({s.top_card.name}): 相手は手札1枚を捨てた')
-                            self._on_opp_cards_discarded(owner, opp, [dc])
-                            self._on_cards_put_to_grave(opp, [dc])
-                        if bool(card.card_def.civs & Civ.FIRE):
-                            my_cr = [ms for ms in owner.battle_zone if ms.is_creature and (not ms.is_sealed)]
-                            if my_cr:
-                                target_ally = max(my_cr, key=lambda x: self._stack_effective_power(owner, x))
-                                target_ally.power_mod_turn += 6000
-                                st.event_log.append(f'  -> スペース・チャージ火({s.top_card.name}): 《{target_ally.top_card.name}》パワー+6000')
+                if canonical_card_id(s.top_card.card_id) == 'death_wermut':
+                    if bool(card.card_def.civs & (Civ.LIGHT | Civ.WATER | Civ.DARKNESS | Civ.FIRE)):
+                        self._enqueue_trigger(owner_id=owner.player_id, trigger_type='DEATH_WERMUT_SPACE_CHARGE', source_card=s.top_card, source_stack_id=s.instance_id, payload={'civs': int(card.card_def.civs)})
             mana_pl = {'card_uid': card.uid, 'mana_owner_id': owner.player_id}
             for p_m in st.players:
                 for sm in list(p_m.battle_zone):
@@ -4043,6 +4374,8 @@ class BattleEngine:
         pl_data = {'card_uids': [c.uid for c in cards], 'grave_owner_id': grave_owner.player_id}
         for s in list(grave_owner.battle_zone):
             if s.is_sealed:
+                continue
+            if canonical_card_id(s.top_card.card_id) == 'venom_rumble':
                 continue
             if self._stack_has_dsl_trigger(grave_owner, s, 'ON_GRAVE_PUT'):
                 self._enqueue_trigger(owner_id=grave_owner.player_id, trigger_type='ON_GRAVE_PUT', source_card=s.top_card, source_stack_id=s.instance_id, payload=pl_data)
@@ -4086,7 +4419,7 @@ class BattleEngine:
                     if (c.card_def.card_type == CardType.SPELL or c.card_def.spell_side_cost is not None) and c in opp.graveyard:
                         self._enqueue_trigger(owner_id=actor.player_id, trigger_type='ON_OPP_DISCARD', source_card=s.top_card, source_stack_id=s.instance_id, payload={'discarded_uid': c.uid})
 
-    def _remove_specific_opp_element(self, actor: PlayerZoneState, opp: PlayerZoneState, target: ElementStack, dest: str, reason: str, *, is_targeted: bool=True) -> None:
+    def _remove_specific_opp_element(self, actor: PlayerZoneState, opp: PlayerZoneState, target: ElementStack, dest: str, reason: str, *, is_targeted: bool=True, skip_everlast: bool=False, skip_abyss_love: bool=False) -> None:
         if is_targeted and actor.player_id != opp.player_id:
             self._notify_creature_targeted_by_opp(opp, target)
         if self._has_leave_immunity(opp, target):
@@ -4124,7 +4457,7 @@ class BattleEngine:
                 self._enqueue_trigger(owner_id=opp.player_id, trigger_type='ON_UNDER_LEAVE', source_card=target.top_card, source_stack_id=target.instance_id)
             return
         t_spec = get_compiled_spec(target.top_card.card_def)
-        if self._try_everlast_mana_arms5_replace(opp, target):
+        if not skip_everlast and self._try_everlast_mana_arms5_replace(opp, target, leave_kind='REMOVE', dest=dest, actor_id=actor.player_id, reason=reason):
             return
         if t_spec.star_evolution and (not t_spec.s_max_evolution) and target.under_cards:
             top = target.top_card
@@ -4167,10 +4500,11 @@ class BattleEngine:
                 opp.deck.append(gc)
             self.state.event_log.append(f'  -> {target.top_card.name}置換: 墓地{n_g}枚を山札の下に置き場にとどまる（{reason}）')
             return
-        if target.top_card.card_id == 'dm25rp4_or1' and len(opp.deck) >= 5:
-            milled = [opp.deck.pop(0) for _ in range(5)]
-            opp.graveyard.extend(milled)
-            self.state.event_log.append(f'  -> {target.top_card.name}置換: 山札上5枚を墓地に置き場にとどまる（{reason}）')
+        if not skip_abyss_love and target.top_card.card_id == 'dm25rp4_or1' and (len(opp.deck) >= 5):
+            st = self.state
+            ret_p = st.pending_choice.return_phase if st.pending_choice is not None else st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else 'MAIN'
+            ret_d = st.pending_choice.return_decision_player if st.pending_choice is not None and st.pending_choice.return_decision_player is not None else st.decision_player
+            self._open_effect_choice(PendingChoice(effect_id='ABYSS_LOVE_LEAVE_REPL', choice_kind='MODE', source_card_name=target.top_card.name, prompt=f'{target.top_card.name}: 場から離れるかわりに山札の上から5枚を墓地に置きますか？（任意）', candidates=[target.top_card], target_instance_ids=[target.instance_id], candidate_labels=['[場にとどまる] 山札の上から5枚を墓地に置く'], allow_pass=True, pass_label='使わない（場から離れる）', return_phase=ret_p, return_decision_player=ret_d, owner_id=opp.player_id, meta={'leave_kind': 'REMOVE', 'owner_id': opp.player_id, 'stack_id': target.instance_id, 'actor_id': actor.player_id, 'dest': dest, 'reason': reason}))
             return
         if target in opp.battle_zone:
             was_hyper_leave = target.is_hyper_active(opp.turn_count, self.state.global_turn)
@@ -4311,8 +4645,9 @@ class BattleEngine:
                     untap_n -= 1
             st.event_log.append(f'  -> ヘラクレス効果: 2ドロー＆マナ{(stack.total_cards if stack else 1)}枚アンタップ')
         elif cid == 'president_golphan':
-            self._draw(me, 3)
-            st.event_log.append('  -> 竜社長 ゴルファウンデーション効果: 3ドロー')
+            max_draw = min(3, len(me.deck))
+            if max_draw > 0:
+                self._open_effect_choice(PendingChoice(effect_id='PRESIDENT_GOLPHAN_DRAW', choice_kind='SELECT_CARD', source_card_name=card.name, prompt=f'竜社長 ゴルファウンデーション効果: ドローする枚数を選んでください（0〜{max_draw}枚・任意）', candidates=[card] * (max_draw + 1), target_instance_ids=[None] * (max_draw + 1), candidate_labels=['[0枚] ドローしない'] + [f'[{k}枚] {k}枚ドローする' for k in range(1, max_draw + 1)], allow_pass=False, return_phase=st.phase, return_decision_player=st.decision_player, owner_id=me.player_id, meta={'max_draw': max_draw}))
         elif cid == 'hydro_bismarck':
             self._draw(me, 3)
             if st.phase == 'GAME_OVER':
@@ -4349,30 +4684,15 @@ class BattleEngine:
             for _ in range(min(2, len(me.deck))):
                 mc = me.deck.pop(0)
                 self._put_to_mana(me, mc, force_tapped=True)
-            returned_card = None
             if me.mana_zone:
-                big_c = [c for c in me.mana_zone if c.card_def.card_type == CardType.CREATURE and c.card_def.power >= 6000]
-                returned_card = big_c[-1] if big_c else me.mana_zone[-1]
-                me.mana_zone.remove(returned_card)
-                me.face_down_mana_uids.discard(returned_card.uid)
-                returned_card.tapped = False
-                me.hand.append(returned_card)
-                st.event_log.append(f'  -> サクサク打つべしナウ: 2マナ加速＆マナから《{returned_card.name}》を回収')
-            if returned_card is not None and returned_card.card_def.card_type == CardType.CREATURE and (returned_card.card_def.power >= 6000):
-                self._start_target_opp_creature_choice(opp, dest='mana', source_card_name=card.name, reason='サクサク打つべしナウ(パワー6000以上回収ボーナス)', allow_pass=True, return_phase=st.phase, include_elements=True, max_cost=6)
+                self._open_effect_choice(PendingChoice(effect_id='SAKUSAKU_MANA_RECOVER', choice_kind='ADD_TO_HAND', source_card_name=card.name, prompt='サクサク打つべしナウ: 自分のマナゾーンから手札に戻すカードを1枚選んでください', candidates=list(me.mana_zone), target_instance_ids=[None] * len(me.mana_zone), candidate_labels=[f'[マナ回収] {c.name}（コスト{c.card_def.cost}）' for c in me.mana_zone], allow_pass=False, return_phase=st.phase, return_decision_player=st.decision_player, owner_id=me.player_id, meta={'opp_id': opp.player_id}))
         elif cid == 'gindan_fairy' and stack is not None:
             tap_limit = stack.total_cards
             opp_c = [s for s in opp.battle_zone if s.is_creature and (not s.is_sealed) and (not self._is_untargetable(opp, s))]
-            opp_c.sort(key=lambda s: (s.tapped, -self._stack_effective_power(opp, s)))
-            until_t = st.global_turn + 1 if me.player_id == st.turn_player else st.global_turn
-            tapped_names = []
-            for t in opp_c[:tap_limit]:
-                self._notify_creature_targeted_by_opp(opp, t)
-                self._set_stack_tapped(opp, t, True)
-                t.cannot_untap_until_global_turn = max(t.cannot_untap_until_global_turn, until_t)
-                tapped_names.append(t.top_card.name)
-            if tapped_names:
-                st.event_log.append(f"  -> 吟弾の妖精(枚数{tap_limit}): {', '.join(tapped_names)}をタップ＆次自ターンまでアンタップ不可")
+            pick_n = min(tap_limit, len(opp_c))
+            if pick_n > 0:
+                until_t = st.global_turn + 1 if me.player_id == st.turn_player else st.global_turn
+                self._open_effect_choice(PendingChoice(effect_id='GINDAN_FAIRY_TAP', choice_kind='TARGET_CREATURE', source_card_name=card.name, prompt=f'吟弾の妖精: タップして次自ターンまでアンタップ不可にする相手クリーチャーを選んでください（残り{pick_n}体）', candidates=[s.top_card for s in opp_c], target_instance_ids=[s.instance_id for s in opp_c], candidate_labels=[f'[タップ＆フリーズ] {s.top_card.name}' for s in opp_c], allow_pass=False, return_phase=st.phase, return_decision_player=st.decision_player, owner_id=me.player_id, meta={'opp_id': opp.player_id, 'remaining_picks': pick_n, 'picked_ids': [], 'until_t': until_t}))
         elif cid == 'hustle_castle_7th':
             if me.deck:
                 mc = me.deck.pop(0)
@@ -4419,10 +4739,10 @@ class BattleEngine:
                     if os.is_creature and (not os.is_sealed):
                         self._set_stack_tapped(opp, os, True)
                 tapped_cnt = sum((1 for os in opp.battle_zone if os.is_creature and (not os.is_sealed) and os.tapped))
-                draw_n = min(tapped_cnt, max(0, len(me.deck) - 1))
-                if draw_n > 0:
-                    self._draw(me, draw_n)
-                st.event_log.append(f'  -> 時の団長 ミラダンテ槍(ファイナル革命): 相手クリーチャー全タップ＆{draw_n}ドロー')
+                max_draw = min(tapped_cnt, len(me.deck))
+                st.event_log.append(f'  -> 時の団長 ミラダンテ槍(ファイナル革命): 相手クリーチャーをすべてタップ（タップ数{tapped_cnt}）')
+                if max_draw > 0:
+                    self._open_effect_choice(PendingChoice(effect_id='MIRADANTE_SPEAR_DRAW', choice_kind='SELECT_CARD', source_card_name=card.name, prompt=f'時の団長 ミラダンテ槍(ファイナル革命): ドローする枚数を選んでください（0〜{max_draw}枚・任意）', candidates=[card] * (max_draw + 1), target_instance_ids=[None] * (max_draw + 1), candidate_labels=['[0枚] ドローしない'] + [f'[{k}枚] {k}枚ドローする' for k in range(1, max_draw + 1)], allow_pass=False, return_phase=st.phase, return_decision_player=st.decision_player, owner_id=me.player_id, meta={'max_draw': max_draw}))
         elif cid == 'uru_jewel' and stack is not None:
             cands = [c for c in me.hand if c.card_def.card_type == CardType.CREATURE and c.card_def.cost <= 6 and (c.card_def.is_neo or c.card_def.is_g_neo) and stack.can_be_evolved_on(c.card_def, is_creature_override=self._is_stack_creature(me, stack))]
             if cands and self._can_player_play_creature(me):
@@ -4659,11 +4979,24 @@ class BattleEngine:
         self._open_effect_choice(PendingChoice(effect_id='INTERRUPT_SHIELD_BREAK', choice_kind='SELECT_CARD', source_card_name=cands[0].name, prompt='ブレイクされたシールドから使用するS・トリガー / G・ストライクを選んでください（任意）', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=labels, allow_pass=True, pass_label='使わない（手札に加える）', return_phase=ret_phase, pool=list(broken_cards), meta=meta, owner_id=defender.player_id, return_decision_player=ret_dp))
         return True
 
-    def _break_shields(self, attacker_player: PlayerZoneState, defender: PlayerZoneState, count: int, reason: str='', *, resume_meta: dict[str, Any] | None=None, attacker: ElementStack | None=None, allow_choose: bool=True) -> bool:
+    def _find_shield_saber_candidates(self, defender: PlayerZoneState) -> list[ElementStack]:
+        has_all = any((not s.is_sealed and get_compiled_spec(s.top_card.card_def).grant_shield_saber_all for s in defender.battle_zone))
+        return [s for s in defender.battle_zone if not s.is_sealed and self._is_stack_creature(defender, s) and (has_all or get_compiled_spec(s.top_card.card_def).shield_saber)]
+
+    def _break_shields(self, attacker_player: PlayerZoneState, defender: PlayerZoneState, count: int, reason: str='', *, resume_meta: dict[str, Any] | None=None, attacker: ElementStack | None=None, allow_choose: bool=True, skip_shield_saber: bool=False) -> bool:
         st = self.state
         brk = min(len(defender.shields), max(0, count))
         if brk <= 0:
             return False
+        if not skip_shield_saber:
+            ss_cands = self._find_shield_saber_candidates(defender)
+            if ss_cands:
+                src_name = reason or (attacker.top_card.name if attacker is not None else 'シールドブレイク')
+                ret_phase = st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else st.return_phase
+                if ret_phase in ('EFFECT_CHOICE', 'RESOLVE_CHOICE'):
+                    ret_phase = 'ATTACK_DECLARE'
+                self._open_effect_choice(PendingChoice(effect_id='SHIELD_SABER_OPTIONAL_REPL', choice_kind='TARGET_CREATURE', source_card_name=src_name, prompt=f'シールド・セイバー: 自分のシールドがブレイクされるかわりにクリーチャーを破壊してブレイクを1つ防ぎますか？（残りブレイク{brk}）', candidates=[s.top_card for s in ss_cands], target_instance_ids=[s.instance_id for s in ss_cands], candidate_labels=[f'[シールド・セイバー] 《{s.top_card.name}》を破壊する' for s in ss_cands], allow_pass=True, pass_label='シールド・セイバーを使わない', return_phase=ret_phase, return_decision_player=st.turn_player, owner_id=defender.player_id, meta={'attacker_player_id': attacker_player.player_id, 'defender_id': defender.player_id, 'break_count': brk, 'break_reason': reason, 'break_resume_meta': dict(resume_meta or {}), 'break_attacker_id': attacker.instance_id if attacker is not None else None, 'allow_choose': allow_choose}))
+                return True
         if allow_choose and brk < len(defender.shields):
             cands = list(defender.shields)
             labels = [f'[ブレイク] シールド{idx + 1}（表向き: 《{sh.name}》）' if sh.uid in defender.face_up_shield_uids else f'[ブレイク] シールド{idx + 1}（裏向き）' for idx, sh in enumerate(cands)]
@@ -5214,7 +5547,7 @@ class BattleEngine:
         self._open_effect_choice(PendingChoice(effect_id='ESCAPE_OPTIONAL_REPL', choice_kind='CARD', source_card_name=source_name or stack.top_card.name, prompt=f'エスケープ({stack.top_card.name}): 破壊のかわりに自分のシールドを1つ手札に加えますか？（S・トリガー不可）', candidates=list(owner.shields), target_instance_ids=[None] * len(owner.shields), candidate_labels=labels, allow_pass=True, pass_label='エスケープしない（破壊する）', return_phase=ret_phase, return_decision_player=ret_dp, owner_id=owner.player_id, meta={'escape_owner_id': owner.player_id, 'escape_stack_id': stack.instance_id, 'defer_triggers': defer_triggers, 'ignore_opp_leave_immunity': ignore_opp_leave_immunity}))
         return True
 
-    def _destroy_stack(self, owner: PlayerZoneState, stack: ElementStack, *, defer_triggers: bool=False, ignore_opp_leave_immunity: bool=False, skip_escape: bool=False) -> None:
+    def _destroy_stack(self, owner: PlayerZoneState, stack: ElementStack, *, defer_triggers: bool=False, ignore_opp_leave_immunity: bool=False, skip_escape: bool=False, skip_naishoel: bool=False, skip_everlast: bool=False, skip_saber: bool=False, skip_abyss_love: bool=False) -> None:
         if not ignore_opp_leave_immunity and self._has_leave_immunity(owner, stack):
             self.state.event_log.append(f'  -> コハク耐性: {stack.top_card.name} は場を離れない')
             return
@@ -5223,6 +5556,8 @@ class BattleEngine:
         self._skip_escape_active = skip_escape
         try:
             for hs, fn in self._iter_plugin_replacement_hooks(owner, 'ON_DESTROY'):
+                if hs.top_card.card_id == 'dm25rp4_or1' and getattr(fn, '__name__', '') == '_abyss_love_repl_destroy':
+                    continue
                 if fn(self, owner, stack, hs):
                     return
         finally:
@@ -5266,16 +5601,13 @@ class BattleEngine:
                 owner.graveyard.append(uc)
             self.state.event_log.append(f'  -> シールド・ゴー: 《{top.name}》は破壊されるかわりに表向きでシールド化')
             return
-        if stack.is_evolution and any((s.is_creature and (not s.is_sealed) and (canonical_card_id(s.top_card.card_id) == 'naishoel') for s in owner.battle_zone)):
-            if stack in owner.battle_zone:
-                owner.battle_zone.remove(stack)
-                owner.cannot_leave_until.pop(stack.instance_id, None)
-                for c in stack.all_cards():
-                    c.tapped = False
-                    owner.shields.append(c)
-                self.state.event_log.append(f'  -> ナイッショエル置換: 進化クリーチャー《{stack.top_card.name}》は破壊されるかわりにシールド化')
-                return
-        if self._try_everlast_mana_arms5_replace(owner, stack):
+        if not skip_naishoel and stack.is_evolution and (stack in owner.battle_zone) and any((s.is_creature and (not s.is_sealed) and (canonical_card_id(s.top_card.card_id) == 'naishoel') for s in owner.battle_zone)):
+            st = self.state
+            ret_p = st.pending_choice.return_phase if st.pending_choice is not None else st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else 'MAIN'
+            ret_d = st.pending_choice.return_decision_player if st.pending_choice is not None and st.pending_choice.return_decision_player is not None else st.decision_player
+            self._open_effect_choice(PendingChoice(effect_id='NAISHOEL_OPTIONAL_REPL', choice_kind='MODE', source_card_name=stack.top_card.name, prompt=f'回転の精霊ナイッショエル: 進化クリーチャー《{stack.top_card.name}》が破壊されるかわりにシールド化しますか？（任意）', candidates=[stack.top_card], target_instance_ids=[stack.instance_id], candidate_labels=[f'[シールド化] 《{stack.top_card.name}》を墓地のかわりにシールド化'], allow_pass=True, pass_label='使わない（破壊する）', return_phase=ret_p, return_decision_player=ret_d, owner_id=owner.player_id, meta={'naishoel_owner_id': owner.player_id, 'naishoel_stack_id': stack.instance_id, 'defer_triggers': defer_triggers, 'ignore_opp_leave_immunity': ignore_opp_leave_immunity}))
+            return
+        if not skip_everlast and self._try_everlast_mana_arms5_replace(owner, stack, leave_kind='DESTROY', defer_triggers=defer_triggers, ignore_opp_leave_immunity=ignore_opp_leave_immunity):
             return
         if self._is_abyss_card(stack.top_card.card_def) and len(owner.hand) >= 2:
             has_gard = any((s.is_creature and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).abyss_leave_discard_2 for s in owner.battle_zone))
@@ -5298,15 +5630,14 @@ class BattleEngine:
             stack.under_cards.clear()
             self.state.event_log.append(f'  -> 超魂X耐性: 下のカードを墓地に置き《{stack.top_card.name}》は場にとどまる')
             return
-        saber_ally = next((s for s in owner.battle_zone if s is not stack and (not s.is_sealed) and (stgt := get_compiled_spec(s.top_card.card_def).saber_target) and (any((stgt in r for r in stack.top_card.card_def.races)) or (stgt == 'クリーチャー' and stack.is_creature))), None)
-        if saber_ally is not None:
-            owner.battle_zone.remove(saber_ally)
-            owner.cannot_leave_until.pop(saber_ally.instance_id, None)
-            saber_cards = saber_ally.all_cards()
-            owner.graveyard.extend(saber_cards)
-            self._on_cards_put_to_grave(owner, saber_cards)
-            self.state.event_log.append(f'  -> セイバー置換: 《{saber_ally.top_card.name}》を破壊して《{stack.top_card.name}》は場にとどまる')
-            return
+        if not skip_saber:
+            saber_allies = [s for s in owner.battle_zone if s is not stack and (not s.is_sealed) and (stgt := get_compiled_spec(s.top_card.card_def).saber_target) and (any((stgt in r for r in stack.top_card.card_def.races)) or (stgt == 'クリーチャー' and stack.is_creature))]
+            if saber_allies:
+                st = self.state
+                ret_p = st.pending_choice.return_phase if st.pending_choice is not None else st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else 'MAIN'
+                ret_d = st.pending_choice.return_decision_player if st.pending_choice is not None and st.pending_choice.return_decision_player is not None else st.decision_player
+                self._open_effect_choice(PendingChoice(effect_id='SABER_OPTIONAL_REPL', choice_kind='TARGET_CREATURE', source_card_name=stack.top_card.name, prompt=f'セイバー: 《{stack.top_card.name}》が破壊されるかわりにセイバー持ちを破壊しますか？（任意）', candidates=[s.top_card for s in saber_allies], target_instance_ids=[s.instance_id for s in saber_allies], candidate_labels=[f'[セイバー] 《{s.top_card.name}》を代わりに破壊する' for s in saber_allies], allow_pass=True, pass_label='セイバーを使わない（破壊する）', return_phase=ret_p, return_decision_player=ret_d, owner_id=owner.player_id, meta={'saber_owner_id': owner.player_id, 'saber_target_stack_id': stack.instance_id, 'defer_triggers': defer_triggers, 'ignore_opp_leave_immunity': ignore_opp_leave_immunity}))
+                return
         if spec.leave_replacement_dest and stack in owner.battle_zone:
             owner.battle_zone.remove(stack)
             owner.cannot_leave_until.pop(stack.instance_id, None)
@@ -5337,10 +5668,11 @@ class BattleEngine:
                 owner.deck.append(gc)
             self.state.event_log.append(f'  -> {stack.top_card.name}置換: 墓地{n_g}枚を山札の下に置き場にとどまる')
             return
-        if stack.top_card.card_id == 'dm25rp4_or1' and len(owner.deck) >= 5:
-            milled = [owner.deck.pop(0) for _ in range(5)]
-            owner.graveyard.extend(milled)
-            self.state.event_log.append(f'  -> {stack.top_card.name}置換: 山札上5枚を墓地に置き場にとどまる')
+        if not skip_abyss_love and stack.top_card.card_id == 'dm25rp4_or1' and (len(owner.deck) >= 5):
+            st = self.state
+            ret_p = st.pending_choice.return_phase if st.pending_choice is not None else st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else 'MAIN'
+            ret_d = st.pending_choice.return_decision_player if st.pending_choice is not None and st.pending_choice.return_decision_player is not None else st.decision_player
+            self._open_effect_choice(PendingChoice(effect_id='ABYSS_LOVE_LEAVE_REPL', choice_kind='MODE', source_card_name=stack.top_card.name, prompt=f'{stack.top_card.name}: 場から離れるかわりに山札の上から5枚を墓地に置きますか？（任意）', candidates=[stack.top_card], target_instance_ids=[stack.instance_id], candidate_labels=['[場にとどまる] 山札の上から5枚を墓地に置く'], allow_pass=True, pass_label='使わない（場から離れる）', return_phase=ret_p, return_decision_player=ret_d, owner_id=owner.player_id, meta={'leave_kind': 'DESTROY', 'owner_id': owner.player_id, 'stack_id': stack.instance_id, 'defer_triggers': defer_triggers, 'ignore_opp_leave_immunity': ignore_opp_leave_immunity}))
             return
         has_escape = spec.escape or any((s is not stack and s.is_creature and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).grant_escape_others for s in owner.battle_zone))
         if not skip_escape and has_escape and owner.shields:
@@ -5375,12 +5707,10 @@ class BattleEngine:
             if was_hyper and get_compiled_spec(top.card_def).hyper_self_revive_tapped:
                 self._enqueue_trigger(owner_id=owner.player_id, trigger_type='HYPER_SELF_REVIVE', source_card=top, source_stack_id=None)
             if canonical_card_id(top.card_id) == 'top_gija' and owner.mana_zone:
-                m_card = owner.mana_zone.pop()
-                owner.face_down_mana_uids.discard(m_card.uid)
-                m_card.tapped = False
-                owner.graveyard.append(m_card)
-                self._on_cards_put_to_grave(owner, [m_card])
-                self.state.event_log.append(f'  -> トップギジャ破壊時: マナから《{m_card.name}》を墓地へ')
+                if not defer_triggers and self.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+                    self._open_effect_choice(PendingChoice(effect_id='TOP_GIJA_DESTROY_MANA', choice_kind='SELECT_CARD', source_card_name=top.name, prompt='轟速奪取 トップギジャ(破壊時): 自分のマナゾーンから墓地に置くカードを1枚選んでください', candidates=list(owner.mana_zone), target_instance_ids=[None] * len(owner.mana_zone), candidate_labels=[f'[墓地へ] {c.name}（コスト{c.card_def.cost}）' for c in owner.mana_zone], allow_pass=False, return_phase=self.state.phase, return_decision_player=self.state.decision_player, owner_id=owner.player_id, meta={}))
+                else:
+                    self._enqueue_trigger(owner_id=owner.player_id, trigger_type='TOP_GIJA_DESTROY_MANA', source_card=top, source_stack_id=None)
             elif canonical_card_id(top.card_id) == 'time_changer' and under:
                 for u in under:
                     if u in owner.graveyard:
