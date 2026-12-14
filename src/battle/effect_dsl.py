@@ -4,7 +4,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+TargetScope = Literal['OPP', 'SELF', 'ANY']
 from src.engine.models import CIV_CODE_MAP, CardDef, CardType, Civ
 DEFAULT_2BLOCK_CARDS_PATH = Path('data/cards_2block.json')
 _PAREN_RE = re.compile('\\([^()]*\\)')
@@ -61,10 +62,10 @@ _LOOK_TOP_RE = re.compile('山札の上から(\\d+)枚(?:を)?(?:見|表向き�
 _PICK_N_RE = re.compile('(\\d+)(?:枚|体|つ)(?:まで)?(?:を)?手札に加え')
 _RECOVER_GRAVE_RE = re.compile('墓地から([^。]*?)(?:(\\d+)(?:枚|体|つ))?([^。]*?)手札に(?:戻|加え)')
 _RECOVER_MANA_RE = re.compile('マナゾーンから([^。]*?)(?:(\\d+)(?:枚|体|つ))?([^。]*?)手札に(?:戻|加え)')
-_DESTROY_OPP_RE = re.compile('(?:相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)破壊|相手は自身の(?:クリーチャー|エレメント)を(\\d+)(?:体|つ)選び、破壊|パワー(\\d+)以下の相手のクリーチャーを(?:すべて|(\\d+)体)破壊|コスト(\\d+)以下の相手の(?:クリーチャー|エレメント)を(?:すべて|(\\d+)(?:体|つ))破壊)')
+_DESTROY_OPP_RE = re.compile('(?:相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)破壊|相手は自身の(?:クリーチャー|エレメント)を(\\d+)(?:体|つ)選び、破壊|パワー(\\d+)以下の相手のクリーチャーを(?:すべて|(\\d+)体)破壊|コスト(\\d+)以下の相手の(?:クリーチャー|エレメント)を(?:すべて|(\\d+)(?:体|つ))破壊|(?:他の)?エレメントを(\\d+)つ(?:まで)?選び、破壊)')
 _BOUNCE_OPP_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)手札に戻')
 _SEND_OPP_MANA_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)マナゾーンに置')
-_SHIELDIZE_OPP_RE = re.compile('(?:相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)シールド(?:化|ゾーンに置)|クリーチャーを(\\d+)体選び、シールド化)')
+_SHIELDIZE_OPP_RE = re.compile('(?:相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)シールド(?:化|ゾーンに置)|(?:クリーチャー|エレメント)を(\\d+)(?:体|つ)(?:まで)?選び、シールド化)')
 _POWER_MINUS_RE = re.compile('パワーを[-−ー](\\d+)する|パワーを0にする')
 _FREEZE_OPP_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)攻撃もブロックもできない')
 _TAP_OPP_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)タップ')
@@ -118,7 +119,7 @@ class EffectAction:
     civ_filter: Civ = Civ.NONE
     non_evo_only: bool = False
     tapped_only: bool = False
-    any_player_target: bool = False
+    target_scope: TargetScope = 'OPP'
 
 @dataclass(frozen=True)
 class CardEffectSpec:
@@ -552,7 +553,16 @@ def _detect_triggers(clause_clean: str, card_type: str) -> list[str]:
     is_opp_subject = bool(re.search('相手の(?:クリーチャー|エレメント|カード)が(?:[^。、]*?出た時|攻撃する時|攻撃した時|攻撃またはブロックした時|ブロックした時|破壊された時)', first_sentence))
     if is_opp_subject:
         if re.search('相手の(?:クリーチャー|エレメント|カード)が[^。、]*?出た時', first_sentence):
-            triggers.append('ON_OPP_PLAY')
+            if 'コストを支払わずに出た時' in first_sentence:
+                triggers.append('ON_OPP_FREE_PLAY')
+            elif '召喚以外の方法で出た時' in first_sentence:
+                triggers.append('ON_OPP_NON_SUMMON_PLAY')
+            elif '手札以外から出た時' in first_sentence:
+                triggers.append('ON_OPP_NON_HAND_PLAY')
+            elif 'マナゾーンにあるカードの枚数よりコストが大きい' in first_sentence or 'マナゾーンのカードの枚数よりコストが大きい' in first_sentence or 'マナゾーンにあるカードの枚数よりコストが大きい' in clause_clean or ('マナゾーンのカードの枚数よりコストが大きい' in clause_clean):
+                triggers.append('ON_OPP_OVER_MANA_PLAY')
+            else:
+                triggers.append('ON_OPP_PLAY')
         if re.search('相手の(?:クリーチャー|エレメント|カード)が(?:攻撃する時|攻撃した時|攻撃またはブロックした時)', first_sentence):
             triggers.append('ON_OPP_ATTACK')
         if re.search('相手の(?:クリーチャー|エレメント|カード)が(?:攻撃またはブロックした時|ブロックした時)', first_sentence):
@@ -623,8 +633,23 @@ def _detect_triggers(clause_clean: str, card_type: str) -> list[str]:
         triggers.append('ON_ALLY_DESTROY')
     if 'EXライフ' in first_sentence and '離れた時' in first_sentence:
         triggers.append('ON_SHIELD_LEAVE')
-    if 'カードを実行した時' in first_sentence or 'タップせずにカードを実行した時' in first_sentence or '相手のクリーチャーがコストを支払わずに出た時' in first_sentence or ('相手のクリーチャーが手札以外から出た時' in first_sentence):
+    if 'カードを実行した時' in first_sentence or 'タップせずにカードを実行した時' in first_sentence or '相手のクリーチャーがコストを支払わずに出た時' in first_sentence:
         triggers.append('ON_OPP_FREE_PLAY')
+    if '相手のクリーチャーが手札以外から出た時' in first_sentence or '相手が手札以外からクリーチャーを出した時' in first_sentence:
+        if 'ON_OPP_NON_HAND_PLAY' not in triggers:
+            triggers.append('ON_OPP_NON_HAND_PLAY')
+    if '召喚以外の方法で' in first_sentence and '出た時' in first_sentence and ('相手' in first_sentence):
+        if 'ON_OPP_NON_SUMMON_PLAY' not in triggers:
+            triggers.append('ON_OPP_NON_SUMMON_PLAY')
+    if ('マナゾーンの枚数よりコストが大きい' in first_sentence or 'マナゾーンにあるカードの枚数よりコストが大きい' in first_sentence) and ('出た時' in first_sentence or '出した時' in first_sentence) and ('相手' in first_sentence):
+        if 'ON_OPP_OVER_MANA_PLAY' not in triggers:
+            triggers.append('ON_OPP_OVER_MANA_PLAY')
+    if '相手が召喚以外の方法でクリーチャーを出した時' in first_sentence:
+        if 'ON_OPP_NON_SUMMON_PLAY' not in triggers:
+            triggers.append('ON_OPP_NON_SUMMON_PLAY')
+    if '相手がコストを支払わずにクリーチャーを出した時' in first_sentence:
+        if 'ON_OPP_FREE_PLAY' not in triggers:
+            triggers.append('ON_OPP_FREE_PLAY')
     if '自分のシールドゾーンに表向きで置かれた時' in first_sentence:
         triggers.append('ON_SHIELD_ADD')
     if 'このクリーチャーが出る時' in first_sentence and 'ON_PLAY' not in triggers:
@@ -696,19 +721,32 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='UNTAP_MANA_N', count=99, **flags))
         return found
+
+    def _infer_target_scope(seg: str, full_sent: str) -> TargetScope:
+        if any((k in seg for k in ('相手の', '相手は自身の', '相手は自分の', 'バトルしている相手'))):
+            return 'OPP'
+        if any((k in seg for k in ('自分のクリーチャーを', '自分のエレメントを', '自身のクリーチャーを', 'このクリーチャーを'))):
+            return 'SELF'
+        if any((k in full_sent for k in ('相手の', '相手は自身の', '相手は自分の', 'バトルしている相手'))):
+            return 'OPP'
+        if any((k in full_sent for k in ('自分のクリーチャーを', '自分のエレメントを', '自身のクリーチャーを'))):
+            return 'SELF'
+        return 'ANY'
     if ('相手の' in sentence or 'エレメントを' in sentence) and ('山札の上か下に置' in sentence or '山札の下に置' in sentence) and ('残りを' not in sentence):
         m_cnt = _COUNT_ENTITY_RE.search(sentence)
         cnt = int(m_cnt.group(1)) if m_cnt else 1
+        f06 = dict(flags)
+        f06['element_target'] = 'エレメント' in sentence
+        f06['target_scope'] = _infer_target_scope(sentence, sentence)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='DECK_BOTTOM_OPP', count=cnt, max_cost=_extract_max_cost(sentence), **flags))
+            found.append(EffectAction(trigger=trig, op='DECK_BOTTOM_OPP', count=cnt, max_cost=_extract_max_cost(sentence), **f06))
         return found
     if 'エレメントを' in sentence and 'マナゾーンに置' in sentence and ('相手の' not in sentence):
         m_cnt = _COUNT_ENTITY_RE.search(sentence)
         cnt = int(m_cnt.group(1)) if m_cnt else 1
         f07 = dict(flags)
         f07['element_target'] = True
-        if '自分の' not in sentence:
-            f07['any_player_target'] = True
+        f07['target_scope'] = _infer_target_scope(sentence, sentence)
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='SEND_OPP_TO_MANA', count=cnt, max_cost=_extract_max_cost(sentence), **f07))
         return found
@@ -981,7 +1019,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         return found
     if '攻撃する時、その攻撃の終わりにそのクリーチャーを破壊する' in sentence:
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='DESTROY_OPP', count=1, **flags))
+            found.append(EffectAction(trigger=trig, op='GRANT_KEYWORD_TURN', count=1, **flags))
         return found
     if 'このクリーチャーを' in sentence and 'マナゾーンに置' in sentence:
         for trig in triggers:
@@ -1037,12 +1075,16 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
             found.append(EffectAction(trigger=trig, op='UNTAP_MANA_N', count=2, **flags))
         return found
     if 'クリーチャーを1体選び、破壊' in sentence:
+        f_des = dict(flags)
+        f_des['target_scope'] = _infer_target_scope(sentence, sentence)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='DESTROY_OPP', count=1, **flags))
+            found.append(EffectAction(trigger=trig, op='DESTROY_OPP', count=1, **f_des))
         return found
     if 'クリーチャーを1体選び、持ち主のマナゾーンに置' in sentence:
+        f_sm = dict(flags)
+        f_sm['target_scope'] = _infer_target_scope(sentence, sentence)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='SEND_OPP_TO_MANA', count=1, **flags))
+            found.append(EffectAction(trigger=trig, op='SEND_OPP_TO_MANA', count=1, **f_sm))
         return found
     if 'パワーを-∞' in sentence or 'パワーを−∞' in sentence or 'パワーをー∞' in sentence:
         for trig in triggers:
@@ -1063,8 +1105,13 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
             found.append(EffectAction(trigger=trig, op='GRANT_KEYWORD_TURN', count=1, **flags))
         return found
     if '持ち主の手札に戻してもよい' in sentence or '持ち主の手札に戻す' in sentence:
+        m_cnt = _COUNT_ENTITY_RE.search(sentence)
+        cnt = int(m_cnt.group(1)) if m_cnt else 1
+        f_bnc = dict(flags)
+        f_bnc['element_target'] = 'エレメント' in sentence
+        f_bnc['target_scope'] = _infer_target_scope(sentence, sentence)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='BOUNCE_OPP', count=1, **flags))
+            found.append(EffectAction(trigger=trig, op='BOUNCE_OPP', count=max(1, min(5, cnt)), **f_bnc))
         return found
     if 'それを出してもよい' in sentence:
         for trig in triggers:
@@ -1257,7 +1304,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         m_cf = re.search('相手の([光水闇火自然・]+)の(?:クリーチャー|エレメント)', combined_s)
         if m_cf:
             civ_f = _parse_jp_civs(m_cf.group(1))
-        return {'target_all': t_all, 'element_target': elem, 'non_evo_only': non_evo, 'tapped_only': tap_only, 'civ_filter': civ_f}
+        return {'target_all': t_all, 'element_target': elem, 'non_evo_only': non_evo, 'tapped_only': tap_only, 'civ_filter': civ_f, 'target_scope': _infer_target_scope(seg, sentence)}
     m_des = _DESTROY_OPP_RE.search(sentence)
     if m_des and 'バトル中破壊されない' not in sentence:
         seg = m_des.group(0)
@@ -1300,7 +1347,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='POWER_MINUS_OPP_ALL', amount=amt, **flags))
     m_pm = _POWER_MINUS_RE.search(sentence)
-    if m_pm:
+    if m_pm and 'このクリーチャーのパワーを' not in sentence:
         amount = int(m_pm.group(1)) if m_pm.group(1) else 999999
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='POWER_MINUS_OPP', count=1, amount=amount, zero_kill=True, **flags))

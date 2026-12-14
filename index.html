@@ -477,6 +477,19 @@
   .card-slot.effect-target .card {
     box-shadow: 0 0 0 3px #c084fc, 0 0 18px rgba(192, 132, 252, 0.95);
   }
+  .card-slot.mana-selectable { cursor: pointer; }
+  .card-slot.mana-selectable .card {
+    box-shadow: 0 0 0 3px #facc15, 0 0 16px rgba(250, 204, 21, 0.95);
+  }
+  .card-slot.mana-selectable:hover .card {
+    transform: translateY(-5px) scale(1.06);
+    filter: brightness(1.1);
+  }
+  .card-slot.mana-unselectable {
+    opacity: 0.38;
+    filter: grayscale(0.55);
+    cursor: not-allowed;
+  }
   .card-slot.draggable-card { cursor: grab; }
   .card-slot.draggable-card:active { cursor: grabbing; }
   .card-slot.dragging { opacity: 0.42; transform: scale(0.94); }
@@ -560,6 +573,19 @@
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8), 0 0 18px rgba(192, 132, 252, 0.35);
   }
   .target-effect-banner.open { display: flex; }
+  .target-effect-banner.mana-banner {
+    background: rgba(30, 24, 10, 0.96);
+    border-color: #facc15;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8), 0 0 18px rgba(250, 204, 21, 0.38);
+  }
+  .mana-banner-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 5px 10px; border-radius: 8px;
+    background: linear-gradient(135deg, #ca8a04, #ea580c);
+    border: 1.5px solid #fef08a; color: #fff; font-weight: 800; font-size: 11.5px;
+    user-select: none;
+    box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
+  }
   .effect-drag-token {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 5px 10px; border-radius: 8px;
@@ -972,7 +998,7 @@
       <div class="ctrl-row">
         <label>シナリオ:</label>
         <select id="scenario-select">
-          <option value="normal">通常40枚対戦 (1人2役)</option>
+          <option value="normal" selected>通常40枚対戦 (1人2役)</option>
           <option value="petency">検証: ペテンシー(相手EOT割り込み)</option>
           <option value="ninja_strike">検証: 裏ニンジャ・ストライク</option>
           <option value="ddd_revchange">検証: D・D・D &amp; 革命チェンジ</option>
@@ -983,7 +1009,7 @@
         <label>P2 AI:</label>
         <select id="p1-ai-type">
           <option value="human">手動（1人2役サンドボックス）</option>
-          <option value="ppo">学習済みPPOモデル（ブラウザ内NumPy推論）</option>
+          <option value="ppo" selected>学習済みPPOモデル（ブラウザ内NumPy推論）</option>
           <option value="weighted">重みAI（中級・ヒューリスティック）</option>
           <option value="rule">ルールベースAI（堅実・決定論）</option>
         </select>
@@ -991,7 +1017,7 @@
       <div class="ctrl-row" id="ppo-model-row" style="display:none;">
         <label>モデル:</label>
         <select id="ppo-model-select">
-          <option value="auto">自動（P2デッキに合わせる）</option>
+          <option value="auto" selected>自動（P2デッキに合わせる）</option>
         </select>
       </div>
       <div id="ppo-status-box" class="ppo-status-box">
@@ -1019,7 +1045,7 @@
           <input id="chk-random-seed" type="checkbox" checked /> ランダム
         </label>
         <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
-          <input id="chk-shields" type="checkbox" checked /> 盾公開
+          <input id="chk-shields" type="checkbox" /> 盾公開
         </label>
         <button id="btn-start" class="btn-primary" style="white-space:nowrap;">新規開始</button>
       </div>
@@ -1530,18 +1556,88 @@ function openGraveModal(title, cards) {
   }
   document.getElementById("graveModal").classList.add("open");
 }
+let autoManaBusy = false;
+async function autoTapRemainingMana() {
+  if (autoManaBusy) return;
+  autoManaBusy = true;
+  try {
+    for (let step = 0; step < 30; step++) {
+      const pc = currentState?.pending_choice;
+      if (!pc || pc.choice_kind !== "SELECT_MANA") break;
+      const cands = Array.isArray(pc.candidates) ? pc.candidates : [];
+      const firstCand = cands.find(c => c && c.action && c.action !== "PASS" && c.action !== "CHOOSE:PASS" && c.kind !== "PASS");
+      const nextAct = firstCand ? firstCand.action : "CHOOSE:0";
+      runStep(nextAct);
+      await new Promise(r => setTimeout(r, 30));
+    }
+  } finally {
+    autoManaBusy = false;
+  }
+}
 function renderCardChoiceUI(st, legal, passAct) {
   const modal = document.getElementById("cardChoiceModal");
   const modalCard = document.getElementById("choiceModalCard");
   const banner = document.getElementById("targetEffectBanner");
   modal.classList.remove("open");
-  banner.classList.remove("open");
+  banner.classList.remove("open", "mana-banner");
   banner.innerHTML = "";
   const targetEffectMap = new Map();
-  if (st.phase === "GAME_OVER") return { mode: "NONE", targetEffectMap };
+  const manaSelectMap = new Map();
+  if (st.phase === "GAME_OVER") return { mode: "NONE", targetEffectMap, manaSelectMap, manaOwnerId: null };
   const dp = st.decision_player;
   const dpName = st.players[dp]?.name || `P${dp + 1}`;
   const pc = st.pending_choice || null;
+  if (pc && pc.choice_kind === "SELECT_MANA") {
+    const manaOwnerId = (pc.mana_owner_id !== undefined && pc.mana_owner_id !== null)
+      ? Number(pc.mana_owner_id)
+      : dp;
+    const rawCandidates = (Array.isArray(pc.candidates) && pc.candidates.length > 0)
+      ? pc.candidates
+      : legal.filter(a => a.kind !== "PASS" && a.action !== "PASS" && a.action !== "CHOOSE:PASS");
+    for (const cand of rawCandidates) {
+      if (!cand || cand.kind === "PASS" || (cand.action === "PASS" || cand.action === "CHOOSE:PASS")) continue;
+      const tid = cand.target_instance_id ?? cand.target_id ?? cand.uid;
+      if (tid !== null && tid !== undefined && tid !== "") {
+        manaSelectMap.set(String(tid), cand);
+      }
+    }
+    const sourceName = pc.source_card_name || "カード";
+    const remCost = (pc.remaining_cost !== undefined && pc.remaining_cost !== null) ? pc.remaining_cost : "?";
+    const totalCost = (pc.total_cost !== undefined && pc.total_cost !== null) ? pc.total_cost : null;
+    const tappedCnt = (pc.tapped_count !== undefined && pc.tapped_count !== null) ? pc.tapped_count : null;
+    const reqCivs = Array.isArray(pc.required_civs_ja)
+      ? (pc.required_civs_ja.length ? pc.required_civs_ja.join("/") : "指定なし")
+      : (pc.required_civs_ja || "指定なし");
+    const progressStr = (totalCost !== null && tappedCnt !== null) ? ` (${tappedCnt}/${totalCost})` : "";
+    const badge = document.createElement("div");
+    badge.className = "mana-banner-badge";
+    badge.textContent = `💧 ${dpName}: ${sourceName}`;
+    banner.appendChild(badge);
+    const info = document.createElement("div");
+    info.className = "target-banner-info";
+    info.innerHTML = `
+      <div class="target-banner-prompt" style="color:#fef08a;">マナ支払い: 残り ${esc(remCost)} 枚${esc(progressStr)} / 必要文明: ${esc(reqCivs)}</div>
+      <div class="target-banner-sub">盤面の金色枠マナをタップ／クリックして支払い</div>
+    `;
+    banner.appendChild(info);
+    const autoBtn = document.createElement("button");
+    autoBtn.type = "button";
+    autoBtn.className = "btn-warn";
+    autoBtn.textContent = "⚡ 残り自動タップ";
+    autoBtn.disabled = autoManaBusy;
+    autoBtn.onclick = () => autoTapRemainingMana();
+    banner.appendChild(autoBtn);
+    if (pc.allow_pass) {
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn-danger";
+      cancelBtn.textContent = pc.pass_label || "支払いをキャンセル";
+      cancelBtn.onclick = () => runStep(pc.pass_action || "PASS");
+      banner.appendChild(cancelBtn);
+    }
+    banner.classList.add("open", "mana-banner");
+    return { mode: "SELECT_MANA", targetEffectMap, manaSelectMap, manaOwnerId };
+  }
   const chooseCardActions = legal.filter(a => a.kind === "CHOOSE_CARD" || a.kind === "EFFECT_CHOICE");
   const targetEffectActions = legal.filter(a => a.kind === "TARGET_EFFECT");
   const isTargetCreatureMode = Boolean(
@@ -1933,7 +2029,26 @@ function renderState(st) {
       shRowEl.title = pAtkOpt ? "タップして相手プレイヤーへ攻撃" : "";
       shRowEl.onclick = pAtkOpt ? () => runStep(pAtkOpt.action) : null;
     }
-    renderStrip(`${prefix}Mana`, p.mana_zone);
+    const isManaChoiceForPid = !isGameOver && choiceUI.mode === "SELECT_MANA" && choiceUI.manaOwnerId === pid;
+    renderStrip(`${prefix}Mana`, p.mana_zone, (c) => {
+      if (!isManaChoiceForPid) return null;
+      const cardUid = (c && c.uid !== undefined && c.uid !== null) ? String(c.uid) : "";
+      if (cardUid && choiceUI.manaSelectMap && choiceUI.manaSelectMap.has(cardUid)) {
+        const act = choiceUI.manaSelectMap.get(cardUid);
+        return {
+          className: "clickable mana-selectable",
+          hint: act.label || `タップしてマナ支払い (${c.name})`,
+          onClick: () => runStep(act.action),
+        };
+      }
+      if (!c.tapped) {
+        return {
+          className: "mana-unselectable",
+          hint: "このマナをタップすると必要文明を満たせなくなります",
+        };
+      }
+      return null;
+    });
     renderStrip(`${prefix}BZ`, p.battle_zone, (c, idx) => {
       const cid = String(c.instance_id ?? "");
       if (!isGameOver && (targetOwnerPid === null || targetOwnerPid === pid) && targetEffectMap.has(cid)) {
@@ -2114,6 +2229,18 @@ function updateAiControlsVisibility() {
   const insight = document.getElementById("aiInsightBox");
   if (insight && !isAi) insight.classList.remove("visible");
 }
+function syncManualManaPlayers() {
+  if (!pyodide) return;
+  const fn = pyodide.globals.get("set_manual_mana_players_json");
+  if (!fn) return;
+  const playersJson = getP2AiType() === "human" ? "[0, 1]" : "[0]";
+  try {
+    fn(playersJson);
+  } catch (e) {
+    console.warn("set_manual_mana_players_json failed:", e);
+  }
+}
+const loadingPpoPromises = new Map();
 async function ensurePpoModelLoaded(modelId) {
   const targetId = modelId || resolveTargetPpoModelId();
   if (!targetId) {
@@ -2126,6 +2253,10 @@ async function ensurePpoModelLoaded(modelId) {
     setPpoStatus(`✓ 読込済: ${targetId} (${kb})`, 100, true);
     return targetId;
   }
+  if (loadingPpoPromises.has(targetId)) {
+    return loadingPpoPromises.get(targetId);
+  }
+  const promise = (async () => {
   const entry = modelsManifest.find(m => m.model_id === targetId);
   if (!entry) {
     setPpoStatus(`モデル定義が見つかりません: ${targetId}`, 0, true);
@@ -2172,6 +2303,13 @@ async function ensurePpoModelLoaded(modelId) {
   loadedPpoModels.add(targetId);
   setPpoStatus(`✓ 準備完了: ${targetId} (${res.obs_version}/${res.obs_dim}次元, ${entry.size_kb}KB)`, 100, true);
   return targetId;
+  })();
+  loadingPpoPromises.set(targetId, promise);
+  try {
+    return await promise;
+  } finally {
+    loadingPpoPromises.delete(targetId);
+  }
 }
 function renderAiInsight(decision) {
   const box = document.getElementById("aiInsightBox");
@@ -2271,6 +2409,7 @@ function startGame(forceRandom = false) {
   pendingHandSlot = null;
   pendingAttackSlot = null;
   closeMobileDrawer();
+  syncManualManaPlayers();
   const p0 = document.getElementById("p0-deck").value;
   const p1 = document.getElementById("p1-deck").value;
   const sc = document.getElementById("scenario-select").value;
@@ -2508,6 +2647,10 @@ from py_bridge import (
     inspect_ppo_eval_json,
     ai_step_json,
 )
+try:
+    from py_bridge import set_manual_mana_players_json
+except ImportError:
+    pass
 `);
     const decks = JSON.parse(pyodide.globals.get("list_decks_json")());
     const p0Sel = document.getElementById("p0-deck");
@@ -2520,8 +2663,14 @@ from py_bridge import (
       p1Sel.add(new Option(d.name, d.id));
       dbPresetSel.add(new Option(d.name, d.id));
     }
-    p0Sel.selectedIndex = 1;
-    if (decks.length > 1) p1Sel.selectedIndex = 2;
+    const defaultDeckId = "area26_deari_redzone";
+    if (decks.some(d => d.id === defaultDeckId)) {
+      p0Sel.value = defaultDeckId;
+      p1Sel.value = defaultDeckId;
+    } else {
+      p0Sel.selectedIndex = 1;
+      if (decks.length > 1) p1Sel.selectedIndex = 2;
+    }
     const loadCustomParam = new URLSearchParams(window.location.search).get("load_custom");
     if (loadCustomParam === "0" && deckTotal(CUSTOM_DECKS[0]) === 40) p0Sel.value = "__custom_0__";
     if (loadCustomParam === "1" && deckTotal(CUSTOM_DECKS[1]) === 40) p1Sel.value = "__custom_1__";
@@ -2541,6 +2690,7 @@ from py_bridge import (
     }
     document.getElementById("p1-ai-type").onchange = async () => {
       updateAiControlsVisibility();
+      syncManualManaPlayers();
       if (getP2AiType() === "ppo") {
         try { await ensurePpoModelLoaded(resolveTargetPpoModelId()); } catch (_) {}
       }
@@ -2553,6 +2703,10 @@ from py_bridge import (
     };
     document.getElementById("btn-ai-step").onclick = () => runAiStep();
     updateAiControlsVisibility();
+    syncManualManaPlayers();
+    if (getP2AiType() === "ppo") {
+      ensurePpoModelLoaded(resolveTargetPpoModelId()).catch(() => {});
+    }
     const openDrawer = () => document.getElementById("infoPanel").classList.add("mobile-open");
     document.getElementById("btn-mobile-drawer").onclick = openDrawer;
     document.getElementById("btn-mobile-card").onclick = openDrawer;
