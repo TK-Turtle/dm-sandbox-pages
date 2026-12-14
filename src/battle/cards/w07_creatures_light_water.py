@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from src.battle.battle_engine import BattleEngine
     from src.battle.battle_state import PlayerZoneState
 WS = 'W07_creatures_light_water'
-_ELEMENT_TYPES = (CardType.CREATURE, CardType.TAMASEED, CardType.CROSS_GEAR, CardType.FIELD, CardType.CASTLE)
+_ELEMENT_TYPES = (CardType.CREATURE, CardType.TAMASEED, CardType.CROSS_GEAR, CardType.FIELD)
 _J_BIG_ONLY_IDS: frozenset[str] = frozenset({'dm26rp3_001', 'dm26rp3_013', 'dm26rp3_030', 'dm26rp3_055'})
 
 def _opp(engine: 'BattleEngine', owner: 'PlayerZoneState') -> 'PlayerZoneState':

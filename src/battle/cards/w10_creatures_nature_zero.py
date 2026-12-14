@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from src.battle.battle_engine import BattleEngine
     from src.battle.battle_state import PlayerZoneState
 WS = 'W10_creatures_nature_zero'
-_ELEMENT_TYPES = (CardType.CREATURE, CardType.TAMASEED, CardType.CROSS_GEAR, CardType.FIELD, CardType.CASTLE)
+_ELEMENT_TYPES = (CardType.CREATURE, CardType.TAMASEED, CardType.CROSS_GEAR, CardType.FIELD)
 
 def _opp(engine: 'BattleEngine', owner: 'PlayerZoneState') -> 'PlayerZoneState':
     return engine.state.players[1 - owner.player_id]

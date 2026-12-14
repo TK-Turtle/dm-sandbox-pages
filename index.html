@@ -1803,9 +1803,14 @@ function renderShields(elId, count, cards) {
       const c = cards[i];
       d.className = "shield-card revealed";
       d.style.background = civGrad(c.civ_codes);
+      const isCastle = c.card_type === "CASTLE" || c.type === "CASTLE" || (c.text || "").includes("G城は実行したら");
       const isST = (c.text || "").includes("S・トリガー") || (c.dsl_tags || []).some(t => t.includes("ST"));
       const isGS = (c.text || "").includes("G・ストライク") || (c.dsl_tags || []).some(t => t.includes("GS"));
-      const tagTxt = isST ? "ST" : (isGS ? "GS" : `#${i + 1}`);
+      const tagTxt = isCastle ? "🏰G城" : (isST ? "ST" : (isGS ? "GS" : `#${i + 1}`));
+      if (isCastle) {
+        d.style.outline = "2px solid #f59e0b";
+        d.title = `G城（シールドゾーン表向き）: ${c.name}`;
+      }
       d.innerHTML = `
         <div class="shield-mini-cost">${esc(c.cost)}</div>
         <div class="shield-mini-name">${esc(c.name)}</div>
@@ -2979,14 +2984,22 @@ async function boot() {
         try { pyodide.FS.mkdir(cur); } catch (_) {}
       }
     };
-    for (let i = 0; i < ENGINE_FILES.length; i++) {
-      const f = ENGINE_FILES[i];
+    let filesToLoad = ENGINE_FILES;
+    try {
+      const mResp = await fetch("./engine_files.json?v=" + Date.now(), { cache: "no-store" });
+      if (mResp.ok) {
+        const manifest = await mResp.json();
+        if (Array.isArray(manifest) && manifest.length > 0) filesToLoad = manifest;
+      }
+    } catch (_) {}
+    for (let i = 0; i < filesToLoad.length; i++) {
+      const f = filesToLoad[i];
       const resp = await fetch("./" + f + "?v=" + Date.now(), { cache: "no-store" });
       if (!resp.ok) throw new Error(`Failed to fetch ${f}: ${resp.status}`);
       const txt = await resp.text();
       mkdirRecursive(f);
       pyodide.FS.writeFile(f, txt, { encoding: "utf8" });
-      setProgress(35 + Math.round(((i + 1) / ENGINE_FILES.length) * 45), `読み込み中: ${f}`);
+      setProgress(35 + Math.round(((i + 1) / filesToLoad.length) * 45), `読み込み中: ${f}`);
     }
     setProgress(88, "BattleEngine を初期化中...");
     await pyodide.runPythonAsync(`
