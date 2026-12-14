@@ -3,6 +3,7 @@ import random
 from pathlib import Path
 from typing import Any
 from src.battle.battle_state import canonical_card_id, BattleState, PendingChoice, PlayerZoneState, TriggerEvent
+from src.battle.cards.registry import dispatch_choice_handler, get_replacement_hooks, get_static_hooks, get_trigger_handler
 from src.battle.effect_executor import can_be_chokon_raid_source, execute_st_plus_actions, execute_triggered_effects, get_compiled_spec, resolve_dsl_effect_choice
 from src.engine.cost_solver import ManaProfileTable, can_pay_cost, get_valid_next_mana_cards, get_valid_next_taps, is_mana_payment_satisfied
 from src.engine.models import CIV_LABEL_SHORT, CIV_ORDER, CardDef, CardInstance, CardType, Civ, ElementStack, civ_count, format_civs
@@ -62,14 +63,50 @@ class BattleEngine:
             return False
         return s.has_blocker() or get_compiled_spec(s.top_card.card_def).blocker or BattleEngine._stack_has_hyper_kw(s, owner_turn, 'ブロッカー', global_turn)
 
+    def _iter_plugin_static_hooks(self, hook_kind: str):
+        for pl in self.state.players:
+            for hs in pl.battle_zone:
+                if hs.is_sealed:
+                    continue
+                for fn in get_static_hooks(hs.top_card.card_id, hook_kind):
+                    yield (pl, hs, fn)
+                for uc in hs.under_cards:
+                    for fn in get_static_hooks(uc.card_id, hook_kind):
+                        yield (pl, hs, fn)
+            for sh in pl.shields:
+                if sh.uid in pl.face_up_shield_uids and sh.card_def.card_type == CardType.CASTLE:
+                    for fn in get_static_hooks(sh.card_id, hook_kind):
+                        yield (pl, None, fn)
+
+    def _iter_plugin_replacement_hooks(self, owner: PlayerZoneState, event_kind: str):
+        for hs in list(owner.battle_zone):
+            if hs.is_sealed:
+                continue
+            for fn in get_replacement_hooks(hs.top_card.card_id, event_kind):
+                yield (hs, fn)
+            for uc in list(hs.under_cards):
+                for fn in get_replacement_hooks(uc.card_id, event_kind):
+                    yield (hs, fn)
+        for sh in list(owner.shields):
+            if sh.uid in owner.face_up_shield_uids and sh.card_def.card_type == CardType.CASTLE:
+                for fn in get_replacement_hooks(sh.card_id, event_kind):
+                    yield (None, fn)
+
     def _stack_has_blocker_for(self, owner: PlayerZoneState, s: ElementStack) -> bool:
         if s.is_sealed:
             return False
-        if BattleEngine._stack_has_blocker(s, owner.turn_count, self.state.global_turn):
-            return True
-        if self._is_stack_creature(owner, s) and any((not o.is_sealed and get_compiled_spec(o.top_card.card_def).grant_all_creatures_blocker for o in owner.battle_zone)):
-            return True
-        return False
+        has_blk = BattleEngine._stack_has_blocker(s, owner.turn_count, self.state.global_turn) or (self._is_stack_creature(owner, s) and any((not o.is_sealed and get_compiled_spec(o.top_card.card_def).grant_all_creatures_blocker for o in owner.battle_zone)))
+        for pl in self.state.players:
+            for hs in pl.battle_zone:
+                if hs.is_sealed:
+                    continue
+                for fn in get_static_hooks(hs.top_card.card_id, 'CAN_BLOCK'):
+                    res = fn(self, owner, s, pl, hs)
+                    if res is False:
+                        return False
+                    if res is True:
+                        has_blk = True
+        return has_blk
 
     @staticmethod
     def _stack_breakers(s: ElementStack, global_turn: int=0, owner_turn: int=0) -> int:
@@ -166,6 +203,10 @@ class BattleEngine:
                     osp = get_compiled_spec(opp_s.top_card.card_def)
                     if osp.cc_opp_tapped_power_minus > 0 and opp.civil_count(osp.civil_count_civ) >= osp.civil_count_threshold:
                         bonus -= osp.cc_opp_tapped_power_minus
+        for pl, hs, fn in self._iter_plugin_static_hooks('POWER_MOD'):
+            delta = fn(self, owner, s, pl, hs)
+            if delta:
+                bonus += int(delta)
         return base_pw + bonus
 
     def _stack_effective_power(self, owner: PlayerZoneState, s: ElementStack) -> int:
@@ -201,6 +242,10 @@ class BattleEngine:
                 base = max(0, base - osp.cc_opp_tapped_breakers_minus)
             if osp.opp_max_breakers is not None and osp.opp_max_breakers > 0:
                 base = min(base, osp.opp_max_breakers)
+        for pl, hs, fn in self._iter_plugin_static_hooks('BREAKERS_MOD'):
+            res = fn(self, owner, s, base, pl, hs)
+            if res is not None:
+                base = int(res)
         return max(0, base)
 
     def _player_ignores_cannot_attack(self, player: PlayerZoneState) -> bool:
@@ -254,7 +299,18 @@ class BattleEngine:
             return False
         has_ssx_sa = 'ssx_speed_attacker' in s.effective_super_soul_x()
         has_aura_sa = any((self._is_stack_creature(player, other) and get_compiled_spec(other.top_card.card_def).grant_all_creatures_sa for other in player.battle_zone))
-        return s.can_attack(player.turn_count, allow_first_turn_attack=True, global_turn=st.global_turn, ignore_cannot_attack=ignore_ca) or s.instance_id in player.sa_granted_ids or spec.speed_attacker or spec.can_attack_player_on_enter or has_ssx_sa or has_aura_sa or self._stack_has_crossed_sa(player, s) or self._stack_has_hyper_kw(s, player.turn_count, 'スピードアタッカー', self.state.global_turn)
+        can_atk = s.can_attack(player.turn_count, allow_first_turn_attack=True, global_turn=st.global_turn, ignore_cannot_attack=ignore_ca) or s.instance_id in player.sa_granted_ids or spec.speed_attacker or spec.can_attack_player_on_enter or has_ssx_sa or has_aura_sa or self._stack_has_crossed_sa(player, s) or self._stack_has_hyper_kw(s, player.turn_count, 'スピードアタッカー', self.state.global_turn)
+        for pl in self.state.players:
+            for hs in pl.battle_zone:
+                if hs.is_sealed:
+                    continue
+                for fn in get_static_hooks(hs.top_card.card_id, 'CAN_ATTACK'):
+                    res = fn(self, player, s, pl, hs)
+                    if res is False and (not ignore_ca):
+                        return False
+                    if res is True:
+                        can_atk = True
+        return can_atk
 
     def _can_player_play_creature(self, player: PlayerZoneState) -> bool:
         opp = self.state.players[1 - player.player_id]
@@ -270,6 +326,14 @@ class BattleEngine:
                 limit = 2 if limit is None else min(limit, 2)
             elif sp.opp_max_creatures_per_turn is not None:
                 limit = sp.opp_max_creatures_per_turn if limit is None else min(limit, sp.opp_max_creatures_per_turn)
+        for pl in self.state.players:
+            for hs in pl.battle_zone:
+                if hs.is_sealed:
+                    continue
+                for fn in get_static_hooks(hs.top_card.card_id, 'CAN_PLAY_CREATURE'):
+                    res = fn(self, player, pl, hs)
+                    if res is False:
+                        return False
         if limit is None:
             return True
         return player.creatures_played_this_turn < limit
@@ -289,6 +353,14 @@ class BattleEngine:
                 limit = sp.opp_max_spells_per_turn if limit is None else min(limit, sp.opp_max_spells_per_turn)
             if sp.meta_spell_lock_max_cost is not None and sp.meta_spell_lock_max_cost >= 99:
                 return False
+        for pl in self.state.players:
+            for hs in pl.battle_zone:
+                if hs.is_sealed:
+                    continue
+                for fn in get_static_hooks(hs.top_card.card_id, 'CAN_CAST_SPELL'):
+                    res = fn(self, player, pl, hs)
+                    if res is False:
+                        return False
         if limit is None:
             return True
         return player.spells_cast_this_turn < limit
@@ -305,6 +377,9 @@ class BattleEngine:
         if not by_creature_attack and self._has_non_attack_loss_protection(loser):
             self.state.event_log.append(f'  -> ヴァルハラ効果: {loser.name} はクリーチャーの攻撃以外では敗北しない')
             return True
+        for hs, fn in self._iter_plugin_replacement_hooks(loser, 'ON_LOSE'):
+            if fn(self, loser, hs, by_creature_attack=by_creature_attack):
+                return True
         smax_stacks = [s for s in list(loser.battle_zone) if s.is_creature and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).s_max_evolution]
         if smax_stacks:
             target = smax_stacks[0]
@@ -641,6 +716,19 @@ class BattleEngine:
                         cost = max(1, cost - a_sp.cost_reduction_amount)
                 elif not tgt or ('呪文' in tgt and cd.card_type == CardType.SPELL) or (cd.card_type == CardType.CREATURE and ('クリーチャー' in tgt or any((r in tgt for r in cd.races)))):
                     cost = max(1, cost - a_sp.cost_reduction_amount)
+        for fn in get_static_hooks(cd.card_id, 'COST_MOD'):
+            res = fn(self, player, card, evo_target, cost, req_civs, player, None)
+            if isinstance(res, tuple):
+                cost, req_civs = (int(res[0]), res[1])
+            elif res is not None:
+                cost = int(res)
+        for pl, hs, fn in self._iter_plugin_static_hooks('COST_MOD'):
+            res = fn(self, player, card, evo_target, cost, req_civs, pl, hs)
+            if isinstance(res, tuple):
+                cost, req_civs = (int(res[0]), res[1])
+            elif res is not None:
+                cost = int(res)
+        cost = max(0, cost)
         if req_civs != Civ.NONE:
             cost = max(cost, civ_count(req_civs))
         return (cost, req_civs)
@@ -930,7 +1018,7 @@ class BattleEngine:
                 if self._is_stack_creature(me, s) and (not s.is_sealed) and (not s.tapped) and (st.global_turn > s.freeze_until_global_turn):
                     if not atk_unblockable and self._stack_has_blocker_for(me, s):
                         actions.append({'action': f'BLOCK:{j}', 'kind': 'BLOCK', 'index': j, 'source_index': j, 'source_instance_id': s.instance_id, 'target_kind': None, 'target_instance_id': None, 'label': f'[ブロック] {s.top_card.name}（P:{self._stack_effective_power(me, s)}）'})
-                    if st.pending_attack_target_id is not None and s.instance_id != st.pending_attack_target_id and get_compiled_spec(s.top_card.card_def).guardman:
+                    if st.pending_attack_target_id is not None and s.instance_id != st.pending_attack_target_id and (get_compiled_spec(s.top_card.card_def).guardman or get_compiled_spec(s.top_card.card_def).super_guardman):
                         actions.append({'action': f'GUARDMAN:{j}', 'kind': 'GUARDMAN', 'index': j, 'source_index': j, 'source_instance_id': s.instance_id, 'target_kind': None, 'target_instance_id': None, 'label': f'[ガードマン] {s.top_card.name}（P:{self._stack_effective_power(me, s)}）'})
         elif st.phase == 'RESOLVE_CHOICE':
             if st.pending_effect == 'ROYAL_BEAR5_MANA':
@@ -1284,9 +1372,13 @@ class BattleEngine:
 
     @staticmethod
     def _has_dsl_trigger(card_def: CardDef, trigger_type: str) -> bool:
+        if get_trigger_handler(card_def.card_id, trigger_type) is not None:
+            return True
         return any((a.trigger == trigger_type for a in get_compiled_spec(card_def).actions))
 
     def _stack_has_dsl_trigger(self, owner: PlayerZoneState, stack: ElementStack, trigger_type: str) -> bool:
+        if get_trigger_handler(stack.top_card.card_id, trigger_type) is not None:
+            return True
         sp = get_compiled_spec(stack.top_card.card_def)
         if any((a.trigger == trigger_type for a in sp.actions)):
             return True
@@ -1307,6 +1399,13 @@ class BattleEngine:
             return True
         if get_compiled_spec(stack.top_card.card_def).untargetable:
             return True
+        for pl in self.state.players:
+            for hs in pl.battle_zone:
+                if hs.is_sealed:
+                    continue
+                for fn in get_static_hooks(hs.top_card.card_id, 'UNTARGETABLE'):
+                    if fn(self, owner, stack, pl, hs):
+                        return True
         return False
 
     def _notify_creature_targeted_by_opp(self, owner: PlayerZoneState, target: ElementStack) -> None:
@@ -2091,6 +2190,8 @@ class BattleEngine:
         effect_id = pc.effect_id
         if effect_id.startswith('AUTO_DSL_'):
             resolve_dsl_effect_choice(self, me, pc, act)
+            return
+        if dispatch_choice_handler(self, me, opp, pc, act):
             return
         if effect_id == 'SELECT_MANA_PAYMENT':
             if act['kind'] == 'PASS':
@@ -3554,6 +3655,13 @@ class BattleEngine:
         _ = (sp.peek_top_deck, sp.rinne_infinity, sp.space_charge_civs, sp.chokon_raid, sp.j_big, sp.j_change, sp.fushigiverse_cost, sp.fushigiverse_civs, sp.galaxhield_cost, sp.galaxhield_civs, sp.vividraw_cost, sp.vividraw_civs, sp.buzzrender_cost, sp.buzzrender_civs, sp.mugen_climb, sp.majik_bomber, sp.bad_cost_minus, sp.attack_chance_cond, sp.rev_zero_trigger, sp.shield_go, sp.eternal_omega, sp.soul_shift, sp.kizuna, sp.shield_force, sp.conditional_shield_trigger, sp.cast_from_mana, sp.win_all_battles, sp.must_be_chosen, sp.opp_cant_attack_player, sp.summon_from_deck_top, sp.opp_no_creature_on_attack, sp.conditional_leave_immunity, sp.grant_all_creatures_blocker, sp.grant_shield_st, sp.ssx_grant_mana_summon, sp.ssx_grant_grave_summon, sp.ssx_spell_untargetable, sp.ssx_leave_tap_replace, sp.ssx_leave_to_mana_replace, sp.ssx_leave_shield_to_hand, sp.ssx_grant_shield_st, sp.ssx_on_evolve_mach_fighter, sp.ssx_shield_leave_under_to_grave, sp.ssx_counter_non_creature_to_mana, sp.g_zero_cond, sp.alt_summon_cost, sp.alt_summon_civs, sp.opp_enters_tapped, sp.enters_tapped, sp.can_attack_untapped, sp.opp_must_attack, sp.indestructible_in_battle, sp.opp_trigger_lock, sp.opp_deck_lock, sp.opp_cost_tax, sp.opp_max_breakers, sp.opp_turn_power_bonus, sp.shield_burn_on_break, sp.mana_charge_from_grave, sp.grant_tapped_slayer, sp.grant_shield_saber_all, sp.evolve_any_civ, sp.double_mana_value, sp.draw_replacement, sp.discard_replacement_play, sp.opp_choice_steal, sp.battle_redirect_self, sp.summon_restriction, sp.shield_break_redirect, sp.opp_enter_replacement_dest, sp.power_mod_dynamic, sp.ddd_cost_reduction, sp.evo_cost_reduction)
 
     def _has_conditional_zero_power_immunity(self, owner: PlayerZoneState, stack: ElementStack) -> bool:
+        for pl in self.state.players:
+            for hs in pl.battle_zone:
+                if hs.is_sealed:
+                    continue
+                for fn in get_static_hooks(hs.top_card.card_id, 'ZERO_POWER_IMMUNE'):
+                    if fn(self, owner, stack, pl, hs):
+                        return True
         sp = get_compiled_spec(stack.top_card.card_def)
         if not sp.conditional_leave_immunity:
             return False
@@ -3568,6 +3676,13 @@ class BattleEngine:
     def _has_leave_immunity(self, owner: PlayerZoneState, stack: ElementStack) -> bool:
         if self._has_conditional_zero_power_immunity(owner, stack):
             return True
+        for pl in self.state.players:
+            for hs in pl.battle_zone:
+                if hs.is_sealed:
+                    continue
+                for fn in get_static_hooks(hs.top_card.card_id, 'LEAVE_IMMUNE'):
+                    if fn(self, owner, stack, pl, hs):
+                        return True
         until = owner.cannot_leave_until.get(stack.instance_id)
         return until is not None and owner.turn_count < until
 
@@ -4368,7 +4483,7 @@ class BattleEngine:
         st.pending_attack_target_id = target_id
         atk_unblockable = self._is_stack_unblockable(attacker)
         has_blocker = not atk_unblockable and any((self._is_stack_creature(defender, s) and (not s.is_sealed) and (not s.tapped) and (st.global_turn > s.freeze_until_global_turn) and self._stack_has_blocker_for(defender, s) for s in defender.battle_zone))
-        has_guardman = target_id is not None and any((s.is_creature and (not s.is_sealed) and (not s.tapped) and (s.instance_id != target_id) and get_compiled_spec(s.top_card.card_def).guardman for s in defender.battle_zone))
+        has_guardman = target_id is not None and any((s.is_creature and (not s.is_sealed) and (not s.tapped) and (s.instance_id != target_id) and (get_compiled_spec(s.top_card.card_def).guardman or get_compiled_spec(s.top_card.card_def).super_guardman) for s in defender.battle_zone))
         if has_blocker or has_guardman:
             st.decision_player = defender.player_id
             st.phase = 'BLOCK_DECLARE'
@@ -4567,6 +4682,9 @@ class BattleEngine:
             self.state.event_log.append(f'  -> コハク耐性: {stack.top_card.name} は場を離れない')
             return
         spec = get_compiled_spec(stack.top_card.card_def)
+        for hs, fn in self._iter_plugin_replacement_hooks(owner, 'ON_DESTROY'):
+            if fn(self, owner, stack, hs):
+                return
         if stack.ex_life_shield_uid is not None:
             ex_idx = next((i for i, sc in enumerate(owner.shields) if sc.uid == stack.ex_life_shield_uid), None)
             if ex_idx is not None:
@@ -4739,10 +4857,28 @@ class BattleEngine:
                 self.state.phase = 'GAME_OVER'
                 self.state.event_log.append(f'★ {player.name} 山札切れ → 敗北')
                 return
+            replaced = False
+            for hs in list(player.battle_zone):
+                if hs.is_sealed:
+                    continue
+                for fn in get_replacement_hooks(hs.top_card.card_id, 'ON_DRAW'):
+                    if fn(self, player, hs):
+                        replaced = True
+                        break
+                if replaced:
+                    break
+            if replaced:
+                continue
             c = player.deck.pop(0)
             c.tapped = False
             player.hand.append(c)
             opp = self.state.players[1 - player.player_id]
+            if self.state.phase not in ('INIT', 'GAME_OVER'):
+                for hs in list(player.battle_zone):
+                    if hs.is_sealed:
+                        continue
+                    if self._stack_has_dsl_trigger(player, hs, 'ON_DRAW'):
+                        self._enqueue_trigger(owner_id=player.player_id, trigger_type='ON_DRAW', source_card=hs.top_card, source_stack_id=hs.instance_id, payload={'drawn_card_uid': c.uid})
             for s in list(player.battle_zone):
                 if s.is_sealed or not self._is_stack_creature(player, s):
                     continue
