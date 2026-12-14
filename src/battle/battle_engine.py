@@ -1449,7 +1449,20 @@ class BattleEngine:
 
     def _drain_pending_triggers(self, *, ap_only: bool=False) -> bool:
         st = self.state
-        while st.pending_triggers and st.phase != 'GAME_OVER':
+        while (st.pending_triggers or (not ap_only and st.pending_slayer_destroys)) and st.phase != 'GAME_OVER':
+            if not st.pending_triggers and st.pending_slayer_destroys and (not ap_only):
+                slayers = list(st.pending_slayer_destroys)
+                st.pending_slayer_destroys.clear()
+                for v_pid, v_iid, slayer_src_name in slayers:
+                    v_player = st.players[v_pid]
+                    v_stack = v_player.find_stack(v_iid)
+                    if v_stack is not None:
+                        st.event_log.append(f'  -> スレイヤー(QA 40380): 《{slayer_src_name}》のスレイヤーで《{v_stack.top_card.name}》を破壊')
+                        self._destroy_stack(v_player, v_stack, defer_triggers=True)
+                self._check_state_based_actions()
+                if st.phase == 'GAME_OVER':
+                    return True
+                continue
             ap_indices = [i for i, t in enumerate(st.pending_triggers) if t.owner_id == st.turn_player]
             if ap_indices:
                 active_owner_id = st.turn_player
@@ -1506,7 +1519,7 @@ class BattleEngine:
             return
         cont_keys = ('resume_attack', 'resume_stage', 'attacker_id', 'target_id', 'blocker_id', 'resume_end_turn', 'resume_eot_stage', 'pp_p_remaining', 'remaining_yamata', 'remaining_broken', 'after_shield_break_cont', 'prev_post_cont')
         local_cont = {k: pc.meta.get(k) for k in cont_keys if pc.meta.get(k) is not None}
-        if st.pending_triggers:
+        if st.pending_triggers or st.pending_slayer_destroys:
             if local_cont and st.post_triggers_continuation is None:
                 st.post_triggers_continuation = local_cont
             ap_only_flag = bool(st.post_triggers_continuation and st.post_triggers_continuation.get('ap_only_triggers'))
@@ -3064,7 +3077,7 @@ class BattleEngine:
             return
         self._resolve_attack_end(attacker_player, attacker)
 
-    def _resolve_creature_battle(self, attacker_player: PlayerZoneState, attacker: ElementStack, defender: PlayerZoneState, target: ElementStack) -> bool:
+    def _resolve_creature_battle(self, attacker_player: PlayerZoneState, attacker: ElementStack, defender: PlayerZoneState, target: ElementStack, *, defer_drain: bool=False) -> bool:
         sg_cands = [s for s in defender.battle_zone if s is not target and s.is_creature and (not s.is_sealed) and (not s.tapped) and get_compiled_spec(s.top_card.card_def).super_guardman]
         if sg_cands:
             guard = max(sg_cands, key=lambda s: self._stack_effective_power(defender, s))
@@ -3075,11 +3088,13 @@ class BattleEngine:
         def_spec = get_compiled_spec(target.top_card.card_def)
         if atk_spec.battle_send_to_abyss:
             self._send_to_abyss(defender, target, f'{attacker.top_card.name}バトル置換')
-            return self._drain_pending_triggers()
+            return False if defer_drain else self._drain_pending_triggers()
         if def_spec.battle_send_to_abyss:
             self._send_to_abyss(attacker_player, attacker, f'{target.top_card.name}バトル置換')
-            return self._drain_pending_triggers()
+            return False if defer_drain else self._drain_pending_triggers()
         st = self.state
+        if attacker not in attacker_player.battle_zone or target not in defender.battle_zone:
+            return False
         if self._has_dsl_trigger(attacker.top_card.card_def, 'ON_BATTLE'):
             self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='ON_BATTLE', source_card=attacker.top_card, source_stack_id=attacker.instance_id)
         if self._has_dsl_trigger(target.top_card.card_def, 'ON_BATTLE'):
@@ -3088,20 +3103,24 @@ class BattleEngine:
         def_p = self._stack_effective_power(defender, target)
         atk_slayer = self._stack_has_slayer(attacker)
         def_slayer = self._stack_has_slayer(target)
-        st.event_log.append(f'  -> バトル: {attacker.top_card.name}(P:{atk_p}) vs {target.top_card.name}(P:{def_p})')
+        atk_name = attacker.top_card.name
+        def_name = target.top_card.name
+        st.event_log.append(f'  -> バトル: {atk_name}(P:{atk_p}) vs {def_name}(P:{def_p})')
         atk_won = atk_p > def_p
         def_won = def_p > atk_p
-        destroy_target = atk_p >= def_p or atk_slayer
-        destroy_attacker = def_p >= atk_p or def_slayer
-        if destroy_target:
+        if atk_p >= def_p:
             self._destroy_stack(defender, target, defer_triggers=True)
-        if destroy_attacker:
+        if def_p >= atk_p:
             self._destroy_stack(attacker_player, attacker, defer_triggers=True)
         if atk_won and self._has_dsl_trigger(attacker.top_card.card_def, 'ON_BATTLE_WIN'):
             self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='ON_BATTLE_WIN', source_card=attacker.top_card, source_stack_id=attacker.instance_id)
         if def_won and self._has_dsl_trigger(target.top_card.card_def, 'ON_BATTLE_WIN'):
             self._enqueue_trigger(owner_id=defender.player_id, trigger_type='ON_BATTLE_WIN', source_card=target.top_card, source_stack_id=target.instance_id)
-        return self._drain_pending_triggers()
+        if atk_slayer and def_p > atk_p and (target in defender.battle_zone):
+            st.pending_slayer_destroys.append((defender.player_id, target.instance_id, atk_name))
+        if def_slayer and atk_p > def_p and (attacker in attacker_player.battle_zone):
+            st.pending_slayer_destroys.append((attacker_player.player_id, attacker.instance_id, def_name))
+        return False if defer_drain else self._drain_pending_triggers()
 
     def _resolve_unblocked_attack(self, attacker_player: PlayerZoneState, defender: PlayerZoneState, attacker: ElementStack, target_id: int | None=None) -> None:
         st = self.state

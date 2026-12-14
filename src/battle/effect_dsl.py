@@ -1364,14 +1364,18 @@ def _parse_actions_from_clause(clause_clean: str, triggers: list[str]) -> list[E
         for trig in triggers:
             found.append(EffectAction(trigger=trig, op='LOOK_TOP_ADD_HAND', count=pick_n, look_n=look_n, pick_n=pick_n, filter_kind=fkind, optional=is_opt, up_to=is_up_to, is_final_revolution=clause_is_fr))
         look_consumed = True
+    prev_select_optional = False
     for sentence in _split_sentences(clause_clean):
         if look_consumed and ('山札の上から' in sentence or '手札に加え' in sentence or '山札の下に置' in sentence):
             continue
         is_opt = bool(_RE_OPTIONAL.search(sentence)) and (not bool(_RE_NON_ACTION_OPTIONAL.search(sentence)))
+        if not is_opt and prev_select_optional and ('その選んだ' in sentence or 'そのクリーチャー' in sentence or 'バトルさせる' in sentence):
+            is_opt = True
         is_up_to = bool(_RE_UP_TO.search(sentence))
         req_succ = bool(_RE_REQ_PREV_SUCCESS.search(sentence))
         req_fail = bool(_RE_REQ_PREV_FAIL.search(sentence))
         found.extend(_parse_actions_from_sentence(sentence, triggers, optional=is_opt, up_to=is_up_to, require_prev_success=req_succ, require_prev_fail=req_fail, is_final_revolution=clause_is_fr))
+        prev_select_optional = '選んでもよい' in sentence or (is_opt and '選んで' in sentence)
     existing_ops = {a.op for a in found}
     if 'FREEZE_OPP' not in existing_ops and '相手のクリーチャー' in clause_clean and ('攻撃もブロックもできない' in clause_clean):
         cnt = _extract_count(clause_clean, default=1, cap=5)

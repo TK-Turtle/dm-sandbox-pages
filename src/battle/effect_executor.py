@@ -307,29 +307,20 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             return True
         return False
     if op == 'BATTLE_SELF_AND_OPP':
-        my_c = [s for s in me.battle_zone if s.is_creature]
+        my_c = [s for s in me.battle_zone if s.is_creature and (not s.is_sealed)]
         opp_c = _filter_opp_creatures(opp, global_turn=st.global_turn)
         if not my_c or not opp_c:
             return False
-        fighter = max(my_c, key=lambda s: s.effective_power())
-        winnable = [s for s in opp_c if s.effective_power() <= fighter.effective_power()]
-        target = max(winnable, key=lambda s: s.effective_power()) if winnable else min(opp_c, key=lambda s: s.effective_power())
-        fp = fighter.effective_power()
-        tp = target.effective_power()
-        sg_cands = [s for s in opp.battle_zone if s is not target and s.is_creature and (not s.is_sealed) and (not s.tapped) and get_compiled_spec(s.top_card.card_def).super_guardman]
-        if sg_cands:
-            guard = max(sg_cands, key=lambda s: s.effective_power())
-            engine._set_stack_tapped(opp, guard, True)
-            target = guard
-            tp = target.effective_power()
-            st.event_log.append(f'  -> スーパーガードマン置換: 《{guard.top_card.name}》({tp})が代わりにバトル')
-        st.event_log.append(f'  -> {source_name}効果バトル: 《{fighter.top_card.name}》({fp}) vs 《{target.top_card.name}》({tp})')
-        f_slayer = engine._stack_has_slayer(fighter)
-        t_slayer = engine._stack_has_slayer(target)
-        if fp >= tp or f_slayer:
-            engine._destroy_stack(opp, target)
-        if tp >= fp or t_slayer:
-            engine._destroy_stack(me, fighter)
+        if source_stack is not None and source_stack in my_c:
+            fighter = source_stack
+        else:
+            fighter = max(my_c, key=lambda s: engine._stack_effective_power(me, s))
+        fp = engine._stack_effective_power(me, fighter)
+        winnable = [s for s in opp_c if engine._stack_effective_power(opp, s) < fp]
+        if not winnable and action.optional:
+            return False
+        target = max(winnable, key=lambda s: engine._stack_effective_power(opp, s)) if winnable else min(opp_c, key=lambda s: engine._stack_effective_power(opp, s))
+        engine._resolve_creature_battle(me, fighter, opp, target, defer_drain=True)
         return True
     if op == 'GRANT_SA_ALL':
         granted = 0
@@ -945,9 +936,9 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             base_meta.update(resume_attack_ctx)
         if mode_ctx:
             base_meta['mode_ctx'] = mode_ctx
-        if op in ('DRAW', 'DISCARD_SELF', 'MANA_BOOST', 'MILL', 'ADD_SHIELD', 'DISCARD_OPP', 'UNTAP_SELF', 'GRANT_SA_ALL', 'POWER_MINUS_OPP', 'PLAY_FROM_HAND_OR_GRAVE', 'ADD_SEAL_SELF', 'FLIP_MANA_FACE_DOWN', 'REVEAL_TOP_ADD_ZENITH_OR_COLORLESS', 'SEND_OPP_CREATURES_LE_FACE_DOWN_MANA_TO_MANA_FACEDOWN', 'NEXT_CREATURE_COST_DISCOUNT', 'GRAVE_TO_MANA_TAPPED_ANY', 'MANA_TO_GRAVE_SELF', 'UNTAP_MANA_N', 'POWER_MINUS_OPP_ALL', 'POWER_PLUS_SELF_ALL', 'POWER_PLUS_SELF_ONE', 'BREAK_SELF_SHIELD', 'BREAK_OPP_SHIELD', 'BATTLE_SELF_AND_OPP', 'CHOKON_RAID', 'J_BIG', 'J_CHANGE', 'SHIELD_TO_MANA_SELF', 'SHIELD_TO_HAND_SELF', 'HAND_TO_SHIELD_SELF', 'DECK_BOTTOM_OPP', 'GRANT_LEAVE_IMMUNITY_SELF', 'EXTRA_WIN', 'EXTRA_TURN', 'LOOK_TOP_MANA_AND_MILL', 'BURN_OPP_SHIELD', 'CAST_OPP_GRAVE_SPELL', 'PUT_UNDER_CREATURE', 'GACHINKO_JUDGE', 'POWER_MINUS_PER_GRAVE', 'DOUBLE_POWER_SELF', 'WHEEL_SELF_PLUS_ONE', 'RESET_PLAYER_TO_DECK', 'LOCK_OPP_SPELL_TURN', 'TAP_OPP_MANA', 'TAP_OR_UNTAP_CREATURE', 'RETURN_GRAVE_ALL_TO_HAND', 'OPP_HAND_TO_SHIELD', 'DESTROY_EACH_PLAYER', 'UNTAP_ALLY_CREATURE', 'GRANT_UNTAP_ON_ATTACK_END', 'GRANT_TEMP_PROTECTION', 'GRANT_KEYWORD_TURN', 'CANT_ATTACK_OPP_TURN', 'PUT_SELF_UNDER_ALLY', 'HAND_TO_MANA_SELF', 'REVIVE_SELF_FROM_GRAVE', 'DESTROY_SELF', 'LOOK_TOP_SHIELD_AND_MANA', 'REVEAL_TOP_PLAY_OR_BOTTOM', 'PLAY_SELF_FROM_HAND_OR_SHIELD', 'COPY_CREATURE_OR_CIP', 'UNTAP_MANA_CARD', 'SHIELD_TO_MANA_ON_LEAVE', 'SELF_TO_MANA', 'SHUFFLE_GRAVE_TO_DECK', 'PUT_DECK_TOP_UNDER_SELF', 'PUT_GRAVE_OR_MANA_UNDER_SELF', 'BOUNCE_SELF', 'POWER_PLUS_SELF_TURN', 'SKIP_REST_OF_TURN', 'SWAP_BZ_AND_MANA', 'SACRIFICE_ALL_EXCEPT_ONE_TO_MANA', 'SHIELD_TO_GRAVE_SELF_AND_DRAW', 'PLAY_CREATURES_FROM_OPP_SHIELD_BURN', 'GRAVE_TO_MANA_SELF', 'UNTAP_ALL_EVOS'):
+        if op in ('DRAW', 'DISCARD_SELF', 'MANA_BOOST', 'MILL', 'ADD_SHIELD', 'DISCARD_OPP', 'UNTAP_SELF', 'GRANT_SA_ALL', 'POWER_MINUS_OPP', 'PLAY_FROM_HAND_OR_GRAVE', 'ADD_SEAL_SELF', 'FLIP_MANA_FACE_DOWN', 'REVEAL_TOP_ADD_ZENITH_OR_COLORLESS', 'SEND_OPP_CREATURES_LE_FACE_DOWN_MANA_TO_MANA_FACEDOWN', 'NEXT_CREATURE_COST_DISCOUNT', 'GRAVE_TO_MANA_TAPPED_ANY', 'MANA_TO_GRAVE_SELF', 'UNTAP_MANA_N', 'POWER_MINUS_OPP_ALL', 'POWER_PLUS_SELF_ALL', 'POWER_PLUS_SELF_ONE', 'BREAK_SELF_SHIELD', 'BREAK_OPP_SHIELD', 'CHOKON_RAID', 'J_BIG', 'J_CHANGE', 'SHIELD_TO_MANA_SELF', 'SHIELD_TO_HAND_SELF', 'HAND_TO_SHIELD_SELF', 'DECK_BOTTOM_OPP', 'GRANT_LEAVE_IMMUNITY_SELF', 'EXTRA_WIN', 'EXTRA_TURN', 'LOOK_TOP_MANA_AND_MILL', 'BURN_OPP_SHIELD', 'CAST_OPP_GRAVE_SPELL', 'PUT_UNDER_CREATURE', 'GACHINKO_JUDGE', 'POWER_MINUS_PER_GRAVE', 'DOUBLE_POWER_SELF', 'WHEEL_SELF_PLUS_ONE', 'RESET_PLAYER_TO_DECK', 'LOCK_OPP_SPELL_TURN', 'TAP_OPP_MANA', 'TAP_OR_UNTAP_CREATURE', 'RETURN_GRAVE_ALL_TO_HAND', 'OPP_HAND_TO_SHIELD', 'DESTROY_EACH_PLAYER', 'UNTAP_ALLY_CREATURE', 'GRANT_UNTAP_ON_ATTACK_END', 'GRANT_TEMP_PROTECTION', 'GRANT_KEYWORD_TURN', 'CANT_ATTACK_OPP_TURN', 'PUT_SELF_UNDER_ALLY', 'HAND_TO_MANA_SELF', 'REVIVE_SELF_FROM_GRAVE', 'DESTROY_SELF', 'LOOK_TOP_SHIELD_AND_MANA', 'REVEAL_TOP_PLAY_OR_BOTTOM', 'PLAY_SELF_FROM_HAND_OR_SHIELD', 'COPY_CREATURE_OR_CIP', 'UNTAP_MANA_CARD', 'SHIELD_TO_MANA_ON_LEAVE', 'SELF_TO_MANA', 'SHUFFLE_GRAVE_TO_DECK', 'PUT_DECK_TOP_UNDER_SELF', 'PUT_GRAVE_OR_MANA_UNDER_SELF', 'BOUNCE_SELF', 'POWER_PLUS_SELF_TURN', 'SKIP_REST_OF_TURN', 'SWAP_BZ_AND_MANA', 'SACRIFICE_ALL_EXCEPT_ONE_TO_MANA', 'SHIELD_TO_GRAVE_SELF_AND_DRAW', 'PLAY_CREATURES_FROM_OPP_SHIELD_BURN', 'GRAVE_TO_MANA_SELF', 'UNTAP_ALL_EVOS'):
             if is_opt and allow_interactive and (source_card is not None):
-                op_desc_map = {'DRAW': f'{action.count}枚ドローする', 'DISCARD_SELF': f'手札を{action.count}枚捨てる', 'MANA_BOOST': f'山札上{action.count}枚をマナに置く', 'MILL': f'山札上{action.count}枚を墓地に置く', 'ADD_SHIELD': f'シールドを{action.count}枚追加する', 'DISCARD_OPP': f'相手の手札を{action.count}枚捨てさせる', 'UNTAP_SELF': 'アンタップする', 'GRANT_SA_ALL': 'スピードアタッカーを付与する', 'POWER_MINUS_OPP': f'相手クリーチャーのパワーを-{action.amount}する', 'FLIP_MANA_FACE_DOWN': f'マナを{action.count}枚まで裏向きにする', 'GRAVE_TO_MANA_TAPPED_ANY': '墓地のカードをすべてタップしてマナに置く', 'MANA_TO_GRAVE_SELF': f'マナから{action.count}枚を墓地に置く', 'PLAY_FROM_HAND_OR_GRAVE': 'コストを支払わずに実行する'}
+                op_desc_map = {'DRAW': f'{action.count}枚ドローする', 'DISCARD_SELF': f'手札を{action.count}枚捨てる', 'MANA_BOOST': f'山札上{action.count}枚をマナに置く', 'MILL': f'山札上{action.count}枚を墓地に置く', 'ADD_SHIELD': f'シールドを{action.count}枚追加する', 'DISCARD_OPP': f'相手の手札を{action.count}枚捨てさせる', 'UNTAP_SELF': 'アンタップする', 'GRANT_SA_ALL': 'スピードアタッカーを付与する', 'POWER_MINUS_OPP': f'相手クリーチャーのパワーを-{action.amount}する', 'FLIP_MANA_FACE_DOWN': f'マナを{action.count}枚まで裏向きにする', 'GRAVE_TO_MANA_TAPPED_ANY': '墓地のカードをすべてタップしてマナに置く', 'MANA_TO_GRAVE_SELF': f'マナから{action.count}枚を墓地に置く', 'PLAY_FROM_HAND_OR_GRAVE': 'コストを支払わずに実行する', 'BREAK_OPP_SHIELD': f'相手のシールドを{action.count}つブレイクする'}
                 desc = op_desc_map.get(op, '効果を発動する')
                 yes_no_meta = dict(base_meta)
                 yes_no_meta['interrupt_type'] = 'YES_NO'
@@ -1158,6 +1149,24 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             op_jp_map = {'DESTROY_OPP': '破壊', 'BOUNCE_OPP': 'バウンス', 'SEND_OPP_TO_MANA': 'マナ送り', 'SHIELDIZE_OPP': 'シールド化', 'TAP_OPP': 'タップ', 'FREEZE_OPP': '攻撃・ブロック不可付与', 'SEND_TO_ABYSS': '深淵送り', 'ADD_SEAL_OPP': '封印付与'}
             op_jp = op_jp_map[op]
             engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_TARGET_OPP', choice_kind='TARGET_CREATURE', source_card_name=source_name, prompt=f'{op_jp}する相手のクリーチャーを1体選んでください', candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], candidate_labels=[f'[{op_jp}] {s.top_card.name}（P:{s.effective_power()}）' for s in targets], allow_pass=is_opt, pass_label=f'{op_jp}しない', return_phase=return_phase, meta=base_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            return True
+        if op == 'BATTLE_SELF_AND_OPP':
+            my_c = [s for s in me.battle_zone if s.is_creature and (not s.is_sealed)]
+            targets = _filter_opp_creatures(opp, global_turn=st.global_turn)
+            if not my_c or not targets:
+                prev_succeeded = False
+                continue
+            if source_stack is not None and source_stack in my_c:
+                fighter = source_stack
+            else:
+                fighter = max(my_c, key=lambda s: engine._stack_effective_power(me, s))
+            if not allow_interactive:
+                prev_succeeded = _run_immediate_op(engine, me, opp, source_name, action, fighter)
+                continue
+            fp = engine._stack_effective_power(me, fighter)
+            battle_meta = dict(base_meta)
+            battle_meta['fighter_id'] = fighter.instance_id
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_BATTLE_OPP', choice_kind='TARGET_CREATURE', source_card_name=source_name, prompt=f'《{fighter.top_card.name}》(P:{fp})とバトルさせる相手のクリーチャーを1体選んでください' + ('（任意）' if is_opt else ''), candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], candidate_labels=[f'[バトル] {s.top_card.name}（P:{engine._stack_effective_power(opp, s)}）' for s in targets], allow_pass=is_opt, pass_label='バトルしない', return_phase=return_phase, meta=battle_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
             return True
     if mode_ctx and int(mode_ctx.get('modes_remaining', 0)) > 0:
         if st.pending_triggers:
@@ -1374,6 +1383,20 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
             target = opp.find_stack(tid) if tid is not None else None
             if target is not None:
                 _apply_target_opp_op(engine, me, opp, target, str(pc.meta.get('op', 'DESTROY_OPP')), pc.source_card_name)
+                prev_succeeded = True
+            else:
+                prev_succeeded = False
+    elif effect_id == 'AUTO_DSL_BATTLE_OPP':
+        if act['kind'] == 'PASS':
+            st.event_log.append(f'  -> {pc.source_card_name}効果: バトルしない')
+            prev_succeeded = False
+        else:
+            tid = pc.target_instance_ids[act['index']]
+            fid = pc.meta.get('fighter_id')
+            fighter = me.find_stack(fid) if fid is not None else None
+            target = opp.find_stack(tid) if tid is not None else None
+            if fighter is not None and target is not None:
+                engine._resolve_creature_battle(me, fighter, opp, target, defer_drain=True)
                 prev_succeeded = True
             else:
                 prev_succeeded = False
