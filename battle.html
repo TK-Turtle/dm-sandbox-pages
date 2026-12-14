@@ -155,8 +155,10 @@
     flex-direction: column;
     gap: 5px;
     background: #101520;
+    flex: 0 0 auto;
   }
-  .ctrl-row { display: flex; gap: 4px; align-items: center; }
+  .ctrl-row { display: flex; gap: 4px; align-items: center; min-width: 0; }
+  .ctrl-row.ctrl-row-wrap { flex-wrap: wrap; }
   .ctrl-row label { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
   select, input[type="number"], input[type="text"], textarea {
     background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
@@ -1208,16 +1210,22 @@
           <option value="1">P2 先攻</option>
         </select>
       </div>
-      <div class="ctrl-row" style="justify-content:space-between;gap:4px;">
-        <label>Seed:</label><input id="seed-input" type="number" value="42" style="width:64px;" />
-        <button id="btn-rand-seed" type="button" title="ランダムSeedで新規対戦" style="padding:3px 6px;">🎲</button>
-        <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
-          <input id="chk-random-seed" type="checkbox" checked /> ランダム
-        </label>
-        <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
-          <input id="chk-shields" type="checkbox" /> 盾公開
-        </label>
-        <button id="btn-start" class="btn-primary" style="white-space:nowrap;">新規開始</button>
+      <div class="ctrl-row ctrl-row-wrap" style="justify-content:space-between;gap:4px;">
+        <div style="display:inline-flex;align-items:center;gap:4px;">
+          <label>Seed:</label><input id="seed-input" type="number" value="42" style="width:60px;" />
+          <button id="btn-rand-seed" type="button" title="ランダムSeedで新規対戦" style="padding:3px 6px;">🎲</button>
+        </div>
+        <div style="display:inline-flex;align-items:center;gap:6px;">
+          <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
+            <input id="chk-random-seed" type="checkbox" checked /> ランダム
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
+            <input id="chk-shields" type="checkbox" /> 盾公開
+          </label>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <button id="btn-start" type="button" class="btn-primary" style="width:100%;white-space:nowrap;padding:5px 10px;">新規開始</button>
       </div>
     </div>
     <div id="aiInsightBox" class="ai-insight-box">
