@@ -6,6 +6,10 @@ from typing import Any
 from src.engine.cost_solver import ManaProfileTable
 from src.engine.models import CardDef, CardInstance, Civ, ElementStack
 from src.engine.state import DEFAULT_CARDS_PATH, DEFAULT_DECKS_PATH, load_card_catalog, load_deck_configs
+TWO_BLOCK_TO_CANONICAL_ID: dict[str, str] = {'dm25rp1_001': 'naishoel', 'dm25rp1_011': 'rrr_spell', 'dm25rp1_018': 'svelnir', 'dm25rp1_022': 'soul_scarlet_akane', 'dm25rp1_047': 'be_together', 'dm25rp1_055': 'gayardo_sky_a3', 'dm25rp1_s02': 'hydro_bismarck', 'dm25rp1_s06': 'ja_gantei', 'dm25rp1_s08': 'president_golphan', 'dm25rp1_s11': 'yamata_snake', 'dm25rp2_012': 'one_on_fairy', 'dm25rp2_013': 'soul_sunlight_kohaku', 'dm25rp2_020': 'matata_261', 'dm25rp2_024': 'hole_in_land_hercules', 'dm25rp2_029': 'goldham_sax', 'dm25rp2_033': 'time_changer', 'dm25rp2_046': 'ushi_waka_gogo8', 'dm25rp2_076': 'royal_bear5', 'dm25rp2_or1': 'jashin_vridgard', 'dm25rp2_s01': 'canzone', 'dm25rp2_s02': 'sixfall_partaki', 'dm25rp2_s06': 'ja_gantei_part2', 'dm25rp2_s07': 'golgy_oger', 'dm25rp3_005': 'atsuki_redzone_z', 'dm25rp3_006': 'pp_p', 'dm25rp3_011': 'perfect_ignition', 'dm25rp3_027': 'ja_red', 'dm25rp3_075': 'top_gija', 'dm25rp3_dm1': 'jado_redzone', 'dm25rp3_s06': 'saga_in_zenaku', 'dm25rp3_s11': 'dias_z', 'dm25rp4_003': 'maga_warudo_barom', 'dm25rp4_006': 'ankoku_maken', 'dm25rp4_012': 'golgy_next', 'dm25rp4_013': 'uru_jewel', 'dm25rp4_014': 'shinfu_daimakuma', 'dm25rp4_016': 'great_blue_vision', 'dm25rp4_030': 'gindan_fairy', 'dm25rp4_050': 'akane_asagi_kohaku', 'dm25rp4_dm1': 'dogiragon_oudo', 'dm25rp4_s01': 'genesis_golphan', 'dm25rp4_s07': 'drache_der_zen', 'dm26rp1_047': 'hustle_castle_7th', 'dm26rp1_dm001': 'bolmeteus_reverse', 'dm26rp1_s004': 'admiral_alegre', 'dm26rp1_s006': 'venom_rumble', 'dm26rp1_s007': 'bolshack_mebius', 'dm26rp1_s009': 'dagura_japanikan', 'dm26rp2_010': 'death_wermut', 'dm26rp2_021': 'sakusaku_utsubeshi_now', 'dm26rp2_s002': 'everlast_v', 'dm26rp2_s007': 'miradante_spear', 'promoy25_040': 'fairy_re_life'}
+
+def canonical_card_id(card_id: str) -> str:
+    return TWO_BLOCK_TO_CANONICAL_ID.get(card_id, card_id)
 
 @dataclass
 class TriggerEvent:
@@ -103,11 +107,13 @@ class PlayerZoneState:
     def neo_cost_reduction(self) -> int:
         total = 0
         for s in self.battle_zone:
+            if s.is_sealed or not s.is_creature:
+                continue
             total += s.effective_super_soul_x().count('ssx_neo_cost_minus_1')
         return total
 
     def drache_tamaseed_discount(self) -> int:
-        return 2 * sum((1 for s in self.battle_zone if s.top_card.card_id == 'drache_der_zen'))
+        return 2 * sum((1 for s in self.battle_zone if not s.is_sealed and s.is_creature and (canonical_card_id(s.top_card.card_id) == 'drache_der_zen')))
 
     def find_stack(self, instance_id: int) -> ElementStack | None:
         for s in self.battle_zone:
