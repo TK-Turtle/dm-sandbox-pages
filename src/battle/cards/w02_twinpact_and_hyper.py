@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 from src.battle.battle_state import PendingChoice, PlayerZoneState
-from src.battle.cards.registry import mark_once_per_turn, patch_spec, register_choice_handler, register_replacement_hook, register_spec_override, register_static_hook, register_trigger_handler
+from src.battle.cards.registry import get_trigger_handler, mark_once_per_turn, patch_spec, register_choice_handler, register_replacement_hook, register_spec_override, register_static_hook, register_trigger_handler
 from src.battle.effect_executor import execute_triggered_effects, get_compiled_spec
 from src.engine.models import CardDef, CardInstance, CardType, Civ, ElementStack
 if TYPE_CHECKING:
@@ -91,33 +91,114 @@ def _send_stack_to_deck(engine: 'BattleEngine', owner: PlayerZoneState, stack: E
     engine.state.event_log.append(f'  -> デッキ送り: 《{stack.top_card.name}》を{pos}に置いた')
     return True
 
-def _cast_spell_card_free(engine: 'BattleEngine', caster: PlayerZoneState, card: CardInstance, *, as_spell_side: bool=False) -> None:
-    if not engine._can_player_cast_spell(caster):
-        engine.state.event_log.append(f'  -> 詠唱制限: 《{card.name}》は唱えられない')
-        return
+def _card_in_any_zone(engine: 'BattleEngine', owner: PlayerZoneState, card: CardInstance) -> bool:
+    if card in owner.graveyard or card in owner.mana_zone or card in owner.hand or (card in owner.deck) or (card in owner.shields):
+        return True
+    for s in owner.battle_zone:
+        if card is s.top_card or card in s.under_cards:
+            return True
+    return False
+
+def _leave_stack_to_zone(engine: 'BattleEngine', owner: PlayerZoneState, stack: ElementStack, *, dest: str='GRAVE', reason: str='LEAVE') -> bool:
+    if stack not in owner.battle_zone:
+        return False
+    if engine._has_leave_immunity(owner, stack):
+        engine.state.event_log.append(f'  -> 耐性: 《{stack.top_card.name}》は場を離れない')
+        return False
+    if stack.ex_life_shield_uid is not None:
+        ex_idx = next((i for i, sc in enumerate(owner.shields) if sc.uid == stack.ex_life_shield_uid), None)
+        if ex_idx is not None:
+            ex_card = engine._pop_shield_card(owner, ex_idx, to_hand=False, allow_st=False)
+            if ex_card is not None:
+                ex_card.tapped = False
+                owner.graveyard.append(ex_card)
+                engine._on_cards_put_to_grave(owner, [ex_card])
+            stack.ex_life_shield_uid = None
+            engine.state.event_log.append(f'  -> EXライフ置換: 《{stack.top_card.name}》は場にとどまる')
+            return False
+    if stack.top_card.card_def.is_g_neo and stack.is_evolution:
+        moved = list(stack.under_cards)
+        for mc in moved:
+            mc.tapped = False
+            if dest == 'MANA':
+                engine._put_to_mana(owner, mc)
+            else:
+                owner.graveyard.append(mc)
+        if dest != 'MANA' and moved:
+            engine._on_cards_put_to_grave(owner, moved)
+        stack.under_cards.clear()
+        engine.state.event_log.append(f'  -> G-NEO耐性: 《{stack.top_card.name}》は場にとどまる')
+        if moved and engine._stack_has_dsl_trigger(owner, stack, 'ON_UNDER_LEAVE'):
+            engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_UNDER_LEAVE', source_card=stack.top_card, source_stack_id=stack.instance_id, payload={'count': len(moved)})
+        return False
+    engine._restore_copied_card(stack)
+    was_hyper = stack.is_hyper_active(owner.turn_count, engine.state.global_turn)
+    top = stack.top_card
+    cards = stack.all_cards()
+    owner.battle_zone.remove(stack)
+    owner.cannot_leave_until.pop(stack.instance_id, None)
+    for g in owner.battle_zone:
+        if g.is_cross_gear and g.crossed_to_id == stack.instance_id:
+            g.crossed_to_id = None
+            engine.state.event_log.append(f'  -> クロスギア(CR 303.5): 《{g.top_card.name}》は未クロス状態で場に残る')
+    for c in cards:
+        c.tapped = False
+        if dest == 'MANA':
+            engine._put_to_mana(owner, c)
+        else:
+            owner.graveyard.append(c)
+    if dest != 'MANA':
+        engine._on_cards_put_to_grave(owner, cards)
+    if engine._stack_has_dsl_trigger(owner, stack, 'ON_LEAVE'):
+        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=top, source_stack_id=None, payload={'was_hyper': was_hyper, 'reason': reason})
+    for ally in list(owner.battle_zone):
+        if not ally.is_sealed and engine._stack_has_dsl_trigger(owner, ally, 'ON_OTHER_LEAVE'):
+            engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_OTHER_LEAVE', source_card=ally.top_card, source_stack_id=ally.instance_id, payload={'left_card_uid': top.uid, 'reason': reason})
+    return True
+
+def _cast_spell_card_free(engine: 'BattleEngine', caster: PlayerZoneState, card: CardInstance, *, as_spell_side: bool=False) -> tuple[bool, bool]:
     cd = card.card_def
     if as_spell_side and _is_twinpact(card):
         sp_view = CardDef(card_id=cd.card_id, numeric_id=cd.numeric_id, name=cd.spell_side_name or cd.name, card_type=CardType.SPELL, civs=cd.spell_side_civs if cd.spell_side_cost is not None else cd.civs, cost=cd.spell_side_cost if cd.spell_side_cost is not None else cd.cost, text=cd.spell_side_text or '')
     else:
         sp_view = cd
+    if not engine._can_player_cast_spell(caster, spell_cost=sp_view.cost):
+        engine.state.event_log.append(f'  -> 詠唱制限: 《{sp_view.name}》は唱えられない')
+        return (False, False)
+    is_charger = bool(get_compiled_spec(cd).charger) or 'チャージャー' in (sp_view.text or '')
     caster.spells_cast_this_turn += 1
     engine.state.event_log.append(f'  -> 無料詠唱: 《{sp_view.name}》')
     execute_triggered_effects(engine, caster.player_id, sp_view, 'SPELL_RESOLVE', source_card=card, allow_interactive=False)
+    return (True, is_charger)
 
-def _execute_card_free(engine: 'BattleEngine', owner: PlayerZoneState, card: CardInstance, *, from_zone: str='DECK', max_cost: int | None=None) -> None:
+def _execute_card_free(engine: 'BattleEngine', owner: PlayerZoneState, card: CardInstance, *, from_zone: str='DECK', max_cost: int | None=None, as_spell_side: bool | None=None) -> None:
     cd = card.card_def
     if cd.card_type == CardType.SPELL:
         card.tapped = False
-        _cast_spell_card_free(engine, owner, card, as_spell_side=False)
-        if card not in owner.graveyard and card not in owner.mana_zone and (card not in owner.hand):
-            owner.graveyard.append(card)
+        was_cast, is_charger = _cast_spell_card_free(engine, owner, card, as_spell_side=False)
+        if not _card_in_any_zone(engine, owner, card):
+            if was_cast and is_charger:
+                engine._put_to_mana(owner, card)
+            else:
+                owner.graveyard.append(card)
+                engine._on_cards_put_to_grave(owner, [card])
         return
-    if _is_twinpact(card) and max_cost is not None and (cd.cost > max_cost) and ((cd.spell_side_cost or 99) <= max_cost):
+    cast_spell = as_spell_side is True or (as_spell_side is None and _is_twinpact(card) and (max_cost is not None) and (cd.cost > max_cost or cd.is_pure_evolution()) and ((cd.spell_side_cost or 99) <= max_cost))
+    if cast_spell and _is_twinpact(card):
         card.tapped = False
-        _cast_spell_card_free(engine, owner, card, as_spell_side=True)
-        if card not in owner.graveyard and card not in owner.mana_zone and (card not in owner.hand):
-            owner.graveyard.append(card)
+        was_cast, is_charger = _cast_spell_card_free(engine, owner, card, as_spell_side=True)
+        if not _card_in_any_zone(engine, owner, card):
+            if was_cast and is_charger:
+                engine._put_to_mana(owner, card)
+            else:
+                owner.graveyard.append(card)
+                engine._on_cards_put_to_grave(owner, [card])
         return
+    if cd.card_type == CardType.CREATURE:
+        if cd.is_pure_evolution() or not engine._can_player_play_creature(owner):
+            if not _card_in_any_zone(engine, owner, card):
+                owner.deck.append(card)
+            return
     engine._enter_battle_zone(owner, card, from_zone=from_zone, paid_mana=False)
 
 def _open_choice(engine: 'BattleEngine', pc: PendingChoice) -> bool:
@@ -133,6 +214,13 @@ def _ret_dp(engine: 'BattleEngine', ctx: dict[str, Any]) -> int:
 
 def _has_race(card_def: CardDef, *keywords: str) -> bool:
     return any((kw in r for r in card_def.races for kw in keywords))
+
+def _has_race_any_side(card_def: CardDef, *keywords: str) -> bool:
+    if _has_race(card_def, *keywords):
+        return True
+    st = card_def.spell_side_text or ''
+    sn = card_def.spell_side_name or ''
+    return any((kw in st or kw in sn for kw in keywords))
 register_spec_override('dm26rp3_s011', lambda cd, sp: patch_spec(sp, breakers=3, rinne_infinity=True), workstream=WS)
 
 def _baragiara_on_play(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -147,17 +235,19 @@ def _baragiara_on_play(engine: 'BattleEngine', owner: PlayerZoneState, source_ca
     engine.state.event_log.append(f'[{owner.name}] 《天地命動 バラギアラ》召喚CIP: マナゾーンをすべてアンタップ')
     return True
 
-def _baragiara_eligible(pool: list[CardInstance], remaining_civs: list[Civ]) -> list[tuple[int, CardInstance, Civ]]:
-    out: list[tuple[int, CardInstance, Civ]] = []
+def _baragiara_eligible(pool: list[CardInstance], remaining_civs: list[Civ]) -> list[tuple[int, CardInstance, Civ, bool]]:
+    out: list[tuple[int, CardInstance, Civ, bool]] = []
     for idx, c in enumerate(pool):
         cd = c.card_def
-        eff_cost = min(cd.cost, cd.spell_side_cost) if cd.spell_side_cost is not None else cd.cost
-        if eff_cost > 9:
-            continue
-        card_civs = cd.civs | (cd.spell_side_civs if cd.spell_side_cost is not None else Civ.NONE)
-        matching = [cv for cv in remaining_civs if bool(card_civs & cv)]
-        if matching:
-            out.append((idx, c, matching[0]))
+        if cd.cost <= 9 and (not (cd.card_type == CardType.CREATURE and cd.is_pure_evolution())):
+            for cv in remaining_civs:
+                if bool(cd.civs & cv):
+                    out.append((idx, c, cv, False))
+        if _is_twinpact(c) and (cd.spell_side_cost or 99) <= 9:
+            sp_civs = cd.spell_side_civs if cd.spell_side_cost is not None else cd.civs
+            for cv in remaining_civs:
+                if bool(sp_civs & cv):
+                    out.append((idx, c, cv, True))
     return out
 
 def _baragiara_rinne_bonus(engine: 'BattleEngine', owner: PlayerZoneState) -> None:
@@ -176,18 +266,18 @@ def _baragiara_spell_step(engine: 'BattleEngine', owner: PlayerZoneState, pool: 
         return True
     if not allow_interactive:
         while elig:
-            idx, chosen, used_civ = elig[0]
+            idx, chosen, used_civ, as_sp = elig[0]
             pool.pop(idx)
             remaining_civs.remove(used_civ)
-            _execute_card_free(engine, owner, chosen, from_zone='DECK', max_cost=9)
+            _execute_card_free(engine, owner, chosen, from_zone='DECK', max_cost=9, as_spell_side=as_sp)
             elig = _baragiara_eligible(pool, remaining_civs)
         owner.deck.extend(pool)
         if from_rinne:
             _baragiara_rinne_bonus(engine, owner)
         return True
-    cands = [c for _, c, _ in elig]
-    labels = [f'[輪廻虹災] {c.name}（コスト{c.card_def.cost}）を無料実行' for c in cands]
-    pc = PendingChoice(effect_id='W02_BARAGIARA_SPELL', choice_kind='CARD', owner_id=owner.player_id, source_card_name='輪廻虹災', prompt='コスト9以下の各文明のカードを1枚ずつ実行してもよい（パスで終了）', candidates=cands, candidate_labels=labels, allow_pass=True, pass_label='これ以上実行しない（残りを山札の下へ）', return_phase=ret_phase, return_decision_player=ret_dp, pool=pool, meta={'remaining_civs': [int(cv) for cv in remaining_civs], 'elig_pool_indices': [i for i, _, _ in elig], 'elig_civs': [int(cv) for _, _, cv in elig], 'from_rinne': from_rinne})
+    cands = [c for _, c, _, _ in elig]
+    labels = [f'[輪廻虹災/{cv.name}] {(c.card_def.spell_side_name or c.name if as_sp else c.name)}（コスト{(c.card_def.spell_side_cost if as_sp else c.card_def.cost)}）を無料実行' for _, c, cv, as_sp in elig]
+    pc = PendingChoice(effect_id='W02_BARAGIARA_SPELL', choice_kind='CARD', owner_id=owner.player_id, source_card_name='輪廻虹災', prompt='コスト9以下の各文明のカードを1枚ずつ実行してもよい（パスで終了）', candidates=cands, candidate_labels=labels, allow_pass=True, pass_label='これ以上実行しない（残りを山札の下へ）', return_phase=ret_phase, return_decision_player=ret_dp, pool=pool, meta={'remaining_civs': [int(cv) for cv in remaining_civs], 'elig_pool_indices': [i for i, _, _, _ in elig], 'elig_civs': [int(cv) for _, _, cv, _ in elig], 'elig_as_spell': [bool(as_sp) for _, _, _, as_sp in elig], 'from_rinne': from_rinne})
     return _open_choice(engine, pc)
 
 def _baragiara_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -208,11 +298,12 @@ def _baragiara_spell_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Pl
     idx = int(act['index'])
     pool_idx = int(pc.meta['elig_pool_indices'][idx])
     used_civ = Civ(int(pc.meta['elig_civs'][idx]))
+    as_sp = bool(pc.meta.get('elig_as_spell', [False] * (idx + 1))[idx])
     remaining_civs = [Civ(int(x)) for x in pc.meta['remaining_civs']]
     chosen = pool.pop(pool_idx)
     if used_civ in remaining_civs:
         remaining_civs.remove(used_civ)
-    _execute_card_free(engine, me, chosen, from_zone='DECK', max_cost=9)
+    _execute_card_free(engine, me, chosen, from_zone='DECK', max_cost=9, as_spell_side=as_sp)
     next_elig = _baragiara_eligible(pool, remaining_civs)
     if next_elig:
         _baragiara_spell_step(engine, me, pool, remaining_civs, pc.return_phase, pc.return_decision_player if pc.return_decision_player is not None else me.player_id, True, from_rinne)
@@ -236,13 +327,21 @@ def _minogami_resolve_chosen(engine: 'BattleEngine', caster: PlayerZoneState, ch
         card_owner = engine.state.players[owner_pid]
         if card in card_owner.mana_zone:
             card_owner.mana_zone.remove(card)
+            card_owner.face_down_mana_uids.discard(card.uid)
         card.tapped = False
-        _cast_spell_card_free(engine, caster, card, as_spell_side=True)
-        if card not in card_owner.graveyard:
-            card_owner.graveyard.append(card)
+        was_cast, is_charger = _cast_spell_card_free(engine, caster, card, as_spell_side=True)
+        if not _card_in_any_zone(engine, card_owner, card):
+            if was_cast and is_charger:
+                engine._put_to_mana(card_owner, card)
+            else:
+                card_owner.graveyard.append(card)
+                engine._on_cards_put_to_grave(card_owner, [card])
     for owner_pid, card in chosen_pairs:
         card_owner = engine.state.players[owner_pid]
         if card in card_owner.graveyard:
+            if card.card_def.card_type == CardType.CREATURE:
+                if card.card_def.is_pure_evolution() or not engine._can_player_play_creature(card_owner):
+                    continue
             card_owner.graveyard.remove(card)
             engine._enter_battle_zone(card_owner, card, from_zone='GRAVE', paid_mana=False)
 
@@ -289,8 +388,31 @@ def _minogami_pick_opp(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZ
     if act['kind'] != 'PASS':
         oc = pc.candidates[int(act['index'])]
         pairs.append((opp.player_id, oc))
+    if len(pairs) == 2:
+        c0, c1 = (pairs[0][1], pairs[1][1])
+        if (c0.card_def.spell_side_text or '') != (c1.card_def.spell_side_text or '') or (c0.card_id != c1.card_id and (get_trigger_handler(c0.card_id, 'SPELL_RESOLVE') is not None or get_trigger_handler(c1.card_id, 'SPELL_RESOLVE') is not None)):
+            n0 = c0.card_def.spell_side_name or c0.name
+            n1 = c1.card_def.spell_side_name or c1.name
+            order_pc = PendingChoice(effect_id='W02_MINOGAMI_ORDER', choice_kind='MODE', owner_id=me.player_id, source_card_name='ミノガミ&オウ禍武斗', prompt='先に唱える呪文を選ぶ', candidates=[c0, c1], candidate_labels=[f'先に唱える: {n0} -> {n1}', f'先に唱える: {n1} -> {n0}'], allow_pass=False, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, meta={'pairs': [(pid, c.uid) for pid, c in pairs]})
+            _open_choice(engine, order_pc)
+            return True
     if pairs:
         _minogami_resolve_chosen(engine, me, pairs)
+    engine._finish_effect_choice(pc)
+    return True
+
+def _minogami_order_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    raw_pairs: list[tuple[int, int]] = list(pc.meta['pairs'])
+    if int(act['index']) == 1:
+        raw_pairs.reverse()
+    resolved: list[tuple[int, CardInstance]] = []
+    for pid, uid in raw_pairs:
+        pl = engine.state.players[pid]
+        card = next((c for c in pl.mana_zone if c.uid == uid), None)
+        if card is not None:
+            resolved.append((pid, card))
+    if resolved:
+        _minogami_resolve_chosen(engine, me, resolved)
     engine._finish_effect_choice(pc)
     return True
 
@@ -331,6 +453,7 @@ register_trigger_handler('dm26rp3_004', 'ON_PLAY', _minogami_on_play, workstream
 register_trigger_handler('dm26rp3_004', 'SPELL_RESOLVE', _t2d_spell, workstream=WS)
 register_choice_handler('W02_MINOGAMI_PICK_SELF', _minogami_pick_self)
 register_choice_handler('W02_MINOGAMI_PICK_OPP', _minogami_pick_opp)
+register_choice_handler('W02_MINOGAMI_ORDER', _minogami_order_choice)
 register_choice_handler('W02_T2D_DEST', _t2d_dest_choice)
 register_spec_override('dm26rp3_016', lambda cd, sp: patch_spec(sp, guard_strike=True, breakers=2, j_climb=0), workstream=WS)
 
@@ -348,7 +471,9 @@ def _geraccho_on_play(engine: 'BattleEngine', owner: PlayerZoneState, source_car
 def _geraccho_on_attack(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if source_stack is None or source_stack not in owner.battle_zone:
         return True
-    cands = [c for c in owner.graveyard if c.card_def.card_type == CardType.CREATURE and c.card_def.cost <= 8 and _has_race(c.card_def, 'ジョーカーズ')]
+    if not engine._can_player_play_creature(owner):
+        return True
+    cands = [c for c in owner.graveyard if c.card_def.card_type == CardType.CREATURE and (not c.card_def.is_pure_evolution()) and (c.card_def.cost <= 8) and _has_race(c.card_def, 'ジョーカーズ')]
     if not cands:
         return True
     if not ctx.get('allow_interactive', True):
@@ -360,18 +485,16 @@ def _jclimb_swap_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Player
     if act['kind'] != 'PASS':
         src = me.find_stack(int(pc.meta['source_stack_id']))
         chosen = pc.candidates[int(act['index'])]
-        if src is not None and src in me.battle_zone and (chosen in me.graveyard):
+        if src is not None and src in me.battle_zone and (chosen in me.graveyard) and engine._can_player_play_creature(me):
             was_attacker = engine.state.pending_attacker_id == src.instance_id
-            me.battle_zone.remove(src)
-            me.cannot_leave_until.pop(src.instance_id, None)
-            for c in src.all_cards():
-                c.tapped = False
-                me.graveyard.append(c)
-            me.graveyard.remove(chosen)
-            new_stack = engine._enter_battle_zone(me, chosen, tapped=True, from_zone='GRAVE', paid_mana=False)
-            if was_attacker:
-                engine.state.pending_attacker_id = new_stack.instance_id
-            engine.state.event_log.append(f'[{me.name}] Jクライム8: 《{src.top_card.name}》と《{chosen.name}》を入れ替えた')
+            src_name = src.top_card.name
+            if _leave_stack_to_zone(engine, me, src, dest='GRAVE', reason='J_CLIMB'):
+                if chosen in me.graveyard:
+                    me.graveyard.remove(chosen)
+                    new_stack = engine._enter_battle_zone(me, chosen, tapped=True, from_zone='GRAVE', paid_mana=False)
+                    if was_attacker:
+                        engine.state.pending_attacker_id = new_stack.instance_id
+                    engine.state.event_log.append(f'[{me.name}] Jクライム8: 《{src_name}》と《{chosen.name}》を入れ替えた')
     engine._finish_effect_choice(pc)
     return True
 
@@ -407,7 +530,8 @@ register_spec_override('dm26rp3_028', lambda cd, sp: patch_spec(sp, ex_life=True
 
 def _winnie_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     engine._draw(owner, 1)
-    cands = [c for c in owner.hand if c.card_def.cost <= 2 and c.card_def.card_type in (CardType.CREATURE, CardType.TAMASEED)]
+    can_cre = engine._can_player_play_creature(owner)
+    cands = [c for c in owner.hand if c.card_def.cost <= 2 and (c.card_def.card_type == CardType.TAMASEED or (c.card_def.card_type == CardType.CREATURE and can_cre and (not c.card_def.is_pure_evolution())))]
     if not cands:
         return True
     if not ctx.get('allow_interactive', True):
@@ -503,7 +627,9 @@ register_spec_override('dm26rp3_045', lambda cd, sp: patch_spec(sp, guard_strike
 def _memottarudo_on_attack(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if source_stack is None or source_stack not in owner.battle_zone:
         return True
-    cands = [c for c in owner.mana_zone if c.card_def.card_type == CardType.CREATURE and c.card_def.cost <= 8 and _has_race(c.card_def, 'ジョーカーズ')]
+    if not engine._can_player_play_creature(owner):
+        return True
+    cands = [c for c in owner.mana_zone if not owner.is_mana_face_down(c) and c.card_def.card_type == CardType.CREATURE and (not c.card_def.is_pure_evolution()) and (c.card_def.cost <= 8) and _has_race(c.card_def, 'ジョーカーズ')]
     if not cands or not ctx.get('allow_interactive', True):
         return True
     pc = PendingChoice(effect_id='W02_JCHANGE_SWAP', choice_kind='CARD', owner_id=owner.player_id, source_card_name='メモッタルド・デカスギオ', prompt='Jチェンジ8: マナゾーンのコスト8以下ジョーカーズ・クリーチャーと入れ替えてもよい', candidates=cands, allow_pass=True, return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, ctx), meta={'source_stack_id': source_stack.instance_id})
@@ -513,24 +639,24 @@ def _jchange_swap_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Playe
     if act['kind'] != 'PASS':
         src = me.find_stack(int(pc.meta['source_stack_id']))
         chosen = pc.candidates[int(act['index'])]
-        if src is not None and src in me.battle_zone and (chosen in me.mana_zone):
+        if src is not None and src in me.battle_zone and (chosen in me.mana_zone) and engine._can_player_play_creature(me):
             was_attacker = engine.state.pending_attacker_id == src.instance_id
-            me.battle_zone.remove(src)
-            me.cannot_leave_until.pop(src.instance_id, None)
-            for c in src.all_cards():
-                engine._put_to_mana(me, c)
-            me.mana_zone.remove(chosen)
-            new_stack = engine._enter_battle_zone(me, chosen, tapped=True, from_zone='MANA', paid_mana=False)
-            if was_attacker:
-                engine.state.pending_attacker_id = new_stack.instance_id
-            engine.state.event_log.append(f'[{me.name}] Jチェンジ8: 《{src.top_card.name}》と《{chosen.name}》を入れ替えた')
+            src_name = src.top_card.name
+            if _leave_stack_to_zone(engine, me, src, dest='MANA', reason='J_CHANGE'):
+                if chosen in me.mana_zone:
+                    me.mana_zone.remove(chosen)
+                    me.face_down_mana_uids.discard(chosen.uid)
+                    new_stack = engine._enter_battle_zone(me, chosen, tapped=True, from_zone='MANA', paid_mana=False)
+                    if was_attacker:
+                        engine.state.pending_attacker_id = new_stack.instance_id
+                    engine.state.event_log.append(f'[{me.name}] Jチェンジ8: 《{src_name}》と《{chosen.name}》を入れ替えた')
     engine._finish_effect_choice(pc)
     return True
 
 def _memomemo_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     n = min(3, len(owner.deck))
     pool = [owner.deck.pop(0) for _ in range(n)]
-    cands = [c for c in pool if _has_race(c.card_def, 'ジョーカーズ')]
+    cands = [c for c in pool if _has_race_any_side(c.card_def, 'ジョーカーズ')]
     if not cands:
         owner.deck.extend(pool)
         return True
@@ -569,11 +695,13 @@ def _heavy_win_metal_cip_or_atk(engine: 'BattleEngine', owner: PlayerZoneState, 
         return True
     opp = engine.state.players[1 - owner.player_id]
     if not ctx.get('allow_interactive', True):
-        engine._destroy_stack(owner, others[0])
-        engine._draw(owner, 1)
-        opp_t = _targetable_opp_creatures(engine, opp)
-        if opp_t:
-            engine._destroy_stack(opp, opp_t[0])
+        sac = others[0]
+        engine._destroy_stack(owner, sac)
+        if sac not in owner.battle_zone:
+            engine._draw(owner, 1)
+            opp_t = _targetable_opp_creatures(engine, opp)
+            if opp_t:
+                engine._destroy_stack(opp, opp_t[0])
         return True
     pc = PendingChoice(effect_id='W02_HEAVY_WIN_SAC', choice_kind='TARGET_CREATURE', owner_id=owner.player_id, source_card_name='逆転龍神ヘヴィ・ウィン・メタル', prompt='自分の他のクリーチャーを1体破壊してもよい（そうしたら1ドロー＆相手1体破壊）', candidates=[s.top_card for s in others], target_instance_ids=[s.instance_id for s in others], allow_pass=True, return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, ctx))
     return _open_choice(engine, pc)
@@ -588,6 +716,9 @@ def _heavy_win_sac_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Play
         engine._finish_effect_choice(pc)
         return True
     engine._destroy_stack(me, sac)
+    if sac in me.battle_zone:
+        engine._finish_effect_choice(pc)
+        return True
     engine._draw(me, 1)
     opp_targets = _targetable_opp_creatures(engine, opp)
     if opp_targets:
@@ -633,7 +764,17 @@ register_trigger_handler('dm26rp1_or001', 'ON_ALLY_DESTROY', _heavy_win_on_ally_
 register_choice_handler('W02_HEAVY_WIN_SAC', _heavy_win_sac_choice)
 register_choice_handler('W02_HEAVY_WIN_BREAK', _heavy_win_break_choice)
 register_spec_override('dm26rp1_s002', lambda cd, sp: patch_spec(sp, z_rush=True, meta_spell_lock_max_cost=None, hyper_breakers=2), workstream=WS)
+
+def _chakra_can_cast_spell(engine: 'BattleEngine', caster: PlayerZoneState, h_owner: PlayerZoneState, h_stack: ElementStack, *, spell_cost: int | None=None) -> bool | None:
+    if not _is_hyper(engine, h_owner, h_stack):
+        return None
+    if caster.player_id == h_owner.player_id:
+        return None
+    if spell_cost is not None and spell_cost <= 5:
+        return False
+    return None
 register_static_hook('dm26rp1_s002', 'CAN_BLOCK', lambda e, o, t, ho, hs: True if t is hs and _is_hyper(e, ho, hs) else None, workstream=WS)
+register_static_hook('dm26rp1_s002', 'CAN_CAST_SPELL', _chakra_can_cast_spell, workstream=WS)
 
 def _chakra_tap_lock(engine: 'BattleEngine', owner: PlayerZoneState, ctx: dict[str, Any]) -> bool:
     opp = engine.state.players[1 - owner.player_id]
@@ -675,8 +816,15 @@ register_spec_override('dm26rp1_009', lambda cd, sp: patch_spec(sp, z_rush=True,
 def _dokkoi_destroy_replacement(engine: 'BattleEngine', owner: PlayerZoneState, target: ElementStack, h_stack: ElementStack) -> bool:
     if not engine._is_stack_creature(owner, target) or target not in owner.battle_zone:
         return False
+    engine._restore_copied_card(target)
+    was_hyper = target.is_hyper_active(owner.turn_count, engine.state.global_turn)
+    top = target.top_card
     owner.battle_zone.remove(target)
     owner.cannot_leave_until.pop(target.instance_id, None)
+    for g in owner.battle_zone:
+        if g.is_cross_gear and g.crossed_to_id == target.instance_id:
+            g.crossed_to_id = None
+            engine.state.event_log.append(f'  -> クロスギア(CR 303.5): 《{g.top_card.name}》は未クロス状態で場に残る')
     to_mana = len(owner.mana_zone) < 5
     for c in target.all_cards():
         if to_mana:
@@ -684,8 +832,13 @@ def _dokkoi_destroy_replacement(engine: 'BattleEngine', owner: PlayerZoneState, 
         else:
             c.tapped = False
             owner.hand.append(c)
+    if engine._stack_has_dsl_trigger(owner, target, 'ON_LEAVE'):
+        engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_LEAVE', source_card=top, source_stack_id=None, payload={'was_hyper': was_hyper, 'reason': 'DOKKOI_REPLACE'})
+    for ally in list(owner.battle_zone):
+        if not ally.is_sealed and engine._stack_has_dsl_trigger(owner, ally, 'ON_OTHER_LEAVE'):
+            engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_OTHER_LEAVE', source_card=ally.top_card, source_stack_id=ally.instance_id, payload={'left_card_uid': top.uid, 'reason': 'DOKKOI_REPLACE'})
     dest = 'マナゾーン' if to_mana else '手札'
-    engine.state.event_log.append(f'  -> ドッコイ置換: 《{target.top_card.name}》を破壊のかわりに{dest}へ')
+    engine.state.event_log.append(f'  -> ドッコイ置換: 《{top.name}》を破壊のかわりに{dest}へ')
     return True
 
 def _dokkoi_on_opp_tap(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -781,12 +934,16 @@ register_spec_override('dm26rp1_013', lambda cd, sp: patch_spec(sp, guard_strike
 register_static_hook('dm26rp1_013', 'CAN_BLOCK', lambda e, o, t, ho, hs: True if t is hs and _is_hyper(e, ho, hs) else None, workstream=WS)
 
 def _sol_on_play(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
-    fd_idx = next((i for i, sc in enumerate(owner.shields) if sc.uid not in owner.face_up_shield_uids), None)
-    if fd_idx is not None:
-        engine._pop_shield_card(owner, fd_idx, to_hand=True, allow_st=False)
+    fd_indices = [i for i, sc in enumerate(owner.shields) if sc.uid not in owner.face_up_shield_uids]
+    allow_inter = bool(ctx.get('allow_interactive', True))
+    if allow_inter and len(fd_indices) >= 2:
+        pc = PendingChoice(effect_id='W02_SOL_PICK_SHIELD', choice_kind='CARD', owner_id=owner.player_id, source_card_name='戦技の炎 ボルメテウス・ソル', prompt='手札に加える裏向きのシールドを1つ選ぶ（S・トリガー不可）', candidates=[owner.shields[i] for i in fd_indices], candidate_labels=[f'裏向きシールド #{i + 1}' for i in fd_indices], allow_pass=False, return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, ctx), meta={'fd_indices': fd_indices})
+        return _open_choice(engine, pc)
+    if fd_indices:
+        engine._pop_shield_card(owner, fd_indices[0], to_hand=True, allow_st=False)
     if not owner.hand:
         return True
-    if not ctx.get('allow_interactive', True):
+    if not allow_inter:
         c = owner.hand.pop(0)
         c.tapped = False
         owner.shields.append(c)
@@ -794,6 +951,20 @@ def _sol_on_play(engine: 'BattleEngine', owner: PlayerZoneState, source_card: Ca
         return True
     pc = PendingChoice(effect_id='W02_SOL_HAND_TO_SHIELD', choice_kind='CARD', owner_id=owner.player_id, source_card_name='戦技の炎 ボルメテウス・ソル', prompt='表向きでシールド化する手札を1枚選ぶ', candidates=list(owner.hand), allow_pass=False, return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, ctx))
     return _open_choice(engine, pc)
+
+def _sol_pick_shield_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    fd_indices: list[int] = list(pc.meta.get('fd_indices', []))
+    idx = int(act['index'])
+    if 0 <= idx < len(fd_indices):
+        sh_idx = fd_indices[idx]
+        if 0 <= sh_idx < len(me.shields):
+            engine._pop_shield_card(me, sh_idx, to_hand=True, allow_st=False)
+    if me.hand:
+        next_pc = PendingChoice(effect_id='W02_SOL_HAND_TO_SHIELD', choice_kind='CARD', owner_id=me.player_id, source_card_name='戦技の炎 ボルメテウス・ソル', prompt='表向きでシールド化する手札を1枚選ぶ', candidates=list(me.hand), allow_pass=False, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player)
+        _open_choice(engine, next_pc)
+        return True
+    engine._finish_effect_choice(pc)
+    return True
 
 def _sol_hand_to_shield_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
     if act['kind'] != 'PASS':
@@ -814,6 +985,7 @@ def _sol_on_tap(engine: 'BattleEngine', owner: PlayerZoneState, source_card: Car
     return True
 register_trigger_handler('dm26rp1_013', 'ON_PLAY', _sol_on_play, workstream=WS)
 register_trigger_handler('dm26rp1_013', 'ON_TAP', _sol_on_tap, workstream=WS)
+register_choice_handler('W02_SOL_PICK_SHIELD', _sol_pick_shield_choice)
 register_choice_handler('W02_SOL_HAND_TO_SHIELD', _sol_hand_to_shield_choice)
 register_spec_override('dm26rp1_014', lambda cd, sp: patch_spec(sp, z_rush=True, meta_no_non_hand_enter=True), workstream=WS)
 register_static_hook('dm26rp1_014', 'CAN_ATTACK', lambda e, p, t, ho, hs: False if _is_hyper(e, ho, hs) and p.player_id != ho.player_id and (t.entered_turn == p.turn_count) else None, workstream=WS)
@@ -867,6 +1039,8 @@ def _apollonus_on_opp_tap(engine: 'BattleEngine', owner: PlayerZoneState, source
         return True
     opp = engine.state.players[1 - owner.player_id]
     tapped_stack = ctx.get('tapped_stack')
+    if not isinstance(tapped_stack, ElementStack) and ctx.get('tapped_stack_id') is not None:
+        tapped_stack = opp.find_stack(int(ctx['tapped_stack_id']))
     if isinstance(tapped_stack, ElementStack) and tapped_stack in opp.battle_zone:
         engine._destroy_stack(opp, tapped_stack)
     return True
@@ -940,6 +1114,8 @@ def _electron_discard_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: P
 
 def _electron_draw_replacement(engine: 'BattleEngine', player: PlayerZoneState, h_stack: ElementStack) -> bool:
     if not _is_hyper(engine, player, h_stack):
+        return False
+    if len(player.deck) <= 1:
         return False
     for _ in range(2):
         if not player.deck:
@@ -1028,7 +1204,7 @@ def _garyo_on_opp_free_play(engine: 'BattleEngine', owner: PlayerZoneState, sour
     if not owner.deck:
         return True
     top = owner.deck.pop(0)
-    if top.card_def.card_type == CardType.CREATURE and top.card_def.cost <= 5:
+    if top.card_def.card_type == CardType.CREATURE and (not top.card_def.is_pure_evolution()) and (top.card_def.cost <= 5) and engine._can_player_play_creature(owner):
         engine._enter_battle_zone(owner, top, from_zone='DECK', paid_mana=False)
         engine.state.event_log.append(f'[{owner.name}] 《朱神のC ガリョウ》: 《{top.name}》を山札上から出した')
     else:
@@ -1055,7 +1231,9 @@ def _emerald_break_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Play
     if act['kind'] != 'PASS' and opp.shields:
         sid = pc.meta.get('source_stack_id')
         atk = me.find_stack(sid) if sid is not None else None
-        engine._break_shields(me, opp, 1, reason='護神のP エメラルド・ファラオ', attacker=atk, allow_choose=False)
+        engine._break_shields(me, opp, 1, reason='護神のP エメラルド・ファラオ', attacker=atk, allow_choose=True)
+        if engine.state.pending_choice is not None and engine.state.pending_choice is not pc:
+            return True
     engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm26rp1_045', 'ON_BATTLE_WIN', _emerald_pharaoh_on_battle_win, workstream=WS)
@@ -1135,7 +1313,7 @@ def _bolshack_attack_power_mod(engine: 'BattleEngine', owner: PlayerZoneState, t
         return 0
     if engine.state.pending_attacker_id != h_stack.instance_id:
         return 0
-    return 1000 * sum((1 for c in h_owner.graveyard if bool(c.card_def.civs & Civ.FIRE)))
+    return 1000 * sum((1 for c in h_owner.graveyard if bool((c.card_def.civs | (c.card_def.spell_side_civs if c.card_def.spell_side_cost is not None else Civ.NONE)) & Civ.FIRE)))
 
 def _duelist_charger_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     n = min(3, len(owner.deck))
@@ -1187,11 +1365,23 @@ def _tsuwamono_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card
     victims = [s for s in list(opp.battle_zone) if engine._is_stack_creature(opp, s) and (not s.is_sealed) and (s.top_card.card_def.cost <= 3)]
     for v in victims:
         _bounce_stack(engine, opp, v)
-    if source_card is not None:
-        for zone in (engine.state.resolving_zone, owner.graveyard, owner.hand, owner.shields):
-            if source_card in zone:
-                zone.remove(source_card)
-        engine._enter_battle_zone(owner, source_card, from_zone='SPELL', paid_mana=False)
+    real_card: CardInstance | None = None
+    for zone in (engine.state.resolving_zone, owner.graveyard, owner.hand, owner.shields):
+        if source_card is not None:
+            hit = next((c for c in zone if c is source_card or c.uid == source_card.uid), None)
+            if hit is not None:
+                zone.remove(hit)
+                real_card = hit
+                break
+    if real_card is None:
+        hit = next((c for c in engine.state.resolving_zone if c.card_id == 'dm26rp4_003'), None)
+        if hit is not None:
+            engine.state.resolving_zone.remove(hit)
+            real_card = hit
+    if real_card is None:
+        real_card = source_card
+    if real_card is not None and engine._can_player_play_creature(owner):
+        engine._enter_battle_zone(owner, real_card, from_zone='SPELL', paid_mana=False)
     return True
 register_trigger_handler('dm26rp4_003', 'ON_PLAY', _tsuwamono_on_play, workstream=WS)
 register_trigger_handler('dm26rp4_003', 'SPELL_RESOLVE', _tsuwamono_spell, workstream=WS)
@@ -1210,6 +1400,8 @@ def _shikigami_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card
     until_gt = _until_my_next_turn(engine, owner)
     prev = getattr(owner, 'shields_st_until_global_turn', -1)
     setattr(owner, 'shields_st_until_global_turn', max(prev, until_gt))
+    prev_w03 = getattr(owner, 'w03_all_shields_st_until_global_turn', -1)
+    setattr(owner, 'w03_all_shields_st_until_global_turn', max(prev_w03, until_gt))
     engine.state.event_log.append(f'[{owner.name}] 《邪沌忍法 メカ巻きの術》: 次の自ターン開始まで自シールドすべてにS・トリガー付与')
     return True
 register_trigger_handler('dm26rp4_012', 'ON_PLAY', _shikigami_on_play, workstream=WS)
@@ -1219,29 +1411,42 @@ register_spec_override('dm26rp4_013', lambda cd, sp: patch_spec(sp, cant_be_atta
 def _suzuri_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     n = min(3, len(owner.deck))
     pool = [owner.deck.pop(0) for _ in range(n)]
-    cands = [c for c in pool if _has_race(c.card_def, 'マジック', 'アビス') and (c.card_def.cost <= 5 or (c.card_def.spell_side_cost is not None and c.card_def.spell_side_cost <= 5))]
-    if not cands:
+    elig: list[tuple[CardInstance, bool]] = []
+    for c in pool:
+        cd = c.card_def
+        if not _has_race_any_side(cd, 'マジック', 'アビス'):
+            continue
+        if cd.cost <= 5 and (not (cd.card_type == CardType.CREATURE and cd.is_pure_evolution())):
+            elig.append((c, False))
+        if _is_twinpact(c) and (cd.spell_side_cost or 99) <= 5:
+            elig.append((c, True))
+    if not elig:
         owner.deck.extend(pool)
         return True
     if not ctx.get('allow_interactive', True):
-        chosen = cands[0]
+        chosen, as_sp = elig[0]
         pool.remove(chosen)
+        _execute_card_free(engine, owner, chosen, from_zone='DECK', max_cost=5, as_spell_side=as_sp)
         owner.deck.extend(pool)
-        _execute_card_free(engine, owner, chosen, from_zone='DECK', max_cost=5)
         return True
-    pc = PendingChoice(effect_id='W02_SUZURI_MEKRAID', choice_kind='CARD', owner_id=owner.player_id, source_card_name='♪イキルスミモ シンダスミモ スミズミスル', prompt='マジック+アビス・メクレイド5: コスト5以下のカードを1枚無料実行してもよい', candidates=cands, allow_pass=True, return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, ctx), pool=pool)
+    cands = [c for c, _ in elig]
+    labels = [f'[メクレイド5] {(c.card_def.spell_side_name or c.name if as_sp else c.name)}（コスト{(c.card_def.spell_side_cost if as_sp else c.card_def.cost)}）' for c, as_sp in elig]
+    pc = PendingChoice(effect_id='W02_SUZURI_MEKRAID', choice_kind='CARD', owner_id=owner.player_id, source_card_name='♪イキルスミモ シンダスミモ スミズミスル', prompt='マジック+アビス・メクレイド5: コスト5以下のカードを1枚無料実行してもよい', candidates=cands, candidate_labels=labels, allow_pass=True, return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, ctx), pool=pool, meta={'elig_as_spell': [bool(as_sp) for _, as_sp in elig]})
     return _open_choice(engine, pc)
 
 def _suzuri_mekraid_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
     pool = list(pc.pool)
     chosen = None
+    as_sp = False
     if act['kind'] != 'PASS':
-        chosen = pc.candidates[int(act['index'])]
+        idx = int(act['index'])
+        chosen = pc.candidates[idx]
+        as_sp = bool(pc.meta.get('elig_as_spell', [False] * (idx + 1))[idx])
         if chosen in pool:
             pool.remove(chosen)
-    me.deck.extend(pool)
     if chosen is not None:
-        _execute_card_free(engine, me, chosen, from_zone='DECK', max_cost=5)
+        _execute_card_free(engine, me, chosen, from_zone='DECK', max_cost=5, as_spell_side=as_sp)
+    me.deck.extend(pool)
     engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm26rp4_013', 'SPELL_RESOLVE', _suzuri_spell, workstream=WS)
@@ -1313,7 +1518,9 @@ register_choice_handler('W02_ARK_BATTLE_2', _ark_battle_2_choice)
 register_spec_override('dm26rp4_019', lambda cd, sp: patch_spec(sp, cant_attack_players=True, stay_burst=True), workstream=WS)
 
 def _chouchin_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
-    cands = [c for c in owner.mana_zone if c.card_def.card_type == CardType.CREATURE and c.card_def.cost <= 6 and _has_race(c.card_def, 'アビス', 'ジャイアント')]
+    if not engine._can_player_play_creature(owner):
+        return True
+    cands = [c for c in owner.mana_zone if not owner.is_mana_face_down(c) and c.card_def.card_type == CardType.CREATURE and (not c.card_def.is_pure_evolution()) and (c.card_def.cost <= 6) and _has_race(c.card_def, 'アビス', 'ジャイアント')]
     if not cands:
         return True
     if not ctx.get('allow_interactive', True):
@@ -1365,6 +1572,8 @@ register_spec_override('dm26rp4_032', lambda cd, sp: sp, workstream=WS)
 def _kawazu_on_opp_free_play(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = engine.state.players[1 - owner.player_id]
     entered = ctx.get('entered_stack')
+    if not isinstance(entered, ElementStack) and ctx.get('entered_stack_id') is not None:
+        entered = opp.find_stack(int(ctx['entered_stack_id']))
     if not isinstance(entered, ElementStack) or entered not in opp.battle_zone:
         creatures = [s for s in opp.battle_zone if engine._is_stack_creature(opp, s) and (not s.is_sealed)]
         entered = creatures[-1] if creatures else None
