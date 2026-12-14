@@ -256,6 +256,88 @@
     padding: 5px 8px; border-radius: 4px; font-size: 11.5px; color: #fecaca;
     word-break: break-word;
   }
+  .main-view-tabs {
+    display: flex; align-items: center; gap: 6px; padding: 6px 14px 0;
+    background: #0d121d; border-bottom: 1px solid var(--border); flex: 0 0 auto;
+  }
+  .main-view-tab {
+    background: transparent; border: 1px solid transparent; border-bottom: 2px solid transparent;
+    border-radius: 7px 7px 0 0; color: var(--muted); font-size: 12.5px; font-weight: 800;
+    padding: 7px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .main-view-tab:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+  .main-view-tab.active {
+    color: #93c5fd; background: var(--panel); border-color: var(--border);
+    border-bottom-color: var(--accent);
+  }
+  .workspace.view-hidden { display: none !important; }
+  .card-tags-line {
+    display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px;
+  }
+  .tag-chip-btn {
+    background: #0f172a; border: 1px solid #334155; color: #7dd3fc;
+    padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    cursor: pointer; line-height: 1.35; transition: border-color 0.12s, background 0.12s, color 0.12s;
+  }
+  .tag-chip-btn:hover {
+    border-color: #60a5fa; background: #1e3a8a; color: #e0f2fe;
+  }
+  .tag-chip-btn.kw { color: #93c5fd; border-color: #2563eb66; }
+  .tag-chip-btn.eff { color: #86efac; border-color: #22c55e55; }
+  .tag-chip-btn.eff:hover { border-color: #4ade80; background: #14532d; color: #dcfce7; }
+  .tag-chip-more {
+    font-size: 10px; color: var(--muted); padding: 1px 4px; font-weight: 700;
+  }
+  .kind-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .kind-chip {
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    border: 1px solid var(--border); background: #0f172a; color: var(--muted); cursor: pointer;
+  }
+  .kind-chip.active {
+    border-color: #60a5fa; color: #fff; background: #1e3a8a;
+  }
+  .tag-row {
+    display: grid; grid-template-columns: 5px 40px 1fr; align-items: center; gap: 8px;
+    padding: 8px 10px; border-radius: 8px; background: var(--panel);
+    border: 1px solid var(--border); cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .tag-row:hover { border-color: #475569; background: var(--panel-2); }
+  .tag-row.selected {
+    border-color: var(--accent); background: #172554;
+    box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.45);
+  }
+  .tag-count-circle {
+    width: 38px; height: 26px; border-radius: 6px; background: #0f172a;
+    border: 1px solid #334155; display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 12px; color: #fde047;
+  }
+  .tag-code-loc {
+    background: #090d16; border: 1px solid #1e293b; border-radius: 7px; overflow: hidden;
+  }
+  .tag-code-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    background: #111827; padding: 6px 10px; border-bottom: 1px solid #1e293b;
+    font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cbd5e1;
+  }
+  .tag-code-fn { color: #93c5fd; font-weight: 800; }
+  .tag-code-pre {
+    margin: 0; padding: 9px 10px; overflow-x: auto; font-size: 11px; line-height: 1.5;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e2e8f0;
+    white-space: pre;
+  }
+  .tag-card-grid { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow-y: auto; }
+  .tag-card-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: #0d121d; border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
+    cursor: pointer; transition: border-color 0.12s, background 0.12s;
+  }
+  .tag-card-item:hover { border-color: #60a5fa; background: #172554; }
+  .tag-chip.clickable { cursor: pointer; transition: border-color 0.12s, background 0.12s; }
+  .tag-chip.clickable:hover { border-color: #60a5fa; background: #1e3a8a; color: #e0f2fe; }
+  .action-card.clickable-action { cursor: pointer; transition: border-color 0.12s, background 0.12s; }
+  .action-card.clickable-action:hover { border-color: #60a5fa; background: #172554; }
   .tag-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
   .tag-chip {
     background: #0f172a; border: 1px solid #334155; color: #7dd3fc;
@@ -431,7 +513,15 @@
       <span class="kpi-sub" id="kpiArea26Sub">area26_* 優先確認</span>
     </div>
   </section>
-  <div class="workspace">
+  <nav class="main-view-tabs" aria-label="表示モード切替">
+    <button id="mainTabCards" type="button" class="main-view-tab active" data-main-view="cards">
+      🃏 カード一覧 &amp; 実装監査
+    </button>
+    <button id="mainTabTags" type="button" class="main-view-tab" data-main-view="tags">
+      🏷️ タグ実装リファレンス <span class="badge badge-blue" id="tagTabCount">0</span>
+    </button>
+  </nav>
+  <div id="viewCards" class="workspace">
     <section class="list-pane">
       <div class="filter-box">
         <div class="filter-row">
@@ -568,6 +658,49 @@
       </div>
     </aside>
   </div>
+  <div id="viewTags" class="workspace view-hidden">
+    <section class="list-pane">
+      <div class="filter-box">
+        <div class="filter-row">
+          <input id="tagSearchInput" class="search-input" type="text" placeholder="タグ名・Op・トリガー・キーワード・日本語説明で検索..." />
+          <button id="btnResetTagFilters" class="btn-sm btn-ghost">フィルタ解除</button>
+        </div>
+        <div class="filter-row">
+          <div class="kind-chips" id="tagKindChips">
+            <button type="button" class="kind-chip active" data-kind="all">すべて</button>
+            <button type="button" class="kind-chip" data-kind="KW">KW (キーワード)</button>
+            <button type="button" class="kind-chip" data-kind="EFF">EFF (効果アクション)</button>
+          </div>
+        </div>
+        <div class="filter-row">
+          <select id="tagTriggerFilter" class="filter-select" title="トリガー絞り込み">
+            <option value="all">全トリガー</option>
+          </select>
+          <select id="tagSortSelect" class="filter-select" title="並び替え">
+            <option value="count_desc">採用カード数が多い順</option>
+            <option value="name_asc">タグ名順 (A→Z)</option>
+          </select>
+        </div>
+      </div>
+      <div class="list-meta-bar">
+        <span id="tagResultCountLabel">0 タグ表示</span>
+        <span>タグ選択で右ペインに実コード・採用カード一覧を表示</span>
+      </div>
+      <div class="card-list" id="tagList">
+        <div class="empty-state">タグデータを読み込み中です...</div>
+      </div>
+    </section>
+    <aside class="right-pane">
+      <div class="pane-tabs">
+        <div class="pane-tab active" style="cursor:default;">🛠️ タグ実装詳細（実コード &amp; 採用カード）</div>
+      </div>
+      <div class="tab-panel active">
+        <div id="tagDetailContent" class="empty-state">
+          左の一覧からタグを選択するか、カード一覧のタグチップをクリックすると具体的なPython実装コードが表示されます。
+        </div>
+      </div>
+    </aside>
+  </div>
 </div>
 <div id="importModal" class="modal-overlay">
   <div class="modal-card">
@@ -608,6 +741,11 @@ const STATE = {
   selectedCivs: new Set(),
   deck: new Map(),
   deckMeta: { name: "カスタム2ブロックデッキ", archetype: "custom" },
+  mainView: "cards",
+  tagsByName: new Map(),
+  filteredTags: [],
+  selectedTagName: null,
+  selectedTagKind: "all",
 };
 let toastTimer = null;
 function showToast(msg) {
@@ -782,6 +920,7 @@ function renderCardList() {
           <span>${esc((card.races || []).slice(0, 2).join(" / ") || card.card_type_ja)}</span>
           ${tpBadge}
         </div>
+        ${renderCardListTagChips(card)}
       </div>
       <div class="deck-qty-ctrl">
         <button type="button" class="qty-btn" data-act="dec" title="デッキから1枚減らす">−</button>
@@ -790,6 +929,12 @@ function renderCardList() {
       </div>
     `;
     row.addEventListener("click", (ev) => {
+      const tagBtn = ev.target.closest("button[data-jump-tag]");
+      if (tagBtn) {
+        ev.stopPropagation();
+        jumpToTag(tagBtn.dataset.jumpTag);
+        return;
+      }
       const btn = ev.target.closest("button[data-act]");
       if (btn) {
         ev.stopPropagation();
@@ -876,7 +1021,7 @@ function renderInspector(card) {
     : `<div style="font-size:11.5px;color:var(--muted);">個別ハンドラなし（汎用DSL / EffectExecutor のみで実行）</div>`;
   const actionsHtml = card.dsl.actions.length
     ? card.dsl.actions.map(a => `
-        <div class="action-card">
+        <div class="action-card clickable-action" data-jump-tag="EFF:${esc(a.trigger)}:${esc(a.op)}" title="クリックで EFF:${esc(a.trigger)}:${esc(a.op)} の実装コードを表示">
           <div class="action-head">
             <span class="trig-pill">${esc(a.trigger)}</span>
             <span class="op-pill">${esc(a.op)}</span>
@@ -954,7 +1099,7 @@ function renderInspector(card) {
           : `<div style="font-size:11.5px;color:var(--muted);">キーワード能力なし</div>`}
         <div class="tag-wrap" style="margin-top:3px;">
           ${card.dsl.effect_tags.length
-            ? card.dsl.effect_tags.map(t => `<span class="tag-chip">${esc(t)}</span>`).join("")
+            ? card.dsl.effect_tags.map(t => `<button type="button" class="tag-chip clickable" data-jump-tag="${esc(t)}" title="クリックでタグ実装リファレンスへ移動">${esc(t)}</button>`).join("")
             : `<span style="font-size:11px;color:var(--muted);">タグなし</span>`}
         </div>
       </div>
@@ -983,6 +1128,12 @@ function renderInspector(card) {
     adjustDeckCard(card.card_id, 1);
     renderInspector(card);
   };
+  box.querySelectorAll("[data-jump-tag]").forEach(el => {
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      jumpToTag(el.dataset.jumpTag);
+    });
+  });
 }
 function getDeckTotal() {
   let sum = 0;
@@ -1324,6 +1475,283 @@ function resetAllFilters() {
   document.querySelectorAll(".civ-chip").forEach(el => el.classList.remove("active"));
   applyFilters();
 }
+function renderCardListTagChips(card) {
+  const tags = (card.dsl && card.dsl.effect_tags) ? card.dsl.effect_tags : [];
+  if (!tags.length) return "";
+  const MAX_SHOW = 4;
+  const shown = tags.slice(0, MAX_SHOW).map(t => {
+    const cls = t.startsWith("KW:") ? "kw" : (t.startsWith("EFF:") ? "eff" : "");
+    return `<button type="button" class="tag-chip-btn ${cls}" data-jump-tag="${esc(t)}" title="クリックで ${esc(t)} の実装へ移動">${esc(t)}</button>`;
+  }).join("");
+  const more = tags.length > MAX_SHOW ? `<span class="tag-chip-more">+${tags.length - MAX_SHOW}</span>` : "";
+  return `<div class="card-tags-line">${shown}${more}</div>`;
+}
+function switchMainView(viewName) {
+  STATE.mainView = viewName;
+  document.querySelectorAll(".main-view-tab").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.mainView === viewName);
+  });
+  document.getElementById("viewCards").classList.toggle("view-hidden", viewName !== "cards");
+  document.getElementById("viewTags").classList.toggle("view-hidden", viewName !== "tags");
+  if (viewName === "tags" && !STATE.selectedTagName && STATE.filteredTags.length > 0) {
+    selectTag(STATE.filteredTags[0].tag);
+  }
+}
+function populateTagTriggerFilter() {
+  const tc = STATE.data && STATE.data.tag_catalog;
+  if (!tc) return;
+  const sel = document.getElementById("tagTriggerFilter");
+  sel.innerHTML = `<option value="all">全トリガー</option>`;
+  const trigs = Object.values(tc.triggers || {}).sort((a, b) => a.trigger.localeCompare(b.trigger));
+  for (const t of trigs) {
+    const opt = document.createElement("option");
+    opt.value = t.trigger;
+    opt.textContent = `${t.trigger} (${t.label_ja})`;
+    sel.appendChild(opt);
+  }
+}
+function resetTagFilters() {
+  document.getElementById("tagSearchInput").value = "";
+  document.getElementById("tagTriggerFilter").value = "all";
+  document.getElementById("tagSortSelect").value = "count_desc";
+  STATE.selectedTagKind = "all";
+  document.querySelectorAll("#tagKindChips .kind-chip").forEach(el => {
+    el.classList.toggle("active", el.dataset.kind === "all");
+  });
+  applyTagFilters();
+}
+function applyTagFilters() {
+  const tc = STATE.data && STATE.data.tag_catalog;
+  if (!tc || !tc.tags) return;
+  const q = document.getElementById("tagSearchInput").value.trim().toLowerCase();
+  const kind = STATE.selectedTagKind;
+  const trig = document.getElementById("tagTriggerFilter").value;
+  const sortVal = document.getElementById("tagSortSelect").value;
+  let list = tc.tags.filter(item => {
+    if (kind !== "all" && item.kind !== kind) return false;
+    if (trig !== "all" && item.trigger !== trig) return false;
+    if (q) {
+      const hay = [
+        item.tag,
+        item.summary_ja || "",
+        item.op || "",
+        item.trigger || "",
+        item.keyword || "",
+      ].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  list.sort((a, b) => {
+    if (sortVal === "name_asc") return a.tag.localeCompare(b.tag);
+    return (b.count - a.count) || a.tag.localeCompare(b.tag);
+  });
+  STATE.filteredTags = list;
+  renderTagList();
+}
+function renderTagList() {
+  const container = document.getElementById("tagList");
+  const total = (STATE.data && STATE.data.tag_catalog) ? STATE.data.tag_catalog.total_tags : 0;
+  document.getElementById("tagResultCountLabel").textContent = `${STATE.filteredTags.length} / ${total} タグ表示`;
+  if (!STATE.filteredTags.length) {
+    container.innerHTML = `<div class="empty-state">条件に一致するタグがありません。フィルタを緩和してください。</div>`;
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const item of STATE.filteredTags) {
+    const row = document.createElement("div");
+    row.className = "tag-row" + (STATE.selectedTagName === item.tag ? " selected" : "");
+    row.dataset.tagName = item.tag;
+    const barColor = item.kind === "KW" ? "#38bdf8" : (item.kind === "EFF" ? "#4ade80" : "#a855f7");
+    const kindBadge = item.kind === "KW"
+      ? `<span class="badge badge-blue">KW</span>`
+      : `<span class="badge badge-ok">EFF</span>`;
+    const subPills = item.kind === "EFF"
+      ? `<span class="trig-pill">${esc(item.trigger)}</span> <span class="op-pill">${esc(item.op)}</span>`
+      : `<span class="badge badge-muted">キーワード / 常在</span>`;
+    row.innerHTML = `
+      <div class="civ-bar" style="background:${barColor};"></div>
+      <div class="tag-count-circle" title="採用カード数">${item.count}</div>
+      <div class="card-main">
+        <div class="card-title-line">
+          <span class="card-name" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;" title="${esc(item.tag)}">${esc(item.tag)}</span>
+          ${kindBadge}
+        </div>
+        <div class="card-sub-line">
+          <span>${esc(item.summary_ja)}</span>
+        </div>
+        <div class="card-tags-line">${subPills}</div>
+      </div>
+    `;
+    row.addEventListener("click", () => selectTag(item.tag));
+    frag.appendChild(row);
+  }
+  container.innerHTML = "";
+  container.appendChild(frag);
+}
+function renderCodeLocations(locs, emptyMsg) {
+  if (!locs || !locs.length) {
+    return `<div style="font-size:11.5px;color:var(--muted);">${esc(emptyMsg)}</div>`;
+  }
+  return locs.map(loc => {
+    const lineRange = loc.end_line && loc.end_line > loc.line ? `L${loc.line}–L${loc.end_line}` : `L${loc.line}`;
+    return `
+      <div class="tag-code-loc">
+        <div class="tag-code-head">
+          <span>${esc(loc.file)} :: <span class="tag-code-fn">${esc(loc.function)}</span></span>
+          <span class="badge badge-muted">${esc(lineRange)}</span>
+        </div>
+        <pre class="tag-code-pre">${esc(loc.snippet || "")}</pre>
+      </div>
+    `;
+  }).join("");
+}
+function selectTag(tagName, scrollIntoList = false) {
+  const item = STATE.tagsByName.get(tagName);
+  if (!item) return;
+  STATE.selectedTagName = tagName;
+  document.querySelectorAll(".tag-row.selected").forEach(el => el.classList.remove("selected"));
+  const activeRow = document.querySelector(`.tag-row[data-tag-name="${CSS.escape(tagName)}"]`);
+  if (activeRow) {
+    activeRow.classList.add("selected");
+    if (scrollIntoList) {
+      activeRow.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }
+  renderTagDetail(item);
+}
+function renderTagDetail(item) {
+  const box = document.getElementById("tagDetailContent");
+  const tc = STATE.data && STATE.data.tag_catalog;
+  if (!item || !tc) {
+    box.innerHTML = `<div class="empty-state">タグを選択してください。</div>`;
+    return;
+  }
+  const headerGrad = item.kind === "KW"
+    ? "linear-gradient(135deg, #1d4ed8, #0284c7)"
+    : "linear-gradient(135deg, #15803d, #0f766e)";
+  let implSectionsHtml = "";
+  let metaRowsHtml = "";
+  if (item.kind === "EFF") {
+    const opInfo = (tc.ops && tc.ops[item.op]) || { summary_ja: item.op, locations: [] };
+    const trigInfo = (tc.triggers && tc.triggers[item.trigger]) || { label_ja: item.trigger, locations: [] };
+    metaRowsHtml = `
+      <div class="meta-item"><span class="meta-k">種別:</span><span class="meta-v">効果アクション (EFF)</span></div>
+      <div class="meta-item"><span class="meta-k">採用カード数:</span><span class="meta-v">${item.count} 枚</span></div>
+      <div class="meta-item"><span class="meta-k">トリガー:</span><span class="meta-v"><span class="trig-pill">${esc(item.trigger)}</span> ${esc(trigInfo.label_ja)}</span></div>
+      <div class="meta-item"><span class="meta-k">アクション Op:</span><span class="meta-v"><span class="op-pill">${esc(item.op)}</span> ${esc(opInfo.summary_ja)}</span></div>
+    `;
+    implSectionsHtml = `
+      <div class="section-box">
+        <div class="section-title">
+          <span>⚙️ Op 実行実装 (${esc(item.op)})</span>
+          <span>${(opInfo.locations || []).length} 箇所</span>
+        </div>
+        ${renderCodeLocations(opInfo.locations, "effect_executor.py 内に該当実装が見つかりませんでした")}
+      </div>
+      <div class="section-box">
+        <div class="section-title">
+          <span>⚡ トリガー発火箇所 (${esc(item.trigger)})</span>
+          <span>${(trigInfo.locations || []).length} 箇所</span>
+        </div>
+        ${renderCodeLocations(trigInfo.locations, "battle_engine.py 内の汎用トリガーディスパッチで発火")}
+      </div>
+    `;
+  } else {
+    const kwInfo = (tc.keywords && tc.keywords[item.tag]) || { label_ja: item.summary_ja, spec_fields: [], locations: [] };
+    const fieldsStr = (kwInfo.spec_fields && kwInfo.spec_fields.length)
+      ? kwInfo.spec_fields.map(f => `<code>spec.${esc(f)}</code>`).join(", ")
+      : "なし";
+    metaRowsHtml = `
+      <div class="meta-item"><span class="meta-k">種別:</span><span class="meta-v">キーワード / 常在能力 (KW)</span></div>
+      <div class="meta-item"><span class="meta-k">採用カード数:</span><span class="meta-v">${item.count} 枚</span></div>
+      <div class="meta-item" style="grid-column:1 / -1;"><span class="meta-k">対応 Spec フィールド:</span><span class="meta-v">${fieldsStr}</span></div>
+    `;
+    implSectionsHtml = `
+      <div class="section-box">
+        <div class="section-title">
+          <span>⚙️ エンジン &amp; DSL 実装箇所 (${esc(item.tag)})</span>
+          <span>${(kwInfo.locations || []).length} 箇所</span>
+        </div>
+        ${renderCodeLocations(kwInfo.locations, "エンジン実装箇所が見つかりませんでした")}
+      </div>
+    `;
+  }
+  const cardsHtml = (item.card_ids || []).map(cid => {
+    const c = STATE.cardsById.get(cid);
+    if (!c) return "";
+    return `
+      <div class="tag-card-item" data-open-card="${esc(c.card_id)}" title="クリックでカード実装インスペクタへ移動">
+        <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+          <span class="badge badge-muted">${c.cost}</span>
+          <span style="font-weight:700;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.name)}</span>
+          <span style="font-size:10.5px;color:var(--muted);">(${esc(formatCivShort(c.civilizations))})</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          ${formatStatusBadge(c)}
+          ${c.has_custom_handler ? `<span class="badge badge-purple">⚙️ 個別</span>` : ""}
+        </div>
+      </div>
+    `;
+  }).join("");
+  box.className = "";
+  box.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <div class="insp-header" style="background:${headerGrad};">
+        <div class="insp-cost" style="font-size:13px;width:44px;">${item.count}枚</div>
+        <div class="insp-title-wrap">
+          <div class="insp-name" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14.5px;">${esc(item.tag)}</div>
+          <div class="insp-id-line">${esc(item.summary_ja)}</div>
+        </div>
+      </div>
+      <div class="filter-row" style="justify-content:space-between;">
+        <div class="filter-row">
+          <span class="badge ${item.kind === "KW" ? "badge-blue" : "badge-ok"}">${esc(item.kind)}</span>
+          <span class="badge badge-muted">全 2ブロック中 ${item.count} 枚に付与</span>
+        </div>
+        <button id="btnFilterCardsByTag" class="btn-sm btn-primary">🔍 このタグでカード一覧を絞り込む</button>
+      </div>
+      <div class="section-box">
+        <div class="section-title"><span>タグ概要</span></div>
+        <div class="meta-grid">${metaRowsHtml}</div>
+      </div>
+      ${implSectionsHtml}
+      <div class="section-box">
+        <div class="section-title">
+          <span>このタグを持つカード一覧</span>
+          <span>${(item.card_ids || []).length} 枚</span>
+        </div>
+        <div class="tag-card-grid">${cardsHtml}</div>
+      </div>
+    </div>
+  `;
+  document.getElementById("btnFilterCardsByTag").onclick = () => {
+    switchMainView("cards");
+    resetAllFilters();
+    document.getElementById("searchInput").value = item.tag;
+    applyFilters();
+    showToast(`タグ「${item.tag}」でカード一覧を絞り込みました`);
+  };
+  box.querySelectorAll("[data-open-card]").forEach(el => {
+    el.addEventListener("click", () => {
+      const cid = el.dataset.openCard;
+      switchMainView("cards");
+      selectCard(cid);
+    });
+  });
+}
+function jumpToTag(tagName) {
+  if (!STATE.tagsByName.has(tagName)) {
+    showToast(`タグ「${tagName}」の実装データが見つかりませんでした`);
+    return;
+  }
+  switchMainView("tags");
+  const visible = STATE.filteredTags.some(t => t.tag === tagName);
+  if (!visible) {
+    resetTagFilters();
+  }
+  selectTag(tagName, true);
+}
 function wireEvents() {
   let searchTimer = null;
   document.getElementById("searchInput").addEventListener("input", () => {
@@ -1350,6 +1778,7 @@ function wireEvents() {
   });
   document.querySelectorAll(".kpi-card").forEach(card => {
     card.addEventListener("click", () => {
+      switchMainView("cards");
       resetAllFilters();
       const mode = card.dataset.kpiFilter;
       if (mode === "complete" || mode === "unparsed" || mode === "has_unparsed" || mode === "has_handler") {
@@ -1364,6 +1793,26 @@ function wireEvents() {
   });
   document.getElementById("tabBtnInspector").onclick = () => switchTab("inspector");
   document.getElementById("tabBtnDeck").onclick = () => switchTab("deck");
+  document.getElementById("mainTabCards").onclick = () => switchMainView("cards");
+  document.getElementById("mainTabTags").onclick = () => switchMainView("tags");
+  let tagSearchTimer = null;
+  document.getElementById("tagSearchInput").addEventListener("input", () => {
+    if (tagSearchTimer) clearTimeout(tagSearchTimer);
+    tagSearchTimer = setTimeout(applyTagFilters, 100);
+  });
+  ["tagTriggerFilter", "tagSortSelect"].forEach(id => {
+    document.getElementById(id).addEventListener("change", applyTagFilters);
+  });
+  document.getElementById("btnResetTagFilters").onclick = resetTagFilters;
+  document.querySelectorAll("#tagKindChips .kind-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      STATE.selectedTagKind = btn.dataset.kind;
+      document.querySelectorAll("#tagKindChips .kind-chip").forEach(el => {
+        el.classList.toggle("active", el === btn);
+      });
+      applyTagFilters();
+    });
+  });
   document.getElementById("btnLoadPreset").onclick = () => {
     loadPresetDeck(document.getElementById("presetDeckSelect").value);
   };
@@ -1434,6 +1883,14 @@ async function init() {
       STATE.cardsById.set(card.card_id, card);
       if (card.catalog_card_id) STATE.cardsByCatalogId.set(card.catalog_card_id, card);
       STATE.cardsByName.set(card.name, card);
+    }
+    if (data.tag_catalog && Array.isArray(data.tag_catalog.tags)) {
+      for (const t of data.tag_catalog.tags) {
+        STATE.tagsByName.set(t.tag, t);
+      }
+      document.getElementById("tagTabCount").textContent = String(data.tag_catalog.total_tags || data.tag_catalog.tags.length);
+      populateTagTriggerFilter();
+      applyTagFilters();
     }
     renderSummary(data.summary);
     populateDeckSelectors(data.decks);

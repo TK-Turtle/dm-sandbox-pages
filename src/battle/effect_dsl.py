@@ -1581,6 +1581,19 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
         if s1.get('power') is not None:
             hyper_power = int(s1['power'])
         hyper_text = str(s1.get('text', '') or '')
+    elif hyper_mode:
+        m_ht = re.search('ハイパーモード時[：:]([^）\\)]+)', combined_norm)
+        if m_ht:
+            hyper_text = m_ht.group(1).strip()
+        else:
+            m_blk = _HYPER_BLOCK_RE.search(combined_norm)
+            if m_blk:
+                hyper_text = m_blk.group(0).strip()
+        if hyper_text:
+            m_hp = re.search('パワー\\s*(\\d+)', hyper_text)
+            if m_hp:
+                hyper_power = int(m_hp.group(1))
+    if hyper_text:
         h_clean = _strip_parens(_normalize(hyper_text))
         if 'ワールド・ブレイカー' in h_clean or 'マスター・G・ブレイカー' in h_clean:
             hyper_breakers = 5

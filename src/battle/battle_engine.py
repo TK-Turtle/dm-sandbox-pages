@@ -8,7 +8,7 @@ from src.engine.cost_solver import ManaProfileTable, can_pay_cost, get_valid_nex
 from src.engine.models import CIV_LABEL_SHORT, CIV_ORDER, CardDef, CardInstance, CardType, Civ, ElementStack, civ_count, format_civs
 from src.engine.state import DEFAULT_CARDS_PATH, DEFAULT_DECKS_PATH, MAX_BZ_SLOTS
 _HANDCRAFTED_ON_ATTACK_IDS: frozenset[str] = frozenset({'golgy_oger', 'ja_red', 'jado_redzone', 'genesis_golphan'})
-_HANDCRAFTED_ON_ATTACK_END_IDS: frozenset[str] = frozenset({'dias_z'})
+_HANDCRAFTED_ON_ATTACK_END_IDS: frozenset[str] = frozenset({'dias_z', 'dm25rp3_s11', 'dagura_japanikan', 'dm26rp1_s009'})
 _HANDCRAFTED_ON_DESTROY_IDS: frozenset[str] = frozenset({'top_gija', 'time_changer'})
 _HANDCRAFTED_ON_TURN_END_IDS: frozenset[str] = frozenset({'time_changer'})
 _HANDCRAFTED_ON_OPP_TURN_END_IDS: frozenset[str] = frozenset({'pp_p'})
@@ -40,10 +40,18 @@ class BattleEngine:
         return inst
 
     @staticmethod
-    def _stack_has_blocker(s: ElementStack) -> bool:
+    def _stack_has_hyper_kw(s: ElementStack, owner_turn: int, kw: str) -> bool:
+        if s.is_sealed or owner_turn <= 0 or (not s.is_hyper_active(owner_turn)):
+            return False
+        spec = get_compiled_spec(s.top_card.card_def)
+        h_text = spec.hyper_text or s.top_card.card_def.hyper_text or ''
+        return kw in h_text
+
+    @staticmethod
+    def _stack_has_blocker(s: ElementStack, owner_turn: int=0) -> bool:
         if s.is_sealed:
             return False
-        return s.has_blocker() or get_compiled_spec(s.top_card.card_def).blocker
+        return s.has_blocker() or get_compiled_spec(s.top_card.card_def).blocker or BattleEngine._stack_has_hyper_kw(s, owner_turn, 'ブロッカー')
 
     @staticmethod
     def _stack_breakers(s: ElementStack, global_turn: int=0, owner_turn: int=0) -> int:
@@ -89,7 +97,8 @@ class BattleEngine:
         if s.is_sealed:
             return 0
         spec = get_compiled_spec(s.top_card.card_def)
-        base_pw = s.top_card.card_def.hyper_power if s.is_hyper_active(owner.turn_count) and s.top_card.card_def.hyper_power is not None else s.top_card.card_def.power
+        eff_hyper_pw = s.top_card.card_def.hyper_power if s.top_card.card_def.hyper_power is not None else spec.hyper_power
+        base_pw = eff_hyper_pw if s.is_hyper_active(owner.turn_count) and eff_hyper_pw is not None else s.top_card.card_def.power
         bonus = s.power_mod_turn
         if spec.power_bonus_per_empty_hand_player > 0:
             empty_players = sum((1 for pl in self.state.players if not pl.hand))
@@ -215,7 +224,7 @@ class BattleEngine:
             return False
         has_ssx_sa = 'ssx_speed_attacker' in s.effective_super_soul_x()
         has_aura_sa = any((self._is_stack_creature(player, other) and get_compiled_spec(other.top_card.card_def).grant_all_creatures_sa for other in player.battle_zone))
-        return s.can_attack(player.turn_count, allow_first_turn_attack=True, global_turn=st.global_turn, ignore_cannot_attack=ignore_ca) or s.instance_id in player.sa_granted_ids or spec.speed_attacker or spec.can_attack_player_on_enter or has_ssx_sa or has_aura_sa or self._stack_has_crossed_sa(player, s)
+        return s.can_attack(player.turn_count, allow_first_turn_attack=True, global_turn=st.global_turn, ignore_cannot_attack=ignore_ca) or s.instance_id in player.sa_granted_ids or spec.speed_attacker or spec.can_attack_player_on_enter or has_ssx_sa or has_aura_sa or self._stack_has_crossed_sa(player, s) or self._stack_has_hyper_kw(s, player.turn_count, 'スピードアタッカー')
 
     def _can_player_play_creature(self, player: PlayerZoneState) -> bool:
         opp = self.state.players[1 - player.player_id]
@@ -365,10 +374,12 @@ class BattleEngine:
         self.state.event_log.append(f'  -> 深淵送り{note}: 《{target.top_card.name}》を深淵ゾーンへ移動')
 
     def _unlock_z_rush_on_shield_leave(self, owner: PlayerZoneState) -> None:
-        for s in owner.battle_zone:
-            if s.is_creature and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).z_rush and (s.hyper_mode_until_turn < owner.turn_count + 1):
-                s.hyper_mode_until_turn = owner.turn_count + 1
-                self.state.event_log.append(f'  -> Zラッシュ解放: 《{s.top_card.name}》がハイパーモード化')
+        for pl in self.state.players:
+            target_until = max(1, pl.turn_count)
+            for s in pl.battle_zone:
+                if s.is_creature and (not s.is_sealed) and get_compiled_spec(s.top_card.card_def).z_rush and (not s.is_hyper_active(pl.turn_count)):
+                    s.hyper_mode_until_turn = target_until
+                    self.state.event_log.append(f'  -> Zラッシュ解放: 《{s.top_card.name}》がハイパーモード化')
 
     def _pop_shield_card(self, owner: PlayerZoneState, index: int=0, *, to_hand: bool=True, allow_st: bool=False, defer_triggers: bool=False) -> CardInstance | None:
         if not owner.shields or index < 0 or index >= len(owner.shields):
@@ -441,11 +452,14 @@ class BattleEngine:
         dto['text'] = c.card_def.text
         return dto
 
-    def _serialize_stack(self, s: ElementStack, *, slot: int | None=None) -> dict[str, Any]:
+    def _serialize_stack(self, s: ElementStack, *, slot: int | None=None, owner: PlayerZoneState | None=None) -> dict[str, Any]:
         dto: dict[str, Any] = {}
         if slot is not None:
             dto['slot'] = slot
-        dto.update({'instance_id': s.instance_id, 'name': s.top_card.name, 'cost': s.top_card.card_def.cost, 'power': s.effective_power(), 'breakers': BattleEngine._stack_breakers(s, self.state.global_turn), 'card_type': s.top_card.card_def.card_type.value, 'civ_codes': _civ_codes(s.top_card.card_def.civs), 'tapped': s.tapped, 'orientation': 'TAPPED' if s.tapped else 'UNTAPPED', 'is_evolution': s.is_evolution, 'total_cards': s.total_cards, 'under_cards': [u.name for u in s.under_cards], 'has_blocker': BattleEngine._stack_has_blocker(s), 'seals_count': len(s.seals), 'is_sealed': s.is_sealed, 'is_cross_gear': s.is_cross_gear, 'is_castle': s.is_castle, 'is_field': s.is_field, 'crossed_to_id': s.crossed_to_id, 'is_hyper_active': s.is_hyper_active(self.state.global_turn), 'text': s.top_card.card_def.text})
+        owner_turn = owner.turn_count if owner is not None else self.state.global_turn
+        eff_power = self._stack_effective_power(owner, s) if owner is not None else s.effective_power()
+        eff_breakers = self._stack_breakers_for(owner, s) if owner is not None else BattleEngine._stack_breakers(s, self.state.global_turn, owner_turn)
+        dto.update({'instance_id': s.instance_id, 'name': s.top_card.name, 'cost': s.top_card.card_def.cost, 'power': eff_power, 'breakers': eff_breakers, 'card_type': s.top_card.card_def.card_type.value, 'civ_codes': _civ_codes(s.top_card.card_def.civs), 'tapped': s.tapped, 'orientation': 'TAPPED' if s.tapped else 'UNTAPPED', 'is_evolution': s.is_evolution, 'total_cards': s.total_cards, 'under_cards': [u.name for u in s.under_cards], 'has_blocker': BattleEngine._stack_has_blocker(s, owner_turn), 'seals_count': len(s.seals), 'is_sealed': s.is_sealed, 'is_cross_gear': s.is_cross_gear, 'is_castle': s.is_castle, 'is_field': s.is_field, 'crossed_to_id': s.crossed_to_id, 'is_hyper_active': s.is_hyper_active(owner_turn), 'text': s.top_card.card_def.text})
         return dto
 
     def _build_pending_choice_candidates(self, pc: PendingChoice) -> list[dict[str, Any]]:
@@ -458,7 +472,7 @@ class BattleEngine:
             label = pc.candidate_labels[idx] if idx < len(pc.candidate_labels) else f'[選択] {card.name}'
             if pc.choice_kind == 'TARGET_CREATURE' and tid is not None and (tid in opp_stack_by_id):
                 slot_idx, stack = opp_stack_by_id[tid]
-                card_dto = self._serialize_stack(stack, slot=slot_idx)
+                card_dto = self._serialize_stack(stack, slot=slot_idx, owner=opp)
             else:
                 card_dto = self._serialize_card(card, slot=idx)
             items.append({'action': f'CHOOSE:{idx}', 'label': label, 'target_instance_id': tid, 'card': card_dto})
@@ -798,7 +812,7 @@ class BattleEngine:
                     continue
                 spec = get_compiled_spec(s.top_card.card_def)
                 can_atk_normal = self._can_stack_attack_normal(me, s)
-                is_mf_enter_turn = st.global_turn > 1 and (s.top_card.card_def.has_mf or spec.mach_fighter) and (s.entered_turn == me.turn_count)
+                is_mf_enter_turn = st.global_turn > 1 and (s.top_card.card_def.has_mf or spec.mach_fighter or self._stack_has_hyper_kw(s, me.turn_count, 'マッハファイター')) and (s.entered_turn == me.turn_count)
                 if can_atk_normal and (not spec.cant_attack_players):
                     actions.append({'action': f'ATTACK:{j}', 'kind': 'ATTACK', 'index': j, 'source_index': j, 'source_instance_id': s.instance_id, 'evolve_target_id': None, 'target_id': None, 'target_kind': 'OPPONENT_PLAYER', 'target_instance_id': None, 'label': f'[プレイヤー攻撃] {s.top_card.name}（打点:{self._stack_breakers_for(me, s)} / 枚数:{s.total_cards}）'})
                 if can_atk_normal or is_mf_enter_turn:
@@ -816,7 +830,7 @@ class BattleEngine:
             actions.append({'action': 'PASS', 'kind': 'PASS', 'label': 'ブロックしない'})
             for j, s in enumerate(me.battle_zone):
                 if self._is_stack_creature(me, s) and (not s.is_sealed) and (not s.tapped) and (st.global_turn > s.freeze_until_global_turn):
-                    if self._stack_has_blocker(s):
+                    if self._stack_has_blocker(s, me.turn_count):
                         actions.append({'action': f'BLOCK:{j}', 'kind': 'BLOCK', 'index': j, 'source_index': j, 'source_instance_id': s.instance_id, 'target_kind': None, 'target_instance_id': None, 'label': f'[ブロック] {s.top_card.name}（P:{self._stack_effective_power(me, s)}）'})
                     if st.pending_attack_target_id is not None and s.instance_id != st.pending_attack_target_id and get_compiled_spec(s.top_card.card_def).guardman:
                         actions.append({'action': f'GUARDMAN:{j}', 'kind': 'GUARDMAN', 'index': j, 'source_index': j, 'source_instance_id': s.instance_id, 'target_kind': None, 'target_instance_id': None, 'label': f'[ガードマン] {s.top_card.name}（P:{self._stack_effective_power(me, s)}）'})
@@ -1374,6 +1388,18 @@ class BattleEngine:
                         src_zones.append('mana')
             if cands:
                 self._open_effect_choice(PendingChoice(effect_id='DIAS_Z_REVIVE', choice_kind='SELECT_CARD', source_card_name=trig.source_card.name, prompt='ディアスZ攻撃終了時: 墓地またはマナから出すコスト5以下のクリーチャーを選んでください（任意）', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=labels, allow_pass=True, pass_label='出さない', return_phase='ATTACK_DECLARE', meta={'src_zones': src_zones}, owner_id=owner.player_id, return_decision_player=owner.player_id))
+        elif trig.trigger_type == 'DAGURA_JAPANIKAN_ATTACK_END':
+            mana_cnt = len(owner.mana_zone)
+            cands: list[CardInstance] = []
+            labels: list[str] = []
+            for c in owner.mana_zone:
+                cd = c.card_def
+                if cd.card_type == CardType.CREATURE and (not (cd.evo_civs and (not cd.is_neo_creature()))) and (cd.cost < mana_cnt):
+                    if len(owner.battle_zone) < MAX_BZ_SLOTS or self._find_neo_evo_targets(owner, cd):
+                        cands.append(c)
+                        labels.append(f'[マナから出す] {c.name}（コスト{cd.cost}）')
+            if cands:
+                self._open_effect_choice(PendingChoice(effect_id='DAGURA_JAPANIKAN_MANA_PLAY', choice_kind='SELECT_CARD', source_card_name=trig.source_card.name, prompt=f'ダグラジャパニカン攻撃終了時: マナからコスト{mana_cnt - 1}以下の非進化クリーチャーを1体出せます（任意）', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=labels, allow_pass=True, pass_label='出さない', return_phase='ATTACK_DECLARE', meta={}, owner_id=owner.player_id, return_decision_player=owner.player_id))
         elif trig.trigger_type == 'ATTACK_END_UNTAP':
             tapped_crs = [s for s in owner.battle_zone if s.is_creature and (not s.is_sealed) and s.tapped]
             if tapped_crs:
@@ -2008,7 +2034,7 @@ class BattleEngine:
             self._finish_effect_choice(pc)
             return
         if effect_id == 'DIAS_Z_REVIVE':
-            if act['kind'] != 'PASS' and len(me.battle_zone) < MAX_BZ_SLOTS:
+            if act['kind'] != 'PASS' and (len(me.battle_zone) < MAX_BZ_SLOTS or self._find_neo_evo_targets(me, pc.candidates[act['index']].card_def)):
                 chosen = pc.candidates[act['index']]
                 src_zone_tag = pc.meta.get('src_zones', [])[act['index']]
                 if src_zone_tag == 'grave' and chosen in me.graveyard:
@@ -2023,6 +2049,18 @@ class BattleEngine:
                     chosen.tapped = False
                     st.event_log.append(f'  -> ディアスZ攻撃終了時: {from_zone}から《{chosen.name}》を出してSA付与')
                     _, opened_neo = self._deploy_creature_with_neo_choice(me, chosen, from_zone='GRAVE' if src_zone_tag == 'grave' else 'MANA', grant_sa=True, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, log_prefix='ディアスZ攻撃終了時')
+                    if opened_neo:
+                        return
+            self._finish_effect_choice(pc)
+            return
+        if effect_id == 'DAGURA_JAPANIKAN_MANA_PLAY':
+            if act['kind'] != 'PASS':
+                chosen = pc.candidates[act['index']]
+                if chosen in me.mana_zone and (len(me.battle_zone) < MAX_BZ_SLOTS or self._find_neo_evo_targets(me, chosen.card_def)):
+                    me.mana_zone.remove(chosen)
+                    chosen.tapped = False
+                    st.event_log.append(f'  -> ダグラジャパニカン攻撃終了時: マナから《{chosen.name}》を出した')
+                    _, opened_neo = self._deploy_creature_with_neo_choice(me, chosen, from_zone='MANA', return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, log_prefix='ダグラジャパニカン攻撃終了時')
                     if opened_neo:
                         return
             self._finish_effect_choice(pc)
@@ -2937,7 +2975,7 @@ class BattleEngine:
         st = self.state
         st.pending_attacker_id = attacker.instance_id
         st.pending_attack_target_id = target_id
-        has_blocker = any((s.is_creature and (not s.is_sealed) and (not s.tapped) and self._stack_has_blocker(s) for s in defender.battle_zone))
+        has_blocker = any((s.is_creature and (not s.is_sealed) and (not s.tapped) and self._stack_has_blocker(s, defender.turn_count) for s in defender.battle_zone))
         has_guardman = target_id is not None and any((s.is_creature and (not s.is_sealed) and (not s.tapped) and (s.instance_id != target_id) and get_compiled_spec(s.top_card.card_def).guardman for s in defender.battle_zone))
         if has_blocker or has_guardman:
             st.decision_player = defender.player_id
@@ -2951,9 +2989,14 @@ class BattleEngine:
         if st.phase == 'GAME_OVER':
             return
         if attacker is not None and attacker in attacker_player.battle_zone and (not attacker.is_sealed):
-            if attacker.top_card.card_id == 'dias_z':
+            atk_cid = attacker.top_card.card_id
+            atk_hyper = attacker.is_hyper_active(attacker_player.turn_count)
+            atk_spec = get_compiled_spec(attacker.top_card.card_def)
+            if atk_cid in ('dias_z', 'dm25rp3_s11'):
                 self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='DIAS_Z_ATTACK_END', source_card=attacker.top_card, source_stack_id=attacker.instance_id)
-            elif attacker.top_card.card_id not in _HANDCRAFTED_ON_ATTACK_END_IDS and self._has_dsl_trigger(attacker.top_card.card_def, 'ON_ATTACK_END'):
+            elif atk_cid in ('dagura_japanikan', 'dm26rp1_s009') and atk_hyper:
+                self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='DAGURA_JAPANIKAN_ATTACK_END', source_card=attacker.top_card, source_stack_id=attacker.instance_id)
+            elif atk_cid not in _HANDCRAFTED_ON_ATTACK_END_IDS and (self._has_dsl_trigger(attacker.top_card.card_def, 'ON_ATTACK_END') or (atk_hyper and any((a.trigger == 'ON_ATTACK_END' for a in atk_spec.hyper_actions)))):
                 self._enqueue_trigger(owner_id=attacker_player.player_id, trigger_type='ON_ATTACK_END', source_card=attacker.top_card, source_stack_id=attacker.instance_id)
         if st.pending_attack_end_untap:
             st.pending_attack_end_untap = False
@@ -3361,5 +3404,5 @@ class BattleEngine:
         st = self.state
 
         def ser_player(p: PlayerZoneState, hide_private: bool) -> dict[str, Any]:
-            return {'player_id': p.player_id, 'name': p.name, 'deck_id': p.deck_id, 'deck_count': len(p.deck), 'shield_count': len(p.shields), 'hand_count': len(p.hand), 'hand': [] if hide_private else [self._serialize_card(c, slot=i) for i, c in enumerate(p.hand)], 'mana_zone': [self._serialize_card(c, include_tapped=True) for c in p.mana_zone], 'battle_zone': [self._serialize_stack(s, slot=j) for j, s in enumerate(p.battle_zone)], 'graveyard': [self._serialize_card(c, include_tapped=True, force_untapped=True) for c in p.graveyard], 'graveyard_count': len(p.graveyard), 'abyss_count': len(p.abyss_zone), 'face_up_shield_uids': list(p.face_up_shield_uids), 'face_down_mana_uids': list(p.face_down_mana_uids), 'darkness_civil_count': p.darkness_civil_count(), 'mana_civs': format_civs(p.mana_civs(), True), 'untapped_mana': p.untapped_mana_count(), 'total_mana': len(p.mana_zone)}
+            return {'player_id': p.player_id, 'name': p.name, 'deck_id': p.deck_id, 'deck_count': len(p.deck), 'shield_count': len(p.shields), 'hand_count': len(p.hand), 'hand': [] if hide_private else [self._serialize_card(c, slot=i) for i, c in enumerate(p.hand)], 'mana_zone': [self._serialize_card(c, include_tapped=True) for c in p.mana_zone], 'battle_zone': [self._serialize_stack(s, slot=j, owner=p) for j, s in enumerate(p.battle_zone)], 'graveyard': [self._serialize_card(c, include_tapped=True, force_untapped=True) for c in p.graveyard], 'graveyard_count': len(p.graveyard), 'abyss_count': len(p.abyss_zone), 'face_up_shield_uids': list(p.face_up_shield_uids), 'face_down_mana_uids': list(p.face_down_mana_uids), 'darkness_civil_count': p.darkness_civil_count(), 'mana_civs': format_civs(p.mana_civs(), True), 'untapped_mana': p.untapped_mana_count(), 'total_mana': len(p.mana_zone)}
         return {'global_turn': st.global_turn, 'turn_player': st.turn_player, 'decision_player': st.decision_player, 'phase': st.phase, 'winner': st.winner, 'win_reason': st.win_reason, 'pending_choice': self._serialize_pending_choice(viewer_player), 'human': ser_player(st.players[viewer_player], hide_private=False), 'ai': ser_player(st.players[1 - viewer_player], hide_private=True), 'legal_actions': self.get_legal_actions() if st.decision_player == viewer_player else [], 'event_log': st.event_log[-30:]}
