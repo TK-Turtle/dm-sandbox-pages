@@ -1078,6 +1078,18 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             if action.once_per_turn and source_stack is not None and prev_succeeded:
                 source_stack.used_once_per_turn[f'{action.trigger}:{action.op}'] = st.global_turn
             if st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None:
+                has_more = bool(remaining) or bool(mode_ctx and int(mode_ctx.get('modes_remaining', 0)) > 0)
+                if has_more:
+                    resume_dsl = {'resume_stage': 'RESUME_DSL_ACTIONS', 'dsl_owner_id': me.player_id, 'dsl_source_name': source_name, 'dsl_actions': list(remaining), 'dsl_source_stack_id': source_stack.instance_id if source_stack is not None else None, 'dsl_source_card': source_card, 'dsl_return_phase': return_phase, 'dsl_return_decision_player': return_decision_player, 'dsl_resume_attack_ctx': resume_attack_ctx, 'dsl_prev_succeeded': prev_succeeded, 'dsl_mode_ctx': mode_ctx}
+                    if st.pending_choice.effect_id == 'SELECT_BREAK_SHIELD':
+                        brm = dict(st.pending_choice.meta.get('break_resume_meta') or {})
+                        if not brm.get('resume_stage'):
+                            brm.update(resume_dsl)
+                            st.pending_choice.meta['break_resume_meta'] = brm
+                    elif st.shield_break_stack:
+                        top_f = st.shield_break_stack[-1]
+                        if not (top_f.get('after_cont') or {}).get('resume_stage'):
+                            top_f['after_cont'] = resume_dsl
                 return True
             continue
         if op == 'PLAY_FROM_HAND_OR_GRAVE':
@@ -1404,11 +1416,13 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_BATTLE_OPP', choice_kind='TARGET_CREATURE', source_card_name=source_name, prompt=f'《{fighter.top_card.name}》(P:{fp})とバトルさせる相手のクリーチャーを1体選んでください' + ('（任意）' if is_opt else ''), candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], candidate_labels=[f'[バトル] {s.top_card.name}（P:{engine._stack_effective_power(opp, s)}）' for s in targets], allow_pass=is_opt, pass_label='バトルしない', return_phase=return_phase, meta=battle_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
             return True
     if mode_ctx and int(mode_ctx.get('modes_remaining', 0)) > 0:
-        if st.pending_triggers:
-            st.post_triggers_continuation = {'resume_stage': 'RESUME_MODE_SELECT', 'mode_owner_id': me.player_id, 'mode_source_name': source_name, 'mode_source_card': source_card, 'mode_source_stack_id': source_stack.instance_id if source_stack is not None else None, 'mode_ctx': mode_ctx, 'mode_return_phase': return_phase, 'mode_return_decision_player': return_decision_player, 'resume_attack_ctx': resume_attack_ctx}
-            if engine._drain_pending_triggers():
+        if any((t.trigger_type == 'SPELL_RESOLVE' for t in st.pending_triggers)):
+            mode_cont = {'resume_stage': 'RESUME_MODE_SELECT', 'mode_owner_id': me.player_id, 'mode_source_name': source_name, 'mode_source_card': source_card, 'mode_source_stack_id': source_stack.instance_id if source_stack is not None else None, 'mode_ctx': mode_ctx, 'mode_return_phase': return_phase, 'mode_return_decision_player': return_decision_player, 'resume_attack_ctx': resume_attack_ctx}
+            prev_post = st.post_triggers_continuation
+            st.post_triggers_continuation = mode_cont
+            if engine._drain_pending_triggers(spells_only=True):
                 return True
-            st.post_triggers_continuation = None
+            st.post_triggers_continuation = prev_post
         return _open_next_mode_choice(engine, me, source_name=source_name, source_card=source_card, source_stack=source_stack, mode_ctx=mode_ctx, return_phase=return_phase, return_decision_player=return_decision_player, resume_attack_ctx=resume_attack_ctx)
     return False
 
