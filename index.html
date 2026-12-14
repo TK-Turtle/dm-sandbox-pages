@@ -322,6 +322,19 @@
     border: 2px solid #476894;
     box-shadow: 2px 2px 0 #334155, 4px 4px 0 #1e293b;
   }
+  .board-grave-btn {
+    display: flex; align-items: center; gap: 6px; padding: 4px 10px;
+    margin-left: 6px; border-radius: 7px; cursor: pointer; flex: 0 0 auto;
+    border: 1px solid rgba(148,163,184,0.35); background: rgba(15,23,42,0.72);
+    color: var(--text); transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+  }
+  .board-grave-btn.opp { background: rgba(49,25,30,0.85); border-color: #6b333d; color: #fecaca; }
+  .board-grave-btn.me { background: rgba(22,41,68,0.85); border-color: #30598a; color: #bfdbfe; }
+  .board-grave-btn:hover { border-color: #fbbf24; transform: translateY(-1px); filter: brightness(1.12); }
+  .board-grave-btn .bg-icon { font-size: 16px; line-height: 1; }
+  .board-grave-btn .bg-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
+  .board-grave-btn .bg-title { font-size: 9.5px; font-weight: 700; opacity: 0.9; }
+  .board-grave-btn .bg-count { font-size: 14px; font-weight: 900; color: #fbbf24; }
   .turn-status-bar {
     display: flex; align-items: center; justify-content: space-between;
     padding: 0 10px; gap: 8px;
@@ -730,6 +743,84 @@
   .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .modal-head h2 { margin: 0; font-size: 14px; }
   .modal-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 2px; min-height: 90px; }
+  .hidden-shield-choice {
+    width: 48px; height: 68px; border-radius: 6px; flex: 0 0 auto;
+    background: linear-gradient(145deg, #1d3557, #0f1b2e);
+    border: 2px solid #d97706;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    color: #fde68a; font-weight: 900; font-size: 11px;
+    box-shadow: inset 0 0 8px rgba(251,191,36,0.22);
+  }
+  .hidden-shield-choice .hsc-icon { font-size: 18px; line-height: 1; }
+  .grave-modal-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .grave-tab-btn {
+    padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 800;
+    background: #141c2d; border: 1px solid #334155; color: #94a3b8; cursor: pointer;
+  }
+  .grave-tab-btn.active.me { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+  .grave-tab-btn.active.opp { background: #b91c1c; border-color: #f87171; color: #fff; }
+  .grave-modal-body {
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(220px, 1fr); gap: 12px; align-items: start;
+  }
+  .grave-modal-cards-wrap {
+    max-height: 52vh; overflow-y: auto; padding: 6px;
+    background: #0d1320; border: 1px solid var(--border); border-radius: 8px;
+  }
+  .grave-modal-cards-wrap .card-slot { cursor: pointer; }
+  .grave-modal-cards-wrap .card-slot.grave-selected .card-face {
+    outline: 2.5px solid #fbbf24; box-shadow: 0 0 12px rgba(251,191,36,0.45);
+  }
+  .grave-preview-box {
+    background: #0d1320; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 180px;
+  }
+  .grave-preview-head {
+    display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 6px;
+    background: #1e293b; color: #fff;
+  }
+  .grave-preview-cost {
+    width: 24px; height: 24px; border-radius: 50%; background: rgba(15,23,42,0.85);
+    border: 1.5px solid #fbbf24; color: #fde047; font-size: 12px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  }
+  .grave-preview-name { font-size: 13px; font-weight: 900; line-height: 1.25; }
+  .grave-preview-meta { font-size: 11px; color: #93c5fd; font-weight: 700; }
+  .grave-preview-text {
+    font-size: 11.5px; color: #e2e8f0; line-height: 1.5; white-space: pre-wrap;
+    max-height: 36vh; overflow-y: auto;
+  }
+  .card-stack-badge.interactive-stack-badge {
+    cursor: pointer; pointer-events: auto; z-index: 6;
+    transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+  }
+  .card-stack-badge.interactive-stack-badge:hover {
+    transform: scale(1.18); background: #f59e0b; color: #0b0f17; border-color: #fef08a;
+  }
+  .cv-stack-box {
+    margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(148,163,184,0.22);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .cv-stack-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 11px; font-weight: 800; color: #fde68a;
+  }
+  .cv-stack-open-btn {
+    padding: 2px 8px; font-size: 10.5px; border-radius: 5px;
+    background: #1e3a5f; border: 1px solid #60a5fa; color: #e0f2fe; cursor: pointer;
+  }
+  .cv-stack-open-btn:hover { background: #2563eb; color: #fff; }
+  .cv-stack-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+  .cv-stack-pill {
+    padding: 2px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
+    background: #141c2d; border: 1px solid #3b4b69; color: #e2e8f0; cursor: pointer;
+  }
+  .cv-stack-pill:hover { border-color: #fbbf24; color: #fef08a; }
+  .cv-stack-pill.top-pill { border-color: #38bdf8; color: #bae6fd; }
+  @media (max-width: 760px) {
+    .grave-modal-body { grid-template-columns: 1fr; }
+    .board-grave-btn { padding: 3px 6px; gap: 4px; }
+    .board-grave-btn .bg-title { display: none; }
+  }
   .dm-body { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height: 360px; }
   .dm-col {
     display: flex; flex-direction: column; gap: 8px;
@@ -861,12 +952,51 @@
   <div style="font-size:11px; color:#64748b;">初回のみ数秒かかります（実エンジン BattleEngine + 659枚データをブラウザ内で実行）</div>
 </div>
 <div id="graveModal" class="modal-overlay">
-  <div class="modal-card wide">
+  <div class="modal-card xl">
     <div class="modal-head">
       <h2 id="graveModalTitle">🪦 墓地一覧</h2>
       <button id="closeGraveModal">閉じる</button>
     </div>
-    <div id="graveModalCards" class="modal-grid"></div>
+    <div class="grave-modal-tabs">
+      <button id="graveTabP0" type="button" class="grave-tab-btn me">🪦 P1 (下) 墓地 (<span id="graveTabP0Cnt">0</span>)</button>
+      <button id="graveTabP1" type="button" class="grave-tab-btn opp">🪦 P2 (上) 墓地 (<span id="graveTabP1Cnt">0</span>)</button>
+      <span style="margin-left:auto; font-size:11px; color:var(--muted); align-self:center;">新しい順（上が最新）／カードをクリック・ホバーで詳細表示</span>
+    </div>
+    <div class="grave-modal-body">
+      <div class="grave-modal-cards-wrap">
+        <div id="graveModalCards" class="modal-grid"></div>
+      </div>
+      <div id="gravePreviewBox" class="grave-preview-box">
+        <div id="gravePreviewHead" class="grave-preview-head">
+          <span id="gravePreviewCost" class="grave-preview-cost">-</span>
+          <span id="gravePreviewName" class="grave-preview-name">カードを選択してください</span>
+        </div>
+        <div id="gravePreviewMeta" class="grave-preview-meta">-</div>
+        <div id="gravePreviewText" class="grave-preview-text" style="color:var(--muted);">墓地のカードをクリックまたはホバーすると、ここに能力テキストが表示されます。</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="stackModal" class="modal-overlay">
+  <div class="modal-card xl">
+    <div class="modal-head">
+      <h2 id="stackModalTitle">📚 構成カード一覧</h2>
+      <button id="closeStackModal">閉じる</button>
+    </div>
+    <div style="font-size:11px; color:var(--muted);">一番上（トップ）から下にある構成カード（進化元・超魂X等）の順に並んでいます。クリック・ホバーで各カードの能力を確認できます。</div>
+    <div class="grave-modal-body">
+      <div class="grave-modal-cards-wrap">
+        <div id="stackModalCards" class="modal-grid"></div>
+      </div>
+      <div class="grave-preview-box">
+        <div id="stackPreviewHead" class="grave-preview-head">
+          <span id="stackPreviewCost" class="grave-preview-cost">-</span>
+          <span id="stackPreviewName" class="grave-preview-name">カードを選択してください</span>
+        </div>
+        <div id="stackPreviewMeta" class="grave-preview-meta">-</div>
+        <div id="stackPreviewText" class="grave-preview-text" style="color:var(--muted);">構成カードをクリックまたはホバーすると、ここに能力テキストが表示されます。</div>
+      </div>
+    </div>
   </div>
 </div>
 <div id="actionsModal" class="modal-overlay">
@@ -987,6 +1117,13 @@
       <div class="cv-meta" id="cvMeta">-</div>
       <div class="cv-text" id="cvText">盤面・マナ・手札・シールド・墓地のカードにカーソルを合わせるかタップすると、コスト・パワー・能力全文・DSLタグが表示されます。</div>
       <div class="cv-tags" id="cvTags"></div>
+      <div class="cv-stack-box" id="cvStackBox" style="display:none;">
+        <div class="cv-stack-head">
+          <span id="cvStackTitle">📚 構成カード</span>
+          <button id="btn-open-stack-modal" type="button" class="cv-stack-open-btn">一覧で確認</button>
+        </div>
+        <div id="cvStackPills" class="cv-stack-pills"></div>
+      </div>
     </div>
     <div class="ctrl-box">
       <div class="ctrl-row">
@@ -1097,6 +1234,13 @@
         </div>
         <div class="deck-stack"></div>
       </div>
+      <button id="b-p1GraveBtn" type="button" class="board-grave-btn opp" title="クリックでP2墓地の中身を確認">
+        <span class="bg-icon">🪦</span>
+        <span class="bg-meta">
+          <span class="bg-title">P2墓地</span>
+          <span class="bg-count" id="b-p1GraveCnt">0</span>
+        </span>
+      </button>
     </section>
     <section id="p1BZRow" class="board-row opp">
       <div class="zone-label">
@@ -1135,6 +1279,13 @@
         </div>
         <div class="deck-stack"></div>
       </div>
+      <button id="b-p0GraveBtn" type="button" class="board-grave-btn me" title="クリックでP1墓地の中身を確認">
+        <span class="bg-icon">🪦</span>
+        <span class="bg-meta">
+          <span class="bg-title">P1墓地</span>
+          <span class="bg-count" id="b-p0GraveCnt">0</span>
+        </span>
+      </button>
     </section>
     <section class="board-row me row-me-bottom">
       <div id="p0ManaBox" class="zone-box sep-right">
@@ -1285,10 +1436,28 @@ function getActionTargetId(a) {
   return null;
 }
 function normalizeChoiceCard(cand) {
+  if (cand && cand.hidden_shield) {
+    return {
+      hasCardData: false,
+      hiddenShield: true,
+      name: cand.label || "裏向きシールド",
+      cost: "-",
+      power: 0,
+      breakers: 0,
+      card_type: "",
+      civ_codes: [],
+      text: "",
+      total_cards: 1,
+      under_cards: [],
+      dsl_tags: [],
+      tapped: false,
+    };
+  }
   const src = (cand && cand.card && typeof cand.card === "object") ? cand.card : (cand || {});
   const hasCardData = Boolean(src.name && (src.cost !== undefined || (src.civ_codes && src.civ_codes.length)));
   return {
     hasCardData,
+    hiddenShield: false,
     name: src.name || cand?.name || cand?.label || "(選択)",
     cost: src.cost ?? cand?.cost ?? "-",
     power: src.power ?? cand?.power ?? 0,
@@ -1298,6 +1467,7 @@ function normalizeChoiceCard(cand) {
     text: src.text || cand?.text || "",
     total_cards: src.total_cards || 1,
     under_cards: src.under_cards || [],
+    under_card_details: src.under_card_details || [],
     dsl_tags: src.dsl_tags || cand?.dsl_tags || [],
     tapped: false,
   };
@@ -1321,8 +1491,102 @@ function showCardInViewer(c) {
   document.getElementById("cvText").textContent = c.text || "(能力テキストなし)";
   const tagsEl = document.getElementById("cvTags");
   tagsEl.innerHTML = (c.dsl_tags || []).map(t => `<span class="dsl-tag">${esc(t)}</span>`).join("");
+  const stackBox = document.getElementById("cvStackBox");
+  const stackTitle = document.getElementById("cvStackTitle");
+  const stackPills = document.getElementById("cvStackPills");
+  const underDetails = Array.isArray(c.under_card_details) ? c.under_card_details : [];
+  const hasStack = (c.total_cards > 1) || underDetails.length > 0 || (Array.isArray(c.under_cards) && c.under_cards.length > 0);
+  if (stackBox && hasStack) {
+    lastViewedStackCard = c;
+    const totalCnt = Math.max(c.total_cards || 1, 1 + underDetails.length, 1 + (c.under_cards || []).length);
+    stackTitle.textContent = `📚 構成カード (計${totalCnt}枚)`;
+    stackPills.innerHTML = "";
+    const topBtn = document.createElement("button");
+    topBtn.type = "button";
+    topBtn.className = "cv-stack-pill top-pill";
+    topBtn.textContent = `トップ: ${c.name}`;
+    topBtn.onclick = () => openStackModal(c, 0);
+    stackPills.appendChild(topBtn);
+    if (underDetails.length > 0) {
+      underDetails.forEach((uc, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "cv-stack-pill";
+        b.textContent = `下${idx + 1}: ${uc.name}`;
+        b.onclick = () => openStackModal(c, idx + 1);
+        stackPills.appendChild(b);
+      });
+    } else if (Array.isArray(c.under_cards)) {
+      c.under_cards.forEach((uname, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "cv-stack-pill";
+        b.textContent = `下${idx + 1}: ${uname}`;
+        b.onclick = () => openStackModal(c, 0);
+        stackPills.appendChild(b);
+      });
+    }
+    stackBox.style.display = "flex";
+  } else if (stackBox) {
+    stackBox.style.display = "none";
+  }
   const mobilePill = document.getElementById("btn-mobile-card");
   if (mobilePill) mobilePill.textContent = `🔍 ${c.name || "カード詳細"}`;
+}
+let lastViewedStackCard = null;
+function showStackPreview(c, roleLabel) {
+  const head = document.getElementById("stackPreviewHead");
+  const costEl = document.getElementById("stackPreviewCost");
+  const nameEl = document.getElementById("stackPreviewName");
+  const metaEl = document.getElementById("stackPreviewMeta");
+  const textEl = document.getElementById("stackPreviewText");
+  if (!c) return;
+  head.style.background = civGrad(c.civ_codes);
+  costEl.textContent = c.cost ?? "-";
+  nameEl.textContent = c.name || "-";
+  const civStr = (c.civ_codes || []).map(k => CIV_JP[k] || k).join("/") || (c.civs || "無色");
+  const parts = [
+    roleLabel || "",
+    civStr,
+    c.card_type || "",
+    c.power ? `パワー ${c.power}` : "",
+    formatBreakers(c.breakers),
+    c.races && c.races.length ? c.races.join("/") : "",
+  ].filter(Boolean);
+  metaEl.textContent = parts.join(" / ");
+  textEl.style.color = "#e2e8f0";
+  textEl.textContent = c.text || "(能力テキストなし)";
+}
+function openStackModal(stackCard, initialIndex = 0) {
+  if (!stackCard) return;
+  const underDetails = Array.isArray(stackCard.under_card_details) ? stackCard.under_card_details : [];
+  const allCards = [stackCard, ...underDetails];
+  document.getElementById("stackModalTitle").textContent =
+    `📚 構成カード一覧: ${stackCard.name} (計${allCards.length}枚)`;
+  const box = document.getElementById("stackModalCards");
+  box.innerHTML = "";
+  let selectedSlot = null;
+  const selectSlot = (slotEl, card, roleLabel) => {
+    if (selectedSlot) selectedSlot.classList.remove("grave-selected");
+    selectedSlot = slotEl;
+    slotEl.classList.add("grave-selected");
+    showStackPreview(card, roleLabel);
+  };
+  allCards.forEach((card, idx) => {
+    const roleLabel = idx === 0 ? "一番上（トップカード）" : `下の構成カード #${idx}`;
+    const displayCard = idx === 0 ? { ...card, total_cards: 1 } : card;
+    const slot = renderCardSlot(displayCard, null);
+    slot.addEventListener("mouseenter", () => selectSlot(slot, card, roleLabel));
+    slot.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      selectSlot(slot, card, roleLabel);
+    });
+    box.appendChild(slot);
+    if (idx === Math.min(initialIndex, allCards.length - 1)) {
+      selectSlot(slot, card, roleLabel);
+    }
+  });
+  document.getElementById("stackModal").classList.add("open");
 }
 function clearDragState() {
   activeDrag = null;
@@ -1491,7 +1755,7 @@ function renderCardSlot(c, clickOpts = null) {
   const card = document.createElement("div");
   card.className = "card";
   card.style.background = civGrad(c.civ_codes);
-  const stackBadge = c.total_cards > 1 ? `<span class="card-stack-badge">×${c.total_cards}</span>` : "";
+  const stackBadge = c.total_cards > 1 ? `<span class="card-stack-badge interactive-stack-badge" title="クリックで構成カード(${c.total_cards}枚)を確認">×${c.total_cards}</span>` : "";
   const statusPills = clickOpts && clickOpts.isBZ ? compactStatusPills(c) : "";
   const footerText = c.power ? String(c.power) : (c.card_type || "");
   card.innerHTML = `
@@ -1501,13 +1765,20 @@ function renderCardSlot(c, clickOpts = null) {
     ${statusPills}
     <div class="card-power-footer">${esc(footerText)}</div>
   `;
+  const badgeEl = card.querySelector(".interactive-stack-badge");
+  if (badgeEl) {
+    badgeEl.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openStackModal(c, 0);
+    });
+  }
   slot.appendChild(card);
   return slot;
 }
 function renderShields(elId, count, cards) {
   const el = document.getElementById(elId);
   el.innerHTML = "";
-  const showFace = revealShields() && Array.isArray(cards) && cards.length > 0;
+  const hasCardsArr = Array.isArray(cards) && cards.length > 0;
   const total = Math.max(5, count);
   for (let i = 0; i < total; i++) {
     const d = document.createElement("div");
@@ -1516,7 +1787,7 @@ function renderShields(elId, count, cards) {
       el.appendChild(d);
       continue;
     }
-    if (showFace && cards[i]) {
+    if (hasCardsArr && cards[i]) {
       const c = cards[i];
       d.className = "shield-card revealed";
       d.style.background = civGrad(c.civ_codes);
@@ -1545,14 +1816,76 @@ function renderStrip(elId, cards, getClickOpts = null) {
     el.appendChild(renderCardSlot(c, opts));
   });
 }
-function openGraveModal(title, cards) {
-  document.getElementById("graveModalTitle").textContent = title;
+let activeGravePlayer = 0;
+function showGravePreview(c, orderLabel) {
+  const head = document.getElementById("gravePreviewHead");
+  const costEl = document.getElementById("gravePreviewCost");
+  const nameEl = document.getElementById("gravePreviewName");
+  const metaEl = document.getElementById("gravePreviewMeta");
+  const textEl = document.getElementById("gravePreviewText");
+  if (!c) {
+    head.style.background = "#1e293b";
+    costEl.textContent = "-";
+    nameEl.textContent = "カードなし";
+    metaEl.textContent = "-";
+    textEl.style.color = "var(--muted)";
+    textEl.textContent = "墓地にカードはありません。";
+    return;
+  }
+  head.style.background = civGrad(c.civ_codes);
+  costEl.textContent = c.cost ?? "-";
+  nameEl.textContent = c.name || "-";
+  const civStr = (c.civ_codes || []).map(k => CIV_JP[k] || k).join("/") || (c.civs || "無色");
+  const parts = [
+    orderLabel || "",
+    civStr,
+    c.card_type || "",
+    c.power ? `パワー ${c.power}` : "",
+    formatBreakers(c.breakers),
+    c.races && c.races.length ? c.races.join("/") : "",
+  ].filter(Boolean);
+  metaEl.textContent = parts.join(" / ");
+  textEl.style.color = "#e2e8f0";
+  textEl.textContent = c.text || "(能力テキストなし)";
+  showCardInViewer(c);
+}
+function openGraveModal(playerIdx) {
+  if (!currentState) return;
+  activeGravePlayer = playerIdx === 1 ? 1 : 0;
+  const p0Cards = (currentState.players[0] && currentState.players[0].graveyard) || [];
+  const p1Cards = (currentState.players[1] && currentState.players[1].graveyard) || [];
+  const cards = activeGravePlayer === 0 ? p0Cards : p1Cards;
+  document.getElementById("graveTabP0Cnt").textContent = String(p0Cards.length);
+  document.getElementById("graveTabP1Cnt").textContent = String(p1Cards.length);
+  document.getElementById("graveTabP0").classList.toggle("active", activeGravePlayer === 0);
+  document.getElementById("graveTabP1").classList.toggle("active", activeGravePlayer === 1);
+  document.getElementById("graveModalTitle").textContent =
+    activeGravePlayer === 0 ? `🪦 P1 (下) 墓地一覧 (${cards.length}枚)` : `🪦 P2 (上) 墓地一覧 (${cards.length}枚)`;
   const box = document.getElementById("graveModalCards");
   box.innerHTML = "";
   if (!cards || cards.length === 0) {
     box.innerHTML = `<span style="color:var(--muted);">墓地にカードはありません。</span>`;
+    showGravePreview(null, "");
   } else {
-    cards.forEach(c => box.appendChild(renderCardSlot(c, null)));
+    const reversed = cards.slice().reverse();
+    let selectedSlot = null;
+    const selectSlot = (slotEl, card, orderLabel) => {
+      if (selectedSlot) selectedSlot.classList.remove("grave-selected");
+      selectedSlot = slotEl;
+      slotEl.classList.add("grave-selected");
+      showGravePreview(card, orderLabel);
+    };
+    reversed.forEach((c, idx) => {
+      const orderLabel = idx === 0 ? "墓地トップ（最新）" : `上から${idx + 1}枚目`;
+      const slot = renderCardSlot(c, null);
+      slot.addEventListener("mouseenter", () => selectSlot(slot, c, orderLabel));
+      slot.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        selectSlot(slot, c, orderLabel);
+      });
+      box.appendChild(slot);
+      if (idx === 0) selectSlot(slot, c, orderLabel);
+    });
   }
   document.getElementById("graveModal").classList.add("open");
 }
@@ -1744,7 +2077,22 @@ function renderCardChoiceUI(st, legal, passAct) {
       btn.type = "button";
       btn.className = "choice-card-btn";
       btn.onclick = () => runStep(cand.action);
-      if (cardObj.hasCardData) {
+      if (cardObj.hiddenShield) {
+        const shieldVisual = document.createElement("div");
+        shieldVisual.className = "hidden-shield-choice";
+        const idxMatch = String(cand.label || "").match(/シールド(\d+)/);
+        const numTxt = idxMatch ? `#${idxMatch[1]}` : `#${(cand.index ?? 0) + 1}`;
+        shieldVisual.innerHTML = `<span class="hsc-icon">🛡️</span><span>${esc(numTxt)}</span>`;
+        btn.appendChild(shieldVisual);
+        const info = document.createElement("div");
+        info.className = "choice-card-info";
+        info.innerHTML = `
+          <div class="choice-card-title">${esc(cand.label || "裏向きシールド")}</div>
+          <div class="choice-card-meta">裏向きシールド（中身非公開）</div>
+          <div class="choice-card-text">ブレイクするまでカード内容は表示されません（上部「盾公開」ONで公開）</div>
+        `;
+        btn.appendChild(info);
+      } else if (cardObj.hasCardData) {
         btn.addEventListener("mouseenter", () => showCardInViewer(cardObj));
         btn.appendChild(renderCardSlot(cardObj, null));
         const info = document.createElement("div");
@@ -2015,6 +2363,8 @@ function renderState(st) {
     document.getElementById(`${prefix}BZCnt`).textContent = p.battle_zone.length;
     document.getElementById(`${prefix}GraveCnt`).textContent = p.graveyard_count;
     document.getElementById(`m-${prefix}GraveCnt`).textContent = p.graveyard_count;
+    const bGraveCnt = document.getElementById(`b-${prefix}GraveCnt`);
+    if (bGraveCnt) bGraveCnt.textContent = p.graveyard_count;
     const handEl = document.getElementById(`${prefix}Hand`);
     handEl.classList.toggle("active-hand", isActive);
     renderShields(`${prefix}ShieldRow`, p.shield_count, p.shields);
@@ -2711,14 +3061,26 @@ except ImportError:
     document.getElementById("btn-mobile-drawer").onclick = openDrawer;
     document.getElementById("btn-mobile-card").onclick = openDrawer;
     document.getElementById("btn-close-drawer").onclick = closeMobileDrawer;
-    const openP1Grave = () => { if (currentState) openGraveModal("🪦 P2 (上) 墓地一覧", currentState.players[1].graveyard); };
-    const openP0Grave = () => { if (currentState) openGraveModal("🪦 P1 (下) 墓地一覧", currentState.players[0].graveyard); };
+    const openP1Grave = () => { if (currentState) openGraveModal(1); };
+    const openP0Grave = () => { if (currentState) openGraveModal(0); };
     document.getElementById("p1GraveBtn").onclick = openP1Grave;
     document.getElementById("p0GraveBtn").onclick = openP0Grave;
     document.getElementById("m-p1GraveBtn").onclick = openP1Grave;
     document.getElementById("m-p0GraveBtn").onclick = openP0Grave;
+    const bP1GraveBtn = document.getElementById("b-p1GraveBtn");
+    const bP0GraveBtn = document.getElementById("b-p0GraveBtn");
+    if (bP1GraveBtn) bP1GraveBtn.onclick = openP1Grave;
+    if (bP0GraveBtn) bP0GraveBtn.onclick = openP0Grave;
+    document.getElementById("graveTabP0").onclick = () => openGraveModal(0);
+    document.getElementById("graveTabP1").onclick = () => openGraveModal(1);
     document.getElementById("closeGraveModal").onclick = () => {
       document.getElementById("graveModal").classList.remove("open");
+    };
+    document.getElementById("closeStackModal").onclick = () => {
+      document.getElementById("stackModal").classList.remove("open");
+    };
+    document.getElementById("btn-open-stack-modal").onclick = () => {
+      if (lastViewedStackCard) openStackModal(lastViewedStackCard, 0);
     };
     document.getElementById("btn-open-actions").onclick = openActionsModal;
     document.getElementById("closeActionsModal").onclick = () => {
@@ -2778,7 +3140,7 @@ except ImportError:
       const txt = (currentState?.event_log || []).join("\n");
       navigator.clipboard.writeText(txt);
     };
-    ["graveModal", "actionsModal", "injectModal", "deckModal"].forEach(id => {
+    ["graveModal", "stackModal", "actionsModal", "injectModal", "deckModal"].forEach(id => {
       const el = document.getElementById(id);
       el.addEventListener("click", (e) => { if (e.target === el) el.classList.remove("open"); });
     });
