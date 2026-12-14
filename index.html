@@ -1004,9 +1004,13 @@
         </label>
         <button id="btn-ai-step" class="btn-warn" style="white-space:nowrap;">🤖 AI 1手実行</button>
       </div>
-      <div class="ctrl-row" style="justify-content:space-between;">
-        <label>Seed:</label><input id="seed-input" type="number" value="42" style="width:62px;" />
-        <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;">
+      <div class="ctrl-row" style="justify-content:space-between;gap:4px;">
+        <label>Seed:</label><input id="seed-input" type="number" value="42" style="width:64px;" />
+        <button id="btn-rand-seed" type="button" title="ランダムSeedで新規対戦" style="padding:3px 6px;">🎲</button>
+        <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
+          <input id="chk-random-seed" type="checkbox" checked /> ランダム
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
           <input id="chk-shields" type="checkbox" checked /> 盾公開
         </label>
         <button id="btn-start" class="btn-primary" style="white-space:nowrap;">新規開始</button>
@@ -1384,6 +1388,7 @@ function initDropZones() {
 }
 function compactStatusPills(c) {
   const pills = [];
+  if (c.is_hyper_active) pills.push(`<span class="mini-st" style="background:#f59e0b;color:#111827;font-weight:700;">⚡Z/HYP</span>`);
   if (c.has_blocker) pills.push(`<span class="mini-st">BLK</span>`);
   for (const tag of (c.badges || [])) {
     if (tag.includes("ジャストダイバー")) pills.push(`<span class="mini-st jd">JD</span>`);
@@ -1702,8 +1707,11 @@ function renderState(st) {
     tab.textContent = dp === 0 ? "P1操作" : "P2操作";
     intBadge.style.display = (dp !== tp || st.phase === "BLOCK_DECLARE" || st.phase === "EFFECT_CHOICE") ? "inline-block" : "none";
   }
+  const effPhaseText = (st.phase === "ATTACK_DECLARE" && pendingAttackSlot !== null)
+    ? "⚔️ 攻撃対象選択"
+    : (PHASE_JP[st.phase] || st.phase);
   document.getElementById("phasePill").textContent =
-    `T${st.global_turn} (${tp === 0 ? "P1" : "P2"}) | ${PHASE_JP[st.phase] || st.phase}`;
+    `T${st.global_turn} (${tp === 0 ? "P1" : "P2"}) | ${effPhaseText}`;
   document.getElementById("enterPill").textContent = `登場: ${st.creatures_entered_this_turn}`;
   document.getElementById("trigPill").textContent = `待機: ${st.pending_triggers_count}`;
   const passArea = document.getElementById("quickPassArea");
@@ -1795,22 +1803,29 @@ function renderState(st) {
     } else if (pendingAttackSlot !== null) {
       showFab = true;
       const atkCard = dpPlayer.battle_zone[pendingAttackSlot];
+      const oppPlayer = st.players[1 - dp];
       const opts = attackByBz.get(pendingAttackSlot) || [];
       const playerOpt = opts.find(o => getActionTargetId(o) === null);
-      fab.innerHTML = `<span class="fab-label">攻撃: ${esc(atkCard?.name || "")}</span>`;
+      const creOpts = opts.filter(o => getActionTargetId(o) !== null);
+      fab.innerHTML = `<span class="fab-label">⚔️ 攻撃対象選択: ${esc(atkCard?.name || "")}</span>`;
       if (playerOpt) {
         const b = document.createElement("button");
         b.className = "btn-warn";
-        b.textContent = "プレイヤーへ攻撃";
+        b.textContent = `🛡️ 相手プレイヤーへ攻撃（打点:${atkCard?.breakers || 1}）`;
         b.onclick = () => runStep(playerOpt.action);
         fab.appendChild(b);
       }
-      const hint = document.createElement("span");
-      hint.style.cssText = "font-size:10.5px;color:#fca5a5;";
-      hint.textContent = "赤枠タップでクリーチャー攻撃";
-      fab.appendChild(hint);
+      for (const co of creOpts) {
+        const tid = getActionTargetId(co);
+        const tgt = (oppPlayer?.battle_zone || []).find(x => String(x.instance_id) === tid);
+        const b = document.createElement("button");
+        b.className = "btn-danger";
+        b.textContent = tgt ? `💥 ${tgt.name} (P:${tgt.power})` : co.label;
+        b.onclick = () => runStep(co.action);
+        fab.appendChild(b);
+      }
       const cancel = document.createElement("button");
-      cancel.textContent = "解除";
+      cancel.textContent = "キャンセル";
       cancel.onclick = () => { pendingAttackSlot = null; renderState(currentState); };
       fab.appendChild(cancel);
     } else if (st.phase === "BLOCK_DECLARE") {
@@ -1888,6 +1903,17 @@ function renderState(st) {
     const handEl = document.getElementById(`${prefix}Hand`);
     handEl.classList.toggle("active-hand", isActive);
     renderShields(`${prefix}ShieldRow`, p.shield_count, p.shields);
+    const shRowEl = document.getElementById(`${prefix}ShieldRow`);
+    const pAtkOpt = (isOppOfActive && pendingAttackSlot !== null)
+      ? (attackByBz.get(pendingAttackSlot) || []).find(o => getActionTargetId(o) === null)
+      : null;
+    if (shRowEl) {
+      shRowEl.style.outline = pAtkOpt ? "2px solid #f59e0b" : "";
+      shRowEl.style.borderRadius = pAtkOpt ? "6px" : "";
+      shRowEl.style.cursor = pAtkOpt ? "pointer" : "";
+      shRowEl.title = pAtkOpt ? "タップして相手プレイヤーへ攻撃" : "";
+      shRowEl.onclick = pAtkOpt ? () => runStep(pAtkOpt.action) : null;
+    }
     renderStrip(`${prefix}Mana`, p.mana_zone);
     renderStrip(`${prefix}BZ`, p.battle_zone, (c, idx) => {
       const cid = String(c.instance_id ?? "");
@@ -1934,24 +1960,15 @@ function renderState(st) {
           playerAction: pOpt ? pOpt.action : null,
           targetMap: tMap,
         };
-        if (opts.length === 1) {
-          return {
-            bzPid: pid, isBZ: true,
-            className: "clickable attackable",
-            hint: `${opts[0].label}（ドラッグでも攻撃可）`,
-            dragPayload,
-            onClick: () => runStep(opts[0].action),
-          };
-        }
         return {
           bzPid: pid, isBZ: true,
           className: isSel ? "clickable selected" : "clickable attackable",
-          hint: isSel ? "再タップでプレイヤー攻撃 / 赤枠でクリーチャー攻撃" : "タップして攻撃先を選択",
+          hint: isSel ? "攻撃対象選択中（再タップでキャンセル）" : "タップして攻撃対象を選択（ドラッグでも直接攻撃可）",
           dragPayload,
           onClick: () => {
             if (isSel) {
-              if (pOpt) runStep(pOpt.action);
-              else { pendingAttackSlot = null; renderState(currentState); }
+              pendingAttackSlot = null;
+              renderState(currentState);
             } else {
               pendingAttackSlot = idx;
               renderState(currentState);
@@ -2225,14 +2242,23 @@ function scheduleAiTurnIfNeeded(st) {
     runAiStep();
   }, 280);
 }
-function startGame() {
+function rollRandomSeed() {
+  const v = Math.floor(Math.random() * 900000) + 100000;
+  const inp = document.getElementById("seed-input");
+  if (inp) inp.value = String(v);
+  return v;
+}
+function startGame(forceRandom = false) {
   pendingHandSlot = null;
   pendingAttackSlot = null;
   closeMobileDrawer();
   const p0 = document.getElementById("p0-deck").value;
   const p1 = document.getElementById("p1-deck").value;
   const sc = document.getElementById("scenario-select").value;
-  const seed = parseInt(document.getElementById("seed-input").value || "42", 10);
+  const useRandom = forceRandom || Boolean(document.getElementById("chk-random-seed")?.checked);
+  const seed = useRandom
+    ? rollRandomSeed()
+    : parseInt(document.getElementById("seed-input").value || "42", 10);
   if (sc === "normal" && (p0 === "__custom_0__" || p1 === "__custom_1__")) {
     const spec0 = p0 === "__custom_0__" ? CUSTOM_DECKS[0] : p0;
     const spec1 = p1 === "__custom_1__" ? CUSTOM_DECKS[1] : p1;
@@ -2561,7 +2587,12 @@ from py_bridge import (
     };
     document.getElementById("db-btn-save").onclick = () => saveCustomDeck(false);
     document.getElementById("db-btn-save-start").onclick = () => saveCustomDeck(true);
-    document.getElementById("btn-start").onclick = startGame;
+    document.getElementById("btn-start").onclick = () => startGame(false);
+    document.getElementById("btn-rand-seed").onclick = () => startGame(true);
+    document.getElementById("seed-input").addEventListener("input", () => {
+      const chk = document.getElementById("chk-random-seed");
+      if (chk) chk.checked = false;
+    });
     document.getElementById("btn-undo").onclick = runUndo;
     document.getElementById("chk-shields").onchange = () => {
       const raw = pyodide.globals.get("get_hotseat_state_json")(revealShields());
