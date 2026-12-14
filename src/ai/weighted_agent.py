@@ -85,6 +85,8 @@ class WeightedBattleAgent:
                                 all_immune = False
                                 break
                     return (0.5 if all_immune else -0.8, '対象選択見送り')
+                if pc.choice_kind == 'SELECT_MANA':
+                    return (-5.0, 'マナ支払い継続')
                 if pc.effect_id == 'GOLGY_OGER_MANA_RECOVER':
                     return (0.4 if len(me.mana_zone) <= 4 else -0.2, 'マナ温存')
                 return (-0.5, 'カード回収見送り')
@@ -162,6 +164,17 @@ class WeightedBattleAgent:
             return (score, 'ブロッカー防御')
         if kind in ('CHOOSE_CARD', 'TARGET_EFFECT'):
             pc = st.pending_choice
+            if pc is not None and pc.choice_kind == 'SELECT_MANA':
+                idx = act.get('index')
+                cand = pc.candidates[idx] if isinstance(idx, int) and 0 <= idx < len(pc.candidates) else None
+                if cand is None:
+                    return (0.0, 'マナ選択')
+                score = 1.0
+                if not cand.card_def.is_multicolor():
+                    score += 0.3
+                if me.is_mana_face_down(cand):
+                    score += 0.2
+                return (score, f'マナ支払い({cand.name})')
             if pc is not None and str(pc.meta.get('interrupt_type', '')) == 'NEO_EVO_TARGET':
                 idx = act.get('index')
                 tid = act.get('target_instance_id')

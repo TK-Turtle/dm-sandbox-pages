@@ -78,7 +78,7 @@ def _filter_opp_creatures(opp: PlayerZoneState, *, global_turn: int, max_power: 
         if not element_target and (not s.is_creature):
             continue
         if not ignore_untargetable:
-            if s.has_just_diver(global_turn) or get_compiled_spec(s.top_card.card_def).untargetable:
+            if engine is not None and engine._is_untargetable(opp, s):
                 continue
             if source_cost is not None and 'ssx_cost_protection' in s.effective_super_soul_x() and (source_cost < s.top_card.card_def.cost):
                 continue
@@ -103,19 +103,29 @@ def _filter_opp_creatures(opp: PlayerZoneState, *, global_turn: int, max_power: 
         res.append(s)
     return res
 
-def _apply_target_opp_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, target: ElementStack, op: str, source_name: str, *, untap_lock: str='') -> None:
+def _collect_scoped_targets(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, action: EffectAction, *, untapped_only: bool=False, ignore_untargetable_all: bool=False) -> list[ElementStack]:
     st = engine.state
-    if me.player_id != opp.player_id and op in ('DESTROY_OPP', 'TAP_OPP', 'FREEZE_OPP', 'SEND_TO_ABYSS', 'ADD_SEAL_OPP'):
+    scope = getattr(action, 'target_scope', 'OPP')
+    targets: list[ElementStack] = []
+    if scope in ('OPP', 'ANY'):
+        targets.extend(_filter_opp_creatures(opp, global_turn=st.global_turn, max_power=action.max_power, max_cost=action.max_cost, untapped_only=untapped_only, tapped_only=action.tapped_only, element_target=action.element_target, non_evo_only=action.non_evo_only, civ_filter=action.civ_filter, race_filter=action.race_filter, ignore_untargetable=ignore_untargetable_all, engine=engine))
+    if scope in ('SELF', 'ANY'):
+        targets.extend(_filter_opp_creatures(me, global_turn=st.global_turn, max_power=action.max_power, max_cost=action.max_cost, untapped_only=untapped_only, tapped_only=action.tapped_only, element_target=action.element_target, non_evo_only=action.non_evo_only, civ_filter=action.civ_filter, race_filter=action.race_filter, ignore_untargetable=True, engine=engine))
+    return targets
+
+def _apply_target_opp_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZoneState, target: ElementStack, op: str, source_name: str, *, untap_lock: str='', is_targeted: bool=True) -> None:
+    st = engine.state
+    if is_targeted and me.player_id != opp.player_id and (op in ('DESTROY_OPP', 'TAP_OPP', 'FREEZE_OPP', 'SEND_TO_ABYSS', 'ADD_SEAL_OPP')):
         engine._notify_creature_targeted_by_opp(opp, target)
     if op == 'DESTROY_OPP':
         engine._destroy_stack(opp, target)
         st.event_log.append(f'  -> {source_name}効果: 《{target.top_card.name}》を破壊')
     elif op == 'BOUNCE_OPP':
-        engine._remove_specific_opp_element(me, opp, target, 'hand', f'{source_name}効果')
+        engine._remove_specific_opp_element(me, opp, target, 'hand', f'{source_name}効果', is_targeted=is_targeted)
     elif op == 'SEND_OPP_TO_MANA':
-        engine._remove_specific_opp_element(me, opp, target, 'mana', f'{source_name}効果')
+        engine._remove_specific_opp_element(me, opp, target, 'mana', f'{source_name}効果', is_targeted=is_targeted)
     elif op == 'SHIELDIZE_OPP':
-        engine._remove_specific_opp_element(me, opp, target, 'shield', f'{source_name}効果')
+        engine._remove_specific_opp_element(me, opp, target, 'shield', f'{source_name}効果', is_targeted=is_targeted)
     elif op == 'TAP_OPP':
         engine._set_stack_tapped(opp, target, True)
         if untap_lock == 'UNTIL_MY_NEXT_TURN':
@@ -368,12 +378,14 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             st.event_log.append(f'  -> {source_name}効果: 自軍{granted}体にスピードアタッカー付与')
         return granted > 0
     if op == 'POWER_MINUS_OPP':
-        creatures = _filter_opp_creatures(opp, global_turn=st.global_turn)
+        creatures = _collect_scoped_targets(engine, me, opp, action)
         if not creatures:
             return False
         killable = [s for s in creatures if s.effective_power() - action.amount <= 0]
         target = max(killable, key=lambda s: s.effective_power()) if killable else max(creatures, key=lambda s: s.effective_power())
-        engine._notify_creature_targeted_by_opp(opp, target)
+        tgt_owner = opp if target in opp.battle_zone else me
+        if tgt_owner.player_id != me.player_id:
+            engine._notify_creature_targeted_by_opp(tgt_owner, target)
         target.power_mod_turn -= action.amount
         st.event_log.append(f'  -> {source_name}効果: 《{target.top_card.name}》のパワーを-{action.amount}')
         if action.zero_kill:
@@ -438,7 +450,10 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
         used = 0
         for o_s in others[:max(1, action.count)]:
             o_sp = get_compiled_spec(o_s.top_card.card_def)
-            sub_acts = [a for a in o_sp.actions if a.trigger == 'ON_PLAY' and a.op != 'J_BIG']
+            cand_acts = list(o_sp.actions)
+            if o_sp.hyper_actions and o_s.is_hyper_active(me.turn_count, st.global_turn):
+                cand_acts.extend(o_sp.hyper_actions)
+            sub_acts = [a for a in cand_acts if a.trigger == 'ON_PLAY' and a.op != 'J_BIG']
             if sub_acts:
                 st.event_log.append(f'  -> Jビッグ({source_name}): 《{o_s.top_card.name}》のCIP能力を発動')
                 _execute_action_list(engine, me, o_s.top_card.name, sub_acts, o_s, source_card=o_s.top_card, allow_interactive=False, return_phase=st.phase)
@@ -493,12 +508,13 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             st.event_log.append(f'  -> {source_name}効果: 手札{moved}枚をシールド化した')
         return moved > 0
     if op == 'DECK_BOTTOM_OPP':
-        targets = _filter_opp_creatures(opp, max_cost=action.max_cost, global_turn=st.global_turn)
+        targets = _collect_scoped_targets(engine, me, opp, action)
         if not targets:
             return False
         moved = 0
         for t in targets[:max(1, action.count)]:
-            engine._remove_specific_opp_element(me, opp, t, 'deck_bottom', source_name)
+            tgt_owner = opp if t in opp.battle_zone else me
+            engine._remove_specific_opp_element(me, tgt_owner, t, 'deck_bottom', source_name)
             moved += 1
         return moved > 0
     if op == 'GRANT_LEAVE_IMMUNITY_SELF':
@@ -576,13 +592,14 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
         st.event_log.append(f"  -> パワー・ガチンコ・ジャッジ({source_name}): 《{my_c.name}》({my_c.card_def.power}) vs 《{opp_c.name}》({opp_c.card_def.power}) -> {('勝利' if won else '敗北')}")
         return won
     if op == 'POWER_MINUS_PER_GRAVE':
-        targets = _filter_opp_creatures(opp, global_turn=st.global_turn)
+        targets = _filter_opp_creatures(opp, global_turn=st.global_turn, engine=engine)
         if not targets:
             return False
         delta = max(1, action.amount or 1000) * len(me.graveyard)
         if delta <= 0:
             return False
         tgt = max(targets, key=lambda s: s.effective_power())
+        engine._notify_creature_targeted_by_opp(opp, tgt)
         tgt.power_mod_turn -= delta
         st.event_log.append(f'  -> {source_name}効果: 《{tgt.top_card.name}》のパワー-{delta}（墓地{len(me.graveyard)}枚）')
         engine._check_state_based_actions()
@@ -814,17 +831,18 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
                 engine._deploy_creature_with_neo_choice(me, source_card, from_zone='HAND', log_prefix=source_name)
                 return True
             if source_card in me.shields:
-                me.shields.remove(source_card)
-                me.face_up_shield_uids.discard(source_card.uid)
-                engine._unlock_z_rush_on_shield_leave(me)
-                st.event_log.append(f'  -> {source_name}効果: シールドから召喚')
-                engine._deploy_creature_with_neo_choice(me, source_card, from_zone='SHIELD', log_prefix=source_name)
-                return True
+                sh_idx = me.shields.index(source_card)
+                popped = engine._pop_shield_card(me, sh_idx, to_hand=False, allow_st=False)
+                if popped is not None:
+                    st.event_log.append(f'  -> {source_name}効果: シールドから召喚')
+                    engine._deploy_creature_with_neo_choice(me, popped, from_zone='SHIELD', log_prefix=source_name)
+                    return True
         return False
     if op == 'COPY_CREATURE_OR_CIP':
-        opp_cr = [s for s in opp.battle_zone if s.is_creature and (not s.is_sealed)]
+        opp_cr = [s for s in opp.battle_zone if s.is_creature and (not s.is_sealed) and (not engine._is_untargetable(opp, s))]
         if source_stack is not None and opp_cr:
             best_opp = max(opp_cr, key=lambda s: engine._stack_effective_power(opp, s))
+            engine._notify_creature_targeted_by_opp(opp, best_opp)
             target_pw = engine._stack_effective_power(opp, best_opp)
             cur_pw = engine._stack_effective_power(me, source_stack)
             if target_pw > cur_pw:
@@ -971,8 +989,9 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             if sc is not None:
                 sc.tapped = False
                 if sc.card_def.card_type == CardType.CREATURE and len(me.battle_zone) < MAX_BZ_SLOTS:
-                    engine._enter_battle_zone(me, sc, from_zone='SHIELD')
-                    played += 1
+                    stk, _opened = engine._deploy_creature_with_neo_choice(me, sc, from_zone='SHIELD', log_prefix=source_name, paid_mana=False)
+                    if stk is not None:
+                        played += 1
                 else:
                     me.graveyard.append(sc)
         st.event_log.append(f'  -> {source_name}効果: シールドを墓地に置きクリーチャー{played}体を出した')
@@ -1183,13 +1202,14 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_ALLOW_SUMMON_GM', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f"このターン墓地またはマナから召喚可能にするクリーチャーを1体選んでください{('（任意）' if is_opt else '')}", candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=[f"[召喚許可] {c.name}（{('墓地' if c in me.graveyard else 'マナ')} / コスト{c.card_def.cost}）" for c in cands], allow_pass=is_opt, pass_label='選ばない', return_phase=return_phase, meta=base_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
             return True
         if op == 'POWER_MINUS_OPP_UNTAPPED_BY_GRAVE':
-            targets = [s for s in opp.battle_zone if engine._is_stack_creature(opp, s) and (not s.is_sealed) and (not s.tapped) and (not s.has_just_diver(st.global_turn))]
+            targets = [s for s in opp.battle_zone if engine._is_stack_creature(opp, s) and (not s.is_sealed) and (not s.tapped) and (not engine._is_untargetable(opp, s))]
             minus_amt = action.amount * len(me.graveyard)
             if not targets or minus_amt <= 0:
                 prev_succeeded = False
                 continue
             if not allow_interactive:
                 best = max(targets, key=lambda s: engine._stack_effective_power(opp, s))
+                engine._notify_creature_targeted_by_opp(opp, best)
                 best.power_mod_turn -= minus_amt
                 st.event_log.append(f'  -> {source_name}効果: 相手の《{best.top_card.name}》のパワー-{minus_amt}（墓地{len(me.graveyard)}枚）')
                 engine._check_state_based_actions()
@@ -1217,22 +1237,17 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             return True
         if op in ('DESTROY_OPP', 'BOUNCE_OPP', 'SEND_OPP_TO_MANA', 'SHIELDIZE_OPP', 'TAP_OPP', 'FREEZE_OPP', 'SEND_TO_ABYSS', 'ADD_SEAL_OPP'):
             if action.target_all or (op in ('TAP_OPP', 'FREEZE_OPP') and action.count >= 5):
-                all_opp = _filter_opp_creatures(opp, global_turn=st.global_turn, max_power=action.max_power, max_cost=action.max_cost, tapped_only=action.tapped_only, element_target=action.element_target, non_evo_only=action.non_evo_only, civ_filter=action.civ_filter, race_filter=action.race_filter, ignore_untargetable=True, engine=engine)
-                for s in list(all_opp):
-                    if s in opp.battle_zone:
-                        _apply_target_opp_op(engine, me, opp, s, op, source_name, untap_lock=action.untap_lock)
-                prev_succeeded = bool(all_opp)
+                all_targets = _collect_scoped_targets(engine, me, opp, action, ignore_untargetable_all=True)
+                for s in list(all_targets):
+                    tgt_owner = opp if s in opp.battle_zone else me if s in me.battle_zone else None
+                    if tgt_owner is not None:
+                        _apply_target_opp_op(engine, me, tgt_owner, s, op, source_name, untap_lock=action.untap_lock, is_targeted=False)
+                prev_succeeded = bool(all_targets)
                 continue
-            if op == 'TAP_OPP':
-                if action.untap_lock:
-                    targets = _filter_opp_creatures(opp, global_turn=st.global_turn, max_power=action.max_power, max_cost=action.max_cost, element_target=action.element_target, non_evo_only=action.non_evo_only, civ_filter=action.civ_filter, race_filter=action.race_filter, engine=engine)
-                else:
-                    targets = _filter_opp_creatures(opp, global_turn=st.global_turn, max_power=action.max_power, max_cost=action.max_cost, untapped_only=True, element_target=action.element_target, non_evo_only=action.non_evo_only, civ_filter=action.civ_filter, race_filter=action.race_filter, engine=engine) or _filter_opp_creatures(opp, global_turn=st.global_turn, max_power=action.max_power, max_cost=action.max_cost, element_target=action.element_target, non_evo_only=action.non_evo_only, civ_filter=action.civ_filter, race_filter=action.race_filter, engine=engine)
+            if op == 'TAP_OPP' and (not action.untap_lock):
+                targets = _collect_scoped_targets(engine, me, opp, action, untapped_only=True) or _collect_scoped_targets(engine, me, opp, action)
             else:
-                targets = _filter_opp_creatures(opp, global_turn=st.global_turn, max_power=action.max_power, max_cost=action.max_cost, tapped_only=action.tapped_only, element_target=action.element_target, non_evo_only=action.non_evo_only, civ_filter=action.civ_filter, race_filter=action.race_filter, engine=engine)
-                if action.any_player_target:
-                    my_targets = _filter_opp_creatures(me, global_turn=st.global_turn, max_power=action.max_power, max_cost=action.max_cost, tapped_only=action.tapped_only, element_target=action.element_target, non_evo_only=action.non_evo_only, civ_filter=action.civ_filter, race_filter=action.race_filter, ignore_untargetable=True, engine=engine)
-                    targets = targets + my_targets
+                targets = _collect_scoped_targets(engine, me, opp, action)
             if not targets:
                 prev_succeeded = False
                 continue
@@ -1248,13 +1263,17 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             op_jp_map = {'DESTROY_OPP': '破壊', 'BOUNCE_OPP': 'バウンス', 'SEND_OPP_TO_MANA': 'マナ送り', 'SHIELDIZE_OPP': 'シールド化', 'TAP_OPP': 'タップ', 'FREEZE_OPP': '攻撃・ブロック不可付与', 'SEND_TO_ABYSS': '深淵送り', 'ADD_SEAL_OPP': '封印付与'}
             op_jp = op_jp_map[op]
             noun_jp = 'エレメントを1つ' if action.element_target else 'クリーチャーを1体'
-            if action.any_player_target:
+            scope = getattr(action, 'target_scope', 'OPP')
+            if scope == 'ANY':
                 prompt_str = f'{op_jp}する{noun_jp}選んでください（自分・相手どちらでも可）'
                 cand_labels = [f"[{op_jp}/{('相手' if s in opp.battle_zone else '自分')}] {s.top_card.name}（コスト:{s.top_card.card_def.cost}/P:{engine._stack_effective_power(opp if s in opp.battle_zone else me, s)}）" for s in targets]
+            elif scope == 'SELF':
+                prompt_str = f'{op_jp}する自分の{noun_jp}選んでください'
+                cand_labels = [f'[{op_jp}/自分] {s.top_card.name}（P:{engine._stack_effective_power(me, s)}）' for s in targets]
             else:
                 prompt_str = f'{op_jp}する相手の{noun_jp}選んでください'
                 cand_labels = [f'[{op_jp}] {s.top_card.name}（P:{engine._stack_effective_power(opp, s)}）' for s in targets]
-            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_TARGET_OPP', choice_kind='TARGET_CREATURE', source_card_name=source_name, prompt=prompt_str, candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], candidate_labels=cand_labels, allow_pass=is_opt, pass_label=f'{op_jp}しない', return_phase=return_phase, meta={**base_meta, 'untap_lock': action.untap_lock, 'opp_chooses': action.opp_chooses, 'any_player_target': action.any_player_target}, owner_id=opp.player_id if action.opp_chooses else me.player_id, return_decision_player=return_decision_player))
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_TARGET_OPP', choice_kind='TARGET_CREATURE', source_card_name=source_name, prompt=prompt_str, candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], candidate_labels=cand_labels, allow_pass=is_opt, pass_label=f'{op_jp}しない', return_phase=return_phase, meta={**base_meta, 'untap_lock': action.untap_lock, 'opp_chooses': action.opp_chooses, 'target_scope': scope}, owner_id=opp.player_id if action.opp_chooses else me.player_id, return_decision_player=return_decision_player))
             return True
         if op == 'BATTLE_SELF_AND_OPP':
             my_c = [s for s in me.battle_zone if s.is_creature and (not s.is_sealed)]
@@ -1501,11 +1520,19 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
             prev_succeeded = False
         else:
             tid = pc.target_instance_ids[act['index']]
-            target = opp.find_stack(tid) if tid is not None else None
-            tgt_owner = opp
-            if target is None and pc.meta.get('any_player_target') and (tid is not None):
-                target = me.find_stack(tid)
+            scope = pc.meta.get('target_scope', 'OPP')
+            if scope == 'SELF':
+                target = me.find_stack(tid) if tid is not None else None
                 tgt_owner = me
+            elif scope == 'ANY':
+                target = opp.find_stack(tid) if tid is not None else None
+                tgt_owner = opp
+                if target is None and tid is not None:
+                    target = me.find_stack(tid)
+                    tgt_owner = me
+            else:
+                target = opp.find_stack(tid) if tid is not None else None
+                tgt_owner = opp
             if target is not None:
                 _apply_target_opp_op(engine, me, tgt_owner, target, str(pc.meta.get('op', 'DESTROY_OPP')), pc.source_card_name, untap_lock=str(pc.meta.get('untap_lock', '')))
                 prev_succeeded = True

@@ -10,6 +10,7 @@ from src.engine.models import CardDef, CardInstance, CardType, Civ, ElementStack
 from src.engine.state import load_card_catalog
 _ENGINE: BattleEngine | None = None
 _HISTORY: list[Any] = []
+_MANUAL_MANA_PLAYERS: set[int] = {0}
 _NEXT_INJECT_UID = 90000
 _CATALOG_CACHE: dict[str, CardDef] | None = None
 _POOL2B_CACHE: dict[str, CardDef] | None = None
@@ -34,6 +35,17 @@ def _get_decks() -> dict[str, Any]:
         raw = json.loads(data_path.read_text(encoding='utf-8'))
         _DECKS_CACHE = raw.get('decks', {})
     return _DECKS_CACHE
+
+def set_manual_mana_players_json(players_json: str) -> str:
+    global _MANUAL_MANA_PLAYERS
+    try:
+        raw = json.loads(players_json) if isinstance(players_json, str) else players_json
+        _MANUAL_MANA_PLAYERS = {int(x) for x in raw or []}
+        if _ENGINE is not None:
+            _ENGINE.set_manual_mana_players(_MANUAL_MANA_PLAYERS)
+        return json.dumps({'ok': True, 'manual_mana_players': sorted(_MANUAL_MANA_PLAYERS)}, ensure_ascii=False)
+    except Exception as exc:
+        return json.dumps({'ok': False, 'error': str(exc)}, ensure_ascii=False)
 
 def list_decks_json() -> str:
     decks = _get_decks()
@@ -88,7 +100,7 @@ def _mk_test_card(cid: str, name: str, text: str='', *, card_type: CardType=Card
 
 def _setup_scenario(scenario: str, p0_deck: str, p1_deck: str, seed: int, first_player: int=0) -> BattleEngine:
     fp = 1 if scenario == 'normal' and int(first_player) == 1 else 0
-    eng = BattleEngine(human_deck_id=p0_deck, ai_deck_id=p1_deck, seed=seed, first_player=fp)
+    eng = BattleEngine(human_deck_id=p0_deck, ai_deck_id=p1_deck, seed=seed, first_player=fp, manual_mana_players=_MANUAL_MANA_PLAYERS)
     eng.state.players[0].name = 'P1 (先攻)' if fp == 0 else 'P1 (後攻)'
     eng.state.players[1].name = 'P2 (後攻)' if fp == 0 else 'P2 (先攻)'
     if scenario == 'normal':
@@ -256,8 +268,8 @@ def _serialize_hotseat_stack(engine: BattleEngine, s: ElementStack, slot: int, o
     dto['dsl_tags'] = spec.effect_tags()
     return dto
 
-def _serialize_hotseat_card(engine: BattleEngine, c: CardInstance, slot: int, include_tapped: bool=False) -> dict[str, Any]:
-    dto = engine._serialize_card(c, slot=slot, include_tapped=include_tapped)
+def _serialize_hotseat_card(engine: BattleEngine, c: CardInstance, slot: int, include_tapped: bool=False, face_down: bool | None=None) -> dict[str, Any]:
+    dto = engine._serialize_card(c, slot=slot, include_tapped=include_tapped, face_down=face_down)
     spec = compile_card_effect_spec(c.card_def.name, c.card_def.card_type.value, c.card_def.text or '')
     dto['dsl_tags'] = spec.effect_tags()
     return dto
@@ -269,7 +281,7 @@ def get_hotseat_state_json(reveal_shields: bool=True) -> str:
     dp = st.decision_player
     players_dto = []
     for p in st.players:
-        players_dto.append({'player_id': p.player_id, 'name': p.name, 'deck_id': p.deck_id, 'turn_count': p.turn_count, 'deck_count': len(p.deck), 'shield_count': len(p.shields), 'shields': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.shields)] if reveal_shields else [], 'hand_count': len(p.hand), 'hand': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.hand)], 'mana_zone': [_serialize_hotseat_card(_ENGINE, c, slot=i, include_tapped=True) for i, c in enumerate(p.mana_zone)], 'battle_zone': [_serialize_hotseat_stack(_ENGINE, s, slot=j, owner=p) for j, s in enumerate(p.battle_zone)], 'graveyard': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.graveyard)], 'graveyard_count': len(p.graveyard), 'abyss_count': len(p.abyss_zone), 'abyss_zone': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.abyss_zone)], 'face_up_shield_uids': list(p.face_up_shield_uids), 'mana_civs': format_civs(p.mana_civs(), True), 'untapped_mana': p.untapped_mana_count(), 'total_mana': len(p.mana_zone)})
+        players_dto.append({'player_id': p.player_id, 'name': p.name, 'deck_id': p.deck_id, 'turn_count': p.turn_count, 'deck_count': len(p.deck), 'shield_count': len(p.shields), 'shields': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.shields)] if reveal_shields else [], 'hand_count': len(p.hand), 'hand': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.hand)], 'mana_zone': [_serialize_hotseat_card(_ENGINE, c, slot=i, include_tapped=True, face_down=p.is_mana_face_down(c)) for i, c in enumerate(p.mana_zone)], 'battle_zone': [_serialize_hotseat_stack(_ENGINE, s, slot=j, owner=p) for j, s in enumerate(p.battle_zone)], 'graveyard': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.graveyard)], 'graveyard_count': len(p.graveyard), 'abyss_count': len(p.abyss_zone), 'abyss_zone': [_serialize_hotseat_card(_ENGINE, c, slot=i) for i, c in enumerate(p.abyss_zone)], 'face_up_shield_uids': list(p.face_up_shield_uids), 'mana_civs': format_civs(p.mana_civs(), True), 'untapped_mana': p.untapped_mana_count(), 'total_mana': len(p.mana_zone)})
     pc_dto = _ENGINE._serialize_pending_choice(viewer_player=dp)
     if pc_dto is not None and st.pending_choice is not None:
         pc_dto['effect_id'] = st.pending_choice.effect_id
@@ -381,7 +393,7 @@ def new_custom_game_json(p0_spec_json: str, p1_spec_json: str, seed: int=42, rev
         fp = 1 if int(first_player) == 1 else 0
         p0_lbl = 'P1 (先攻)' if fp == 0 else 'P1 (後攻)'
         p1_lbl = 'P2 (後攻)' if fp == 0 else 'P2 (先攻)'
-        eng = BattleEngine.from_card_defs(p0_cards, p1_cards, seed=int(seed), p0_name=p0_lbl, p1_name=p1_lbl, first_player=fp)
+        eng = BattleEngine.from_card_defs(p0_cards, p1_cards, seed=int(seed), p0_name=p0_lbl, p1_name=p1_lbl, first_player=fp, manual_mana_players=_MANUAL_MANA_PLAYERS)
         _ENGINE = eng
         _HISTORY = []
         return get_hotseat_state_json(reveal_shields=reveal_shields)
