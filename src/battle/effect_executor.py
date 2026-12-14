@@ -119,6 +119,42 @@ def _can_play_non_creature_from_grave(engine: BattleEngine, me: PlayerZoneState,
         return (len(me.battle_zone) < MAX_BZ_SLOTS, False)
     return (False, False)
 
+def _find_pure_evo_targets(engine: BattleEngine, owner: PlayerZoneState, card_def: CardDef) -> list[ElementStack]:
+    return [s for s in owner.battle_zone if not s.is_sealed and s.can_be_evolved_on(card_def, is_creature_override=engine._is_stack_creature(owner, s))]
+
+def _deploy_creature_with_evo_or_neo_choice(engine: BattleEngine, owner: PlayerZoneState, card: CardInstance, *, from_zone: str='HAND', tapped: bool=False, from_ninja_strike: bool=False, grant_sa: bool=False, return_to_deck_bottom_eot: bool=False, allow_final_revolution: bool=False, from_ddd: bool=False, enqueue_on_play: bool=True, is_st_plus: bool=False, allow_interactive: bool=True, return_phase: str | None=None, return_decision_player: int | None=None, resume_meta: dict[str, Any] | None=None, log_prefix: str='', paid_mana: bool | None=None) -> tuple[ElementStack | None, bool]:
+    st = engine.state
+    if card.card_def.is_pure_evolution():
+        bases = _find_pure_evo_targets(engine, owner, card.card_def)
+        if not bases:
+            st.event_log.append(f'  -> {card.name}: 進化元がいないため出せない')
+            return (None, False)
+        if len(bases) == 1 or not allow_interactive:
+            stack = engine._enter_battle_zone(owner, card, evo_target=bases[0], tapped=tapped, from_ninja_strike=from_ninja_strike, from_zone=from_zone, skip_replacement=True, paid_mana=paid_mana)
+            engine._finalize_deployed_creature(owner, card, stack, grant_sa=grant_sa, return_to_deck_bottom_eot=return_to_deck_bottom_eot, allow_final_revolution=allow_final_revolution, from_ddd=from_ddd, enqueue_on_play=enqueue_on_play, is_st_plus=is_st_plus)
+            return (stack, False)
+        ret_ph = return_phase or (st.phase if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else st.return_phase)
+        ret_dp = return_decision_player if return_decision_player is not None else st.decision_player
+        meta: dict[str, Any] = dict(resume_meta or {})
+        meta.update({'pure_evo_from_zone': from_zone, 'pure_evo_tapped': bool(tapped), 'pure_evo_from_ninja_strike': bool(from_ninja_strike), 'pure_evo_grant_sa': bool(grant_sa), 'pure_evo_return_eot': bool(return_to_deck_bottom_eot), 'pure_evo_allow_fr': bool(allow_final_revolution), 'pure_evo_from_ddd': bool(from_ddd), 'pure_evo_enqueue_on_play': bool(enqueue_on_play), 'pure_evo_is_st_plus': bool(is_st_plus), 'pure_evo_paid_mana': paid_mana})
+        labels = [f'[進化] {card.name} → {s.top_card.name}の上（P:{engine._stack_effective_power(owner, s)}, 構成:{s.total_cards}枚）' for s in bases]
+        engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_PURE_EVO_TARGET', choice_kind='TARGET_CREATURE', source_card_name=log_prefix or card.name, prompt=f'進化元選択: 《{card.name}》を進化させるクリーチャーを選んでください', candidates=[s.top_card for s in bases], target_instance_ids=[s.instance_id for s in bases], candidate_labels=labels, allow_pass=False, return_phase=ret_ph, pool=[card], meta=meta, owner_id=owner.player_id, return_decision_player=ret_dp))
+        return (None, True)
+    return engine._deploy_creature_with_neo_choice(owner, card, from_zone=from_zone, tapped=tapped, from_ninja_strike=from_ninja_strike, grant_sa=grant_sa, return_to_deck_bottom_eot=return_to_deck_bottom_eot, allow_final_revolution=allow_final_revolution, from_ddd=from_ddd, enqueue_on_play=enqueue_on_play, is_st_plus=is_st_plus, return_phase=return_phase, return_decision_player=return_decision_player, resume_meta=resume_meta, log_prefix=log_prefix, paid_mana=paid_mana)
+
+def _open_deck_bottom_order_choice(engine: BattleEngine, me: PlayerZoneState, source_name: str, cards: list[CardInstance], *, return_phase: str, return_decision_player: int | None, resume_meta: dict[str, Any] | None=None, allow_interactive: bool=True, prev_succeeded: bool=True, bottom_any_order: bool=False) -> bool:
+    if not cards:
+        return False
+    if not bottom_any_order or len(cards) == 1 or (not allow_interactive):
+        for c in cards:
+            c.tapped = False
+            me.deck.append(c)
+        return False
+    meta = dict(resume_meta or {})
+    meta['bottom_order_prev_succeeded'] = prev_succeeded
+    engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_DECK_BOTTOM_ORDER', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'{source_name}効果: 山札の下に置くカードを順に選んでください（残り{len(cards)}枚）', candidates=list(cards), target_instance_ids=[None] * len(cards), candidate_labels=[f'[山札の下へ] {c.name}（コスト{c.card_def.cost}）' for c in cards], allow_pass=False, return_phase=return_phase, pool=list(cards), meta=meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+    return True
+
 def _execute_free_card(engine: BattleEngine, me: PlayerZoneState, card: CardInstance, *, from_zone: str='DECK', spell_to_deck_bottom: bool=False, cast_spell_side: bool=False, allow_interactive: bool=True, return_phase: str | None=None, return_decision_player: int | None=None, resume_meta: dict[str, Any] | None=None) -> bool:
     st = engine.state
     cd = card.card_def
@@ -137,6 +173,21 @@ def _execute_free_card(engine: BattleEngine, me: PlayerZoneState, card: CardInst
             opened = execute_triggered_effects(engine, me.player_id, sp_cd, 'SPELL_RESOLVE', source_card=card, return_phase=return_phase, return_decision_player=return_decision_player, allow_interactive=True)
             if not opened:
                 engine._flush_resolving_spells()
+                if card in st.resolving_zone and card.uid in st.resolving_spell_meta:
+                    meta = st.resolving_spell_meta.pop(card.uid, None)
+                    st.resolving_zone.remove(card)
+                    card.tapped = False
+                    dest_owner = st.players[int(meta.get('dest_owner_id', meta.get('owner_id', me.player_id)))]
+                    dest = str(meta.get('dest', 'GRAVE'))
+                    if dest == 'MANA':
+                        engine._put_to_mana(dest_owner, card)
+                        st.event_log.append(f'  -> チャージャー: 《{card.name}》をマナゾーンに置いた')
+                    elif dest == 'DECK_BOTTOM':
+                        dest_owner.deck.append(card)
+                        st.event_log.append(f'  -> リサイクル: 《{card.name}》を山札の下に置いた')
+                    else:
+                        dest_owner.graveyard.append(card)
+                        engine._on_cards_put_to_grave(dest_owner, [card])
             return opened
         execute_triggered_effects(engine, me.player_id, sp_cd, 'SPELL_RESOLVE', source_card=card, allow_interactive=False)
         engine._flush_resolving_spells()
@@ -163,10 +214,14 @@ def _execute_free_card(engine: BattleEngine, me: PlayerZoneState, card: CardInst
         if not engine._can_player_play_creature(me):
             st.event_log.append(f'  -> {cd.name}: クリーチャー召喚・登場制限により出せない')
             return False
-        if len(me.battle_zone) >= MAX_BZ_SLOTS and (not engine._find_neo_evo_targets(me, cd)):
+        if cd.is_pure_evolution():
+            if not _find_pure_evo_targets(engine, me, cd):
+                st.event_log.append(f'  -> {cd.name}: 進化元がいないため出せない')
+                return False
+        elif len(me.battle_zone) >= MAX_BZ_SLOTS and (not engine._find_neo_evo_targets(me, cd)):
             st.event_log.append(f'  -> {cd.name}: バトルゾーン上限のため出せない')
             return False
-    _, opened_neo = engine._deploy_creature_with_neo_choice(me, card, from_zone=from_zone, return_phase=return_phase, return_decision_player=return_decision_player, resume_meta=resume_meta)
+    _, opened_neo = _deploy_creature_with_evo_or_neo_choice(engine, me, card, from_zone=from_zone, allow_interactive=allow_interactive, return_phase=return_phase, return_decision_player=return_decision_player, resume_meta=resume_meta)
     return bool(opened_neo)
 
 def _filter_opp_creatures(opp: PlayerZoneState, *, global_turn: int, max_power: int | None=None, max_cost: int | None=None, untapped_only: bool=False, tapped_only: bool=False, element_target: bool=False, non_evo_only: bool=False, civ_filter: Civ=Civ.NONE, race_filter: str='', ignore_untargetable: bool=False, source_cost: int | None=None, engine: BattleEngine | None=None) -> list[ElementStack]:
@@ -361,6 +416,13 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
         if cnt > 0:
             st.event_log.append(f'  -> {source_name}効果: マナを{cnt}枚アンタップ')
         return cnt > 0
+    if op == 'LOOK_TOP_VIEW':
+        if len(me.deck) < action.look_n:
+            st.event_log.append(f'  -> {source_name}効果: 山札が{action.look_n}枚未満のため見られない')
+            return False
+        top_names = '・'.join((c.name for c in me.deck[:action.look_n]))
+        st.event_log.append(f'  -> {source_name}効果: 山札の上から{action.look_n}枚を見た（{top_names}）')
+        return True
     if op == 'FLIP_MANA_FACE_DOWN':
         face_up = [c for c in me.mana_zone if c.uid not in me.face_down_mana_uids]
         flipped = 0
@@ -542,7 +604,7 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
                 engine._enqueue_trigger(owner_id=me.player_id, trigger_type='SPELL_RESOLVE', source_card=chosen_card, source_stack_id=None, payload={'resolving_dest': dest_after})
             else:
                 st.event_log.append(f'  -> {source_name}効果: {chosen_zone_label}から《{chosen_card.name}》をコストを支払わずに出した')
-                _, opened_neo = engine._deploy_creature_with_neo_choice(me, chosen_card, from_zone='HAND' if chosen_zone_label == '手札' else 'GRAVE' if chosen_zone_label == '墓地' else 'MANA', log_prefix=source_name)
+                _, opened_neo = _deploy_creature_with_evo_or_neo_choice(engine, me, chosen_card, from_zone='HAND' if chosen_zone_label == '手札' else 'GRAVE' if chosen_zone_label == '墓地' else 'MANA', allow_interactive=False, log_prefix=source_name)
                 if opened_neo:
                     return True
             return True
@@ -595,7 +657,7 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             engine._put_to_mana(me, c)
         pick.tapped = True
         st.event_log.append(f'  -> Jチェンジ({source_name}): マナの《{pick.name}》と入れ替え')
-        engine._deploy_creature_with_neo_choice(me, pick, from_zone='MANA', tapped=True, log_prefix=f'Jチェンジ({source_name})')
+        _deploy_creature_with_evo_or_neo_choice(engine, me, pick, from_zone='MANA', tapped=True, allow_interactive=False, log_prefix=f'Jチェンジ({source_name})')
         return True
     if op == 'SHIELD_TO_MANA_SELF':
         moved = 0
@@ -960,14 +1022,14 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             if source_card in me.hand:
                 me.hand.remove(source_card)
                 st.event_log.append(f'  -> {source_name}効果: 手札から場に出た')
-                engine._deploy_creature_with_neo_choice(me, source_card, from_zone='HAND', log_prefix=source_name)
+                _deploy_creature_with_evo_or_neo_choice(engine, me, source_card, from_zone='HAND', allow_interactive=False, log_prefix=source_name)
                 return True
             if source_card in me.shields:
                 sh_idx = me.shields.index(source_card)
                 popped = engine._pop_shield_card(me, sh_idx, to_hand=False, allow_st=False)
                 if popped is not None:
                     st.event_log.append(f'  -> {source_name}効果: シールドから召喚')
-                    engine._deploy_creature_with_neo_choice(me, popped, from_zone='SHIELD', log_prefix=source_name)
+                    _deploy_creature_with_evo_or_neo_choice(engine, me, popped, from_zone='SHIELD', allow_interactive=False, log_prefix=source_name)
                     return True
         return False
     if op == 'COPY_CREATURE_OR_CIP':
@@ -1210,7 +1272,16 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             base_meta.update(resume_attack_ctx)
         if mode_ctx:
             base_meta['mode_ctx'] = mode_ctx
-        if op in ('DRAW', 'MANA_BOOST', 'MILL', 'ADD_SHIELD', 'UNTAP_SELF', 'GRANT_SA_ALL', 'ADD_SEAL_SELF', 'FLIP_MANA_FACE_DOWN', 'REVEAL_TOP_ADD_ZENITH_OR_COLORLESS', 'SEND_OPP_CREATURES_LE_FACE_DOWN_MANA_TO_MANA_FACEDOWN', 'NEXT_CREATURE_COST_DISCOUNT', 'GRAVE_TO_MANA_TAPPED_ANY', 'UNTAP_MANA_N', 'POWER_MINUS_OPP_ALL', 'POWER_PLUS_SELF_ALL', 'BREAK_SELF_SHIELD', 'BREAK_OPP_SHIELD', 'J_BIG', 'J_CHANGE', 'SHIELD_TO_HAND_SELF', 'GRANT_LEAVE_IMMUNITY_SELF', 'EXTRA_WIN', 'EXTRA_TURN', 'LOOK_TOP_MANA_AND_MILL', 'BURN_OPP_SHIELD', 'CAST_OPP_GRAVE_SPELL', 'PUT_UNDER_CREATURE', 'GACHINKO_JUDGE', 'POWER_MINUS_PER_GRAVE', 'DOUBLE_POWER_SELF', 'WHEEL_SELF_PLUS_ONE', 'RESET_PLAYER_TO_DECK', 'LOCK_OPP_SPELL_TURN', 'TAP_OPP_MANA', 'TAP_OR_UNTAP_CREATURE', 'RETURN_GRAVE_ALL_TO_HAND', 'OPP_HAND_TO_SHIELD', 'DESTROY_EACH_PLAYER', 'GRANT_UNTAP_ON_ATTACK_END', 'GRANT_TEMP_PROTECTION', 'GRANT_KEYWORD_TURN', 'CANT_ATTACK_OPP_TURN', 'PUT_SELF_UNDER_ALLY', 'REVIVE_SELF_FROM_GRAVE', 'DESTROY_SELF', 'LOOK_TOP_SHIELD_AND_MANA', 'REVEAL_TOP_PLAY_OR_BOTTOM', 'PLAY_SELF_FROM_HAND_OR_SHIELD', 'COPY_CREATURE_OR_CIP', 'UNTAP_MANA_CARD', 'SHIELD_TO_MANA_ON_LEAVE', 'SELF_TO_MANA', 'SHUFFLE_GRAVE_TO_DECK', 'PUT_DECK_TOP_UNDER_SELF', 'BOUNCE_SELF', 'POWER_PLUS_SELF_TURN', 'SKIP_REST_OF_TURN', 'SWAP_BZ_AND_MANA', 'SACRIFICE_ALL_EXCEPT_ONE_TO_MANA', 'SHIELD_TO_GRAVE_SELF_AND_DRAW', 'PLAY_CREATURES_FROM_OPP_SHIELD_BURN', 'GRAVE_TO_MANA_SELF', 'UNTAP_ALL_EVOS', 'TURBO_RUSH_DISCARD_ALL'):
+        if op == 'UNTAP_MANA_N' and allow_interactive and (action.count > 0):
+            tapped_mana = [c for c in me.mana_zone if c.tapped]
+            if len(tapped_mana) > action.count:
+                untap_meta = dict(base_meta)
+                untap_meta['untap_remaining'] = action.count
+                untap_meta['untap_up_to'] = bool(action.up_to)
+                untap_meta['untap_any'] = False
+                engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_UNTAP_MANA', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'{source_name}効果: アンタップするマナを選んでください（残り{action.count}枚）', candidates=list(tapped_mana), target_instance_ids=[None] * len(tapped_mana), candidate_labels=[f'[アンタップ] {c.name}' for c in tapped_mana], allow_pass=is_opt, pass_label='アンタップしない', return_phase=return_phase, meta=untap_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+                return True
+        if op in ('LOOK_TOP_VIEW', 'DRAW', 'MANA_BOOST', 'MILL', 'ADD_SHIELD', 'UNTAP_SELF', 'GRANT_SA_ALL', 'ADD_SEAL_SELF', 'FLIP_MANA_FACE_DOWN', 'REVEAL_TOP_ADD_ZENITH_OR_COLORLESS', 'SEND_OPP_CREATURES_LE_FACE_DOWN_MANA_TO_MANA_FACEDOWN', 'NEXT_CREATURE_COST_DISCOUNT', 'GRAVE_TO_MANA_TAPPED_ANY', 'UNTAP_MANA_N', 'POWER_MINUS_OPP_ALL', 'POWER_PLUS_SELF_ALL', 'BREAK_SELF_SHIELD', 'BREAK_OPP_SHIELD', 'J_BIG', 'J_CHANGE', 'SHIELD_TO_HAND_SELF', 'GRANT_LEAVE_IMMUNITY_SELF', 'EXTRA_WIN', 'EXTRA_TURN', 'LOOK_TOP_MANA_AND_MILL', 'BURN_OPP_SHIELD', 'CAST_OPP_GRAVE_SPELL', 'PUT_UNDER_CREATURE', 'GACHINKO_JUDGE', 'POWER_MINUS_PER_GRAVE', 'DOUBLE_POWER_SELF', 'WHEEL_SELF_PLUS_ONE', 'RESET_PLAYER_TO_DECK', 'LOCK_OPP_SPELL_TURN', 'TAP_OPP_MANA', 'TAP_OR_UNTAP_CREATURE', 'RETURN_GRAVE_ALL_TO_HAND', 'OPP_HAND_TO_SHIELD', 'DESTROY_EACH_PLAYER', 'GRANT_UNTAP_ON_ATTACK_END', 'GRANT_TEMP_PROTECTION', 'GRANT_KEYWORD_TURN', 'CANT_ATTACK_OPP_TURN', 'PUT_SELF_UNDER_ALLY', 'REVIVE_SELF_FROM_GRAVE', 'DESTROY_SELF', 'LOOK_TOP_SHIELD_AND_MANA', 'REVEAL_TOP_PLAY_OR_BOTTOM', 'PLAY_SELF_FROM_HAND_OR_SHIELD', 'COPY_CREATURE_OR_CIP', 'UNTAP_MANA_CARD', 'SHIELD_TO_MANA_ON_LEAVE', 'SELF_TO_MANA', 'SHUFFLE_GRAVE_TO_DECK', 'PUT_DECK_TOP_UNDER_SELF', 'BOUNCE_SELF', 'POWER_PLUS_SELF_TURN', 'SKIP_REST_OF_TURN', 'SWAP_BZ_AND_MANA', 'SACRIFICE_ALL_EXCEPT_ONE_TO_MANA', 'SHIELD_TO_GRAVE_SELF_AND_DRAW', 'PLAY_CREATURES_FROM_OPP_SHIELD_BURN', 'GRAVE_TO_MANA_SELF', 'UNTAP_ALL_EVOS', 'TURBO_RUSH_DISCARD_ALL'):
             if is_opt and allow_interactive and (source_card is not None):
                 if op in ('DRAW', 'MANA_BOOST') and action.up_to:
                     eff_cnt = _effective_action_count(action, source_stack)
@@ -1263,7 +1334,7 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
                 for c in z_list:
                     if z_code == 'MANA' and me.is_mana_face_down(c):
                         continue
-                    is_cre = c.card_def.card_type == CardType.CREATURE and len(me.battle_zone) < MAX_BZ_SLOTS and engine._can_player_play_creature(me) and (not (action.non_evo_only and c.card_def.is_pure_evolution()))
+                    is_cre = c.card_def.card_type == CardType.CREATURE and engine._can_player_play_creature(me) and (not (action.non_evo_only and c.card_def.is_pure_evolution())) and (bool(_find_pure_evo_targets(engine, me, c.card_def)) if c.card_def.is_pure_evolution() else len(me.battle_zone) < MAX_BZ_SLOTS or bool(engine._find_neo_evo_targets(me, c.card_def)))
                     is_spl = allow_spell and c.card_def.card_type == CardType.SPELL and engine._can_player_cast_spell(me)
                     if not (is_cre or is_spl):
                         continue
@@ -1338,8 +1409,9 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             pool = [me.deck.pop(0) for _ in range(look_n)]
             cands = [c for c in pool if _matches_filter_kind(c, action.filter_kind)]
             if not cands:
-                me.deck.extend(pool)
                 st.event_log.append(f'  -> {source_name}効果: 山札上{look_n}枚に対象なし（山札の下へ）')
+                if _open_deck_bottom_order_choice(engine, me, source_name, pool, return_phase=return_phase, return_decision_player=return_decision_player, resume_meta=base_meta, allow_interactive=allow_interactive, prev_succeeded=False, bottom_any_order=action.bottom_any_order):
+                    return True
                 prev_succeeded = False
                 continue
             if not allow_interactive:
@@ -1352,7 +1424,7 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
                 st.event_log.append(f'  -> {source_name}効果: 《{picked.name}》を手札に加えた')
                 prev_succeeded = True
                 continue
-            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_LOOK_TOP_ADD_HAND', choice_kind='ADD_TO_HAND', source_card_name=source_name, prompt=f'山札の上{look_n}枚から手札に加えるカードを1枚選んでください', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=[f'[手札に加える] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=is_opt, pass_label='加えない（すべて山札の下へ）', return_phase=return_phase, pool=pool, meta=base_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_LOOK_TOP_ADD_HAND', choice_kind='ADD_TO_HAND', source_card_name=source_name, prompt=f'山札の上{look_n}枚から手札に加えるカードを1枚選んでください', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=[f'[手札に加える] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=is_opt, pass_label='加えない（すべて山札の下へ）', return_phase=return_phase, pool=pool, meta={**base_meta, 'bottom_any_order': action.bottom_any_order}, owner_id=me.player_id, return_decision_player=return_decision_player))
             return True
         if op == 'RECOVER_GRAVE_TO_HAND':
             cands = [c for c in me.graveyard if _matches_filter_kind(c, action.filter_kind)]
@@ -1381,8 +1453,9 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
             max_c = action.max_cost if action.max_cost is not None else 99
             cands, cand_cast_sp, cand_labels = _build_mekraid_candidates(engine, me, pool, action.race_filter, max_c)
             if not cands:
-                me.deck.extend(pool)
                 st.event_log.append(f'  -> {source_name}メクレイド: 対象なし（{n_look}枚を山札の下へ）')
+                if _open_deck_bottom_order_choice(engine, me, source_name, pool, return_phase=return_phase, return_decision_player=return_decision_player, resume_meta=base_meta, allow_interactive=allow_interactive, prev_succeeded=False, bottom_any_order=action.bottom_any_order):
+                    return True
                 prev_succeeded = False
                 continue
             if not allow_interactive:
@@ -1402,7 +1475,7 @@ def _execute_action_list(engine: BattleEngine, me: PlayerZoneState, source_name:
                 prev_succeeded = picked_cnt > 0
                 continue
             mek_meta = dict(base_meta)
-            mek_meta.update({'interrupt_type': 'MEKRAID', 'remaining_picks': max(1, action.pick_n), 'race_filter': action.race_filter, 'max_cost': max_c, 'picked_any': False, 'cand_cast_spell_side': cand_cast_sp})
+            mek_meta.update({'interrupt_type': 'MEKRAID', 'remaining_picks': max(1, action.pick_n), 'race_filter': action.race_filter, 'max_cost': max_c, 'picked_any': False, 'cand_cast_spell_side': cand_cast_sp, 'bottom_any_order': action.bottom_any_order})
             engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_MEKRAID', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'メクレイド: コストを支払わず実行するカードを選んでください（残り{max(1, action.pick_n)}枚）', candidates=cands, target_instance_ids=[None] * len(cands), candidate_labels=cand_labels, allow_pass=True, pass_label='実行しない（残りを山札の下へ）', return_phase=return_phase, pool=pool, meta=mek_meta, owner_id=me.player_id, return_decision_player=return_decision_player))
             return True
         if op == 'DECLARE_NAME_REVEAL_TOP':
@@ -1881,7 +1954,7 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
                     neo_resume: dict[str, Any] | None = None
                     if rem_actions_after or (mode_ctx and int(mode_ctx.get('modes_remaining', 0)) > 0):
                         neo_resume = {'resume_stage': 'RESUME_DSL_ACTIONS', 'dsl_owner_id': me.player_id, 'dsl_source_name': pc.source_card_name, 'dsl_actions': rem_actions_after, 'dsl_source_stack_id': src_stack.instance_id if src_stack is not None else None, 'dsl_source_card': src_card, 'dsl_return_phase': pc.return_phase, 'dsl_return_decision_player': pc.return_decision_player, 'dsl_resume_attack_ctx': resume_attack_ctx, 'dsl_prev_succeeded': True, 'dsl_mode_ctx': mode_ctx}
-                    _, opened_neo = engine._deploy_creature_with_neo_choice(me, chosen, from_zone=z_code, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_meta=neo_resume, log_prefix=pc.source_card_name)
+                    _, opened_neo = _deploy_creature_with_evo_or_neo_choice(engine, me, chosen, from_zone=z_code, allow_interactive=True, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_meta=neo_resume, log_prefix=pc.source_card_name)
                     if opened_neo:
                         return
                     prev_succeeded = True
@@ -1925,17 +1998,18 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
                 prev_succeeded = False
     elif effect_id == 'AUTO_DSL_LOOK_TOP_ADD_HAND':
         if act['kind'] == 'PASS':
-            me.deck.extend(pc.pool)
             st.event_log.append(f'  -> {pc.source_card_name}効果: 加えず山札の下へ戻した')
+            if _open_deck_bottom_order_choice(engine, me, pc.source_card_name, list(pc.pool), return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_meta=pc.meta, allow_interactive=True, prev_succeeded=False, bottom_any_order=bool(pc.meta.get('bottom_any_order', False))):
+                return
             prev_succeeded = False
         else:
             chosen = pc.candidates[act['index']]
             chosen.tapped = False
             me.hand.append(chosen)
-            for rem in pc.pool:
-                if rem is not chosen:
-                    me.deck.append(rem)
+            rem_cards = [rem for rem in pc.pool if rem is not chosen]
             st.event_log.append(f'  -> {pc.source_card_name}効果: 《{chosen.name}》を手札に加え、残りを山札の下へ')
+            if _open_deck_bottom_order_choice(engine, me, pc.source_card_name, rem_cards, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_meta=pc.meta, allow_interactive=True, prev_succeeded=True, bottom_any_order=bool(pc.meta.get('bottom_any_order', False))):
+                return
             prev_succeeded = True
     elif effect_id == 'AUTO_DSL_RECOVER_GRAVE':
         if act['kind'] == 'PASS':
@@ -1962,9 +2036,11 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
             prev_succeeded = True
     elif effect_id == 'AUTO_DSL_MEKRAID':
         if act['kind'] == 'PASS':
-            me.deck.extend(pc.pool)
             st.event_log.append(f'  -> {pc.source_card_name}メクレイド: 残り{len(pc.pool)}枚を山札の下へ')
-            prev_succeeded = bool(pc.meta.get('picked_any', False))
+            picked_any = bool(pc.meta.get('picked_any', False))
+            if _open_deck_bottom_order_choice(engine, me, pc.source_card_name, list(pc.pool), return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_meta=pc.meta, allow_interactive=True, prev_succeeded=picked_any, bottom_any_order=bool(pc.meta.get('bottom_any_order', True))):
+                return
+            prev_succeeded = picked_any
         else:
             idx_m = int(act['index'])
             chosen = pc.candidates[idx_m]
@@ -1997,7 +2073,8 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
                     next_meta['cand_cast_spell_side'] = next_cast_sp
                     engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_MEKRAID', choice_kind='SELECT_CARD', source_card_name=pc.source_card_name, prompt=f'メクレイド: 追加で実行するカードを選んでください（残り{rem_picks}枚）', candidates=next_cands, target_instance_ids=[None] * len(next_cands), candidate_labels=next_labels, allow_pass=True, pass_label='実行しない（残りを山札の下へ）', return_phase=pc.return_phase, pool=pc.pool, meta=next_meta, owner_id=me.player_id, return_decision_player=pc.return_decision_player))
                     return
-            me.deck.extend(pc.pool)
+            if _open_deck_bottom_order_choice(engine, me, pc.source_card_name, list(pc.pool), return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, resume_meta=pc.meta, allow_interactive=True, prev_succeeded=True, bottom_any_order=bool(pc.meta.get('bottom_any_order', True))):
+                return
             prev_succeeded = True
     elif effect_id == 'AUTO_DSL_DECLARE_NAME':
         if act['kind'] == 'PASS':
@@ -2247,6 +2324,49 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
                 prev_succeeded = True
             else:
                 prev_succeeded = False
+    elif effect_id == 'AUTO_DSL_PURE_EVO_TARGET':
+        idx = int(act['index'])
+        tid = pc.target_instance_ids[idx] if 0 <= idx < len(pc.target_instance_ids) else None
+        target = me.find_stack(int(tid)) if tid is not None else None
+        card = pc.pool[0] if pc.pool else None
+        if card is not None and target is not None:
+            stack = engine._enter_battle_zone(me, card, evo_target=target, tapped=bool(pc.meta.get('pure_evo_tapped', False)), from_ninja_strike=bool(pc.meta.get('pure_evo_from_ninja_strike', False)), from_zone=str(pc.meta.get('pure_evo_from_zone', 'HAND')), skip_replacement=True, paid_mana=pc.meta.get('pure_evo_paid_mana'))
+            engine._finalize_deployed_creature(me, card, stack, grant_sa=bool(pc.meta.get('pure_evo_grant_sa', False)), return_to_deck_bottom_eot=bool(pc.meta.get('pure_evo_return_eot', False)), allow_final_revolution=bool(pc.meta.get('pure_evo_allow_fr', False)), from_ddd=bool(pc.meta.get('pure_evo_from_ddd', False)), enqueue_on_play=bool(pc.meta.get('pure_evo_enqueue_on_play', True)), is_st_plus=bool(pc.meta.get('pure_evo_is_st_plus', False)))
+            st.event_log.append(f'  -> 進化: 《{card.name}》を《{target.top_card.name}》の上に置いた')
+            prev_succeeded = True
+        else:
+            prev_succeeded = False
+    elif effect_id == 'AUTO_DSL_UNTAP_MANA':
+        if act['kind'] == 'PASS':
+            prev_succeeded = bool(pc.meta.get('untap_any', False))
+        else:
+            idx = int(act['index'])
+            chosen = pc.candidates[idx]
+            if chosen in me.mana_zone and chosen.tapped:
+                chosen.tapped = False
+                st.event_log.append(f'  -> {pc.source_card_name}効果: マナ《{chosen.name}》をアンタップ')
+            rem = int(pc.meta.get('untap_remaining', 1)) - 1
+            rem_cands = [c for c in me.mana_zone if c.tapped]
+            if rem > 0 and rem_cands:
+                next_meta = dict(pc.meta)
+                next_meta['untap_remaining'] = rem
+                next_meta['untap_any'] = True
+                engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_UNTAP_MANA', choice_kind='SELECT_CARD', source_card_name=pc.source_card_name, prompt=f'{pc.source_card_name}効果: アンタップするマナを選んでください（残り{rem}枚）', candidates=rem_cands, target_instance_ids=[None] * len(rem_cands), candidate_labels=[f'[アンタップ] {c.name}' for c in rem_cands], allow_pass=bool(pc.meta.get('untap_up_to', False)), pass_label='これ以上アンタップしない', return_phase=pc.return_phase, meta=next_meta, owner_id=pc.owner_id, return_decision_player=pc.return_decision_player))
+                return
+            prev_succeeded = True
+    elif effect_id == 'AUTO_DSL_DECK_BOTTOM_ORDER':
+        idx = int(act['index'])
+        chosen = pc.candidates[idx]
+        chosen.tapped = False
+        me.deck.append(chosen)
+        rem_cards = [c for c in pc.pool if c is not chosen]
+        if len(rem_cards) >= 2:
+            engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_DECK_BOTTOM_ORDER', choice_kind='SELECT_CARD', source_card_name=pc.source_card_name, prompt=f'{pc.source_card_name}効果: 山札の下に置くカードを順に選んでください（残り{len(rem_cards)}枚）', candidates=rem_cards, target_instance_ids=[None] * len(rem_cards), candidate_labels=[f'[山札の下へ] {c.name}（コスト{c.card_def.cost}）' for c in rem_cards], allow_pass=False, return_phase=pc.return_phase, pool=rem_cards, meta=dict(pc.meta), owner_id=pc.owner_id, return_decision_player=pc.return_decision_player))
+            return
+        if len(rem_cards) == 1:
+            rem_cards[0].tapped = False
+            me.deck.append(rem_cards[0])
+        prev_succeeded = bool(pc.meta.get('bottom_order_prev_succeeded', True))
     if st.phase == 'GAME_OVER':
         return
     remaining: list[EffectAction] = list(pc.meta.get('remaining_actions') or [])

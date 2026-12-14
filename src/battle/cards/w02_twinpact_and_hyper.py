@@ -212,6 +212,63 @@ def _ret_dp(engine: 'BattleEngine', ctx: dict[str, Any]) -> int:
     v = ctx.get('return_decision_player')
     return engine.state.decision_player if v is None else int(v)
 
+def _safe_ret_phase(engine: 'BattleEngine') -> str:
+    st = engine.state
+    if st.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE'):
+        return st.phase
+    return st.return_phase if st.return_phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') else 'MAIN'
+
+def _consume_w02_skip_repl(engine: 'BattleEngine', hook_id: str, target_iid: int) -> bool:
+    sk = getattr(engine.state, '_w02_skip_repl_once', None)
+    key = (hook_id, target_iid)
+    if sk and key in sk:
+        sk.discard(key)
+        return True
+    return False
+
+def _mark_w02_skip_repl(engine: 'BattleEngine', hook_id: str, target_iid: int) -> None:
+    sk = getattr(engine.state, '_w02_skip_repl_once', None)
+    if sk is None:
+        sk = set()
+        setattr(engine.state, '_w02_skip_repl_once', sk)
+    sk.add((hook_id, target_iid))
+
+def _open_deck_bottom_order(engine: 'BattleEngine', owner: PlayerZoneState, rem: list[CardInstance], source_card_name: str, ret_phase: str, ret_dp: int, *, allow_interactive: bool=True, after_meta: dict[str, Any] | None=None) -> bool:
+    if not rem:
+        if after_meta and after_meta.get('baragiara_rinne'):
+            _baragiara_rinne_bonus(engine, owner)
+        return False
+    if len(rem) == 1 or not allow_interactive:
+        for c in rem:
+            c.tapped = False
+            owner.deck.append(c)
+        if after_meta and after_meta.get('baragiara_rinne'):
+            _baragiara_rinne_bonus(engine, owner)
+        return False
+    pc = PendingChoice(effect_id='W02_DECK_BOTTOM_ORDER', choice_kind='CARD', owner_id=owner.player_id, source_card_name=source_card_name, prompt=f'山札の下に置くカードを1枚選ぶ（先に選んだカードが上側・残り{len(rem)}枚）', candidates=list(rem), candidate_labels=[f'{c.name}（コスト{c.card_def.cost}）' for c in rem], allow_pass=False, return_phase=ret_phase, return_decision_player=ret_dp, pool=list(rem), meta=dict(after_meta or {}))
+    return _open_choice(engine, pc)
+
+def _deck_bottom_order_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    rem = list(pc.pool)
+    idx = int(act.get('index', 0))
+    if 0 <= idx < len(pc.candidates):
+        chosen = pc.candidates[idx]
+        if chosen in rem:
+            rem.remove(chosen)
+            chosen.tapped = False
+            me.deck.append(chosen)
+    if len(rem) > 1:
+        _open_deck_bottom_order(engine, me, rem, pc.source_card_name, pc.return_phase, pc.return_decision_player if pc.return_decision_player is not None else me.player_id, allow_interactive=True, after_meta=dict(pc.meta))
+        return True
+    for c in rem:
+        c.tapped = False
+        me.deck.append(c)
+    if pc.meta.get('baragiara_rinne'):
+        _baragiara_rinne_bonus(engine, me)
+    engine._finish_effect_choice(pc)
+    return True
+register_choice_handler('W02_DECK_BOTTOM_ORDER', _deck_bottom_order_choice)
+
 def _has_race(card_def: CardDef, *keywords: str) -> bool:
     return any((kw in r for r in card_def.races for kw in keywords))
 
@@ -260,9 +317,7 @@ def _baragiara_rinne_bonus(engine: 'BattleEngine', owner: PlayerZoneState) -> No
 def _baragiara_spell_step(engine: 'BattleEngine', owner: PlayerZoneState, pool: list[CardInstance], remaining_civs: list[Civ], ret_phase: str, ret_dp: int, allow_interactive: bool, from_rinne: bool) -> bool:
     elig = _baragiara_eligible(pool, remaining_civs)
     if not elig:
-        owner.deck.extend(pool)
-        if from_rinne:
-            _baragiara_rinne_bonus(engine, owner)
+        _open_deck_bottom_order(engine, owner, pool, '輪廻虹災', ret_phase, ret_dp, allow_interactive=allow_interactive, after_meta={'baragiara_rinne': from_rinne})
         return True
     if not allow_interactive:
         while elig:
@@ -271,9 +326,7 @@ def _baragiara_spell_step(engine: 'BattleEngine', owner: PlayerZoneState, pool: 
             remaining_civs.remove(used_civ)
             _execute_card_free(engine, owner, chosen, from_zone='DECK', max_cost=9, as_spell_side=as_sp)
             elig = _baragiara_eligible(pool, remaining_civs)
-        owner.deck.extend(pool)
-        if from_rinne:
-            _baragiara_rinne_bonus(engine, owner)
+        _open_deck_bottom_order(engine, owner, pool, '輪廻虹災', ret_phase, ret_dp, allow_interactive=False, after_meta={'baragiara_rinne': from_rinne})
         return True
     cands = [c for _, c, _, _ in elig]
     labels = [f'[輪廻虹災/{cv.name}] {(c.card_def.spell_side_name or c.name if as_sp else c.name)}（コスト{(c.card_def.spell_side_cost if as_sp else c.card_def.cost)}）を無料実行' for _, c, cv, as_sp in elig]
@@ -290,9 +343,10 @@ def _baragiara_spell_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Pl
     pool = list(pc.pool)
     from_rinne = bool(pc.meta.get('from_rinne'))
     if act['kind'] == 'PASS':
-        me.deck.extend(pool)
-        if from_rinne:
-            _baragiara_rinne_bonus(engine, me)
+        ret_ph = pc.return_phase
+        ret_dp = pc.return_decision_player if pc.return_decision_player is not None else me.player_id
+        if _open_deck_bottom_order(engine, me, pool, '輪廻虹災', ret_ph, ret_dp, allow_interactive=True, after_meta={'baragiara_rinne': from_rinne}):
+            return True
         engine._finish_effect_choice(pc)
         return True
     idx = int(act['index'])
@@ -308,9 +362,10 @@ def _baragiara_spell_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Pl
     if next_elig:
         _baragiara_spell_step(engine, me, pool, remaining_civs, pc.return_phase, pc.return_decision_player if pc.return_decision_player is not None else me.player_id, True, from_rinne)
         return True
-    me.deck.extend(pool)
-    if from_rinne:
-        _baragiara_rinne_bonus(engine, me)
+    ret_ph = pc.return_phase
+    ret_dp = pc.return_decision_player if pc.return_decision_player is not None else me.player_id
+    if _open_deck_bottom_order(engine, me, pool, '輪廻虹災', ret_ph, ret_dp, allow_interactive=True, after_meta={'baragiara_rinne': from_rinne}):
+        return True
     engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm26rp3_s011', 'ON_PLAY', _baragiara_on_play, workstream=WS)
@@ -433,8 +488,14 @@ def _t2d_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card: Card
     revealed = [owner.deck.pop(0) for _ in range(n)]
     twinpacts = [c for c in revealed if _is_twinpact(c)]
     others = [c for c in revealed if not _is_twinpact(c)]
+    ret_ph = _ret_phase(engine, ctx)
+    ret_dp = _ret_dp(engine, ctx)
+    allow_inter = bool(ctx.get('allow_interactive', True))
+    if not twinpacts and len(others) >= 2 and allow_inter:
+        _open_deck_bottom_order(engine, owner, others, 'T.２.D.', ret_ph, ret_dp, allow_interactive=True)
+        return True
     owner.deck.extend(others)
-    return _t2d_open_next(engine, owner, twinpacts, _ret_phase(engine, ctx), _ret_dp(engine, ctx), bool(ctx.get('allow_interactive', True)))
+    return _t2d_open_next(engine, owner, twinpacts, ret_ph, ret_dp, allow_inter)
 
 def _t2d_dest_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
     cur: CardInstance = pc.meta['cur_card']
@@ -499,10 +560,14 @@ def _jclimb_swap_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Player
     return True
 
 def _geraccho_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    milled: list[CardInstance] = []
     for _ in range(min(3, len(owner.deck))):
         c = owner.deck.pop(0)
         c.tapped = False
         owner.graveyard.append(c)
+        milled.append(c)
+    if milled:
+        engine._on_cards_put_to_grave(owner, milled)
     opp = engine.state.players[1 - owner.player_id]
     targets = _targetable_opp_creatures(engine, opp, max_cost=3)
     if not targets:
@@ -658,7 +723,7 @@ def _memomemo_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card:
     pool = [owner.deck.pop(0) for _ in range(n)]
     cands = [c for c in pool if _has_race_any_side(c.card_def, 'ジョーカーズ')]
     if not cands:
-        owner.deck.extend(pool)
+        _open_deck_bottom_order(engine, owner, pool, 'メモメモ・ジョーカーズ', _ret_phase(engine, ctx), _ret_dp(engine, ctx), allow_interactive=bool(ctx.get('allow_interactive', True)))
         return True
     if not ctx.get('allow_interactive', True):
         chosen = cands[0]
@@ -678,7 +743,10 @@ def _look_pick_bottom_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: P
             pool.remove(chosen)
         chosen.tapped = False
         me.hand.append(chosen)
-    me.deck.extend(pool)
+    ret_ph = pc.return_phase
+    ret_dp = pc.return_decision_player if pc.return_decision_player is not None else me.player_id
+    if _open_deck_bottom_order(engine, me, pool, pc.source_card_name, ret_ph, ret_dp, allow_interactive=True):
+        return True
     engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm26rp3_045', 'ON_ATTACK', _memottarudo_on_attack, workstream=WS)
@@ -813,9 +881,9 @@ register_trigger_handler('dm26rp1_s002', 'ON_SHIELD_ADD', lambda e, o, sc, ss, c
 register_choice_handler('W02_CHAKRA_FREEZE', _chakra_freeze_choice)
 register_spec_override('dm26rp1_009', lambda cd, sp: patch_spec(sp, z_rush=True, leave_replacement_dest='', hyper_breakers=2), workstream=WS)
 
-def _dokkoi_destroy_replacement(engine: 'BattleEngine', owner: PlayerZoneState, target: ElementStack, h_stack: ElementStack) -> bool:
-    if not engine._is_stack_creature(owner, target) or target not in owner.battle_zone:
-        return False
+def _dokkoi_apply_replace(engine: 'BattleEngine', owner: PlayerZoneState, target: ElementStack, *, to_mana: bool) -> None:
+    if target not in owner.battle_zone:
+        return
     engine._restore_copied_card(target)
     was_hyper = target.is_hyper_active(owner.turn_count, engine.state.global_turn)
     top = target.top_card
@@ -825,7 +893,6 @@ def _dokkoi_destroy_replacement(engine: 'BattleEngine', owner: PlayerZoneState, 
         if g.is_cross_gear and g.crossed_to_id == target.instance_id:
             g.crossed_to_id = None
             engine.state.event_log.append(f'  -> クロスギア(CR 303.5): 《{g.top_card.name}》は未クロス状態で場に残る')
-    to_mana = len(owner.mana_zone) < 5
     for c in target.all_cards():
         if to_mana:
             engine._put_to_mana(owner, c)
@@ -839,7 +906,21 @@ def _dokkoi_destroy_replacement(engine: 'BattleEngine', owner: PlayerZoneState, 
             engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_OTHER_LEAVE', source_card=ally.top_card, source_stack_id=ally.instance_id, payload={'left_card_uid': top.uid, 'reason': 'DOKKOI_REPLACE'})
     dest = 'マナゾーン' if to_mana else '手札'
     engine.state.event_log.append(f'  -> ドッコイ置換: 《{top.name}》を破壊のかわりに{dest}へ')
+
+def _dokkoi_destroy_replacement(engine: 'BattleEngine', owner: PlayerZoneState, target: ElementStack, h_stack: ElementStack) -> bool:
+    if not engine._is_stack_creature(owner, target) or target not in owner.battle_zone:
+        return False
+    pc = PendingChoice(effect_id='W02_DOKKOI_DESTROY_REPL', choice_kind='MODE', owner_id=owner.player_id, source_card_name='空神のD ドッコイ', prompt=f'《{target.top_card.name}》が破壊されるかわりにどこに置きますか？', candidates=[target.top_card, target.top_card], candidate_labels=[f'手札に戻す（{target.top_card.name}）', f'マナゾーンに置く（{target.top_card.name}）'], allow_pass=False, return_phase=_safe_ret_phase(engine), return_decision_player=engine.state.decision_player, meta={'target_iid': target.instance_id})
+    return _open_choice(engine, pc)
+
+def _dokkoi_destroy_repl_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    target = me.find_stack(int(pc.meta['target_iid']))
+    to_mana = int(act.get('index', 0)) == 1
+    if target is not None and target in me.battle_zone:
+        _dokkoi_apply_replace(engine, me, target, to_mana=to_mana)
+    engine._finish_effect_choice(pc)
     return True
+register_choice_handler('W02_DOKKOI_DESTROY_REPL', _dokkoi_destroy_repl_choice)
 
 def _dokkoi_on_opp_tap(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if not _is_hyper(engine, owner, source_stack, ctx):
@@ -1016,19 +1097,62 @@ def _goddama_shield_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Pla
     engine._finish_effect_choice(pc)
     return True
 
+def _goddama_is_used_this_turn(engine: 'BattleEngine', h_stack: ElementStack, owner_id: int) -> bool:
+    if h_stack.used_once_per_turn.get('goddama_destroy_repl') == engine.state.global_turn:
+        return True
+    used = getattr(engine.state, 'once_per_turn_used', None)
+    if not used:
+        return False
+    key = (owner_id, h_stack.instance_id, 'goddama_destroy_repl')
+    return used.get(key) == engine.state.global_turn
+
 def _goddama_destroy_replacement(engine: 'BattleEngine', owner: PlayerZoneState, target: ElementStack, h_stack: ElementStack) -> bool:
     if not _is_hyper(engine, owner, h_stack):
         return False
     if not engine._is_stack_creature(owner, target) or len(owner.graveyard) < 3:
         return False
-    if not mark_once_per_turn(engine, h_stack, owner.player_id, 'goddama_destroy_repl'):
+    if _goddama_is_used_this_turn(engine, h_stack, owner.player_id):
         return False
-    for _ in range(3):
-        c = owner.graveyard.pop(0)
-        c.tapped = False
-        owner.deck.append(c)
-    engine.state.event_log.append(f'  -> ゴッダマ・ルピア置換(ターン1回): 墓地3枚を山札下に戻し《{target.top_card.name}》の破壊を回避')
+    hook_id = f'goddama_{h_stack.instance_id}'
+    if _consume_w02_skip_repl(engine, hook_id, target.instance_id):
+        return False
+    pc = PendingChoice(effect_id='W02_GODDAMA_REPL_PICK', choice_kind='CARD', owner_id=owner.player_id, source_card_name='ゴッダマ・ルピア', prompt=f'ゴッダマ・ルピア置換(ターン1回): 《{target.top_card.name}》の破壊のかわりに山札の下に置く墓地の1枚目を選ぶ（計3枚・先に選んだものが上側）', candidates=list(owner.graveyard), candidate_labels=[f'{c.name}（コスト{c.card_def.cost}）' for c in owner.graveyard], allow_pass=True, pass_label='使わない（通常通り破壊）', return_phase=_safe_ret_phase(engine), return_decision_player=engine.state.decision_player, meta={'hook_id': hook_id, 'hook_iid': h_stack.instance_id, 'target_iid': target.instance_id, 'target_name': target.top_card.name, 'picked_count': 0, 'picked_uids': []})
+    return _open_choice(engine, pc)
+
+def _goddama_repl_pick_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    picked_count = int(pc.meta.get('picked_count', 0))
+    target_iid = int(pc.meta['target_iid'])
+    hook_id = str(pc.meta['hook_id'])
+    if act.get('kind') == 'PASS' and picked_count == 0:
+        _mark_w02_skip_repl(engine, hook_id, target_iid)
+        engine._finish_effect_choice(pc)
+        target = me.find_stack(target_iid)
+        if target is not None and target in me.battle_zone:
+            engine._destroy_stack(me, target)
+        return True
+    idx = int(act.get('index', 0))
+    chosen = pc.candidates[idx] if 0 <= idx < len(pc.candidates) else None
+    hook_st = me.find_stack(int(pc.meta['hook_iid']))
+    picked_uids = list(pc.meta.get('picked_uids', []))
+    if picked_count == 0 and hook_st is not None:
+        mark_once_per_turn(engine, hook_st, me.player_id, 'goddama_destroy_repl')
+    if chosen is not None and chosen in me.graveyard:
+        me.graveyard.remove(chosen)
+        chosen.tapped = False
+        me.deck.append(chosen)
+        picked_uids.append(chosen.uid)
+        picked_count += 1
+    if picked_count < 3 and me.graveyard:
+        next_pc = PendingChoice(effect_id='W02_GODDAMA_REPL_PICK', choice_kind='CARD', owner_id=me.player_id, source_card_name='ゴッダマ・ルピア', prompt=f'ゴッダマ・ルピア置換: 山札の下に置く墓地の{picked_count + 1}枚目を選ぶ（計3枚・先に選んだものが上側）', candidates=list(me.graveyard), candidate_labels=[f'{c.name}（コスト{c.card_def.cost}）' for c in me.graveyard], allow_pass=False, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, meta={'hook_id': hook_id, 'hook_iid': pc.meta['hook_iid'], 'target_iid': target_iid, 'target_name': pc.meta.get('target_name', 'クリーチャー'), 'picked_count': picked_count, 'picked_uids': picked_uids})
+        _open_choice(engine, next_pc)
+        return True
+    moved_cards = [c for c in me.deck[-picked_count:] if c.uid in set(picked_uids)]
+    if moved_cards:
+        engine._on_cards_left_grave(me, moved_cards)
+    engine.state.event_log.append(f"  -> ゴッダマ・ルピア置換(ターン1回): 墓地3枚を山札下に戻し《{pc.meta.get('target_name', 'クリーチャー')}》の破壊を回避")
+    engine._finish_effect_choice(pc)
     return True
+register_choice_handler('W02_GODDAMA_REPL_PICK', _goddama_repl_pick_choice)
 register_trigger_handler('dm26rp1_016', 'ON_PLAY', _goddama_on_play, workstream=WS)
 register_choice_handler('W02_GODDAMA_SHIELD', _goddama_shield_choice)
 register_replacement_hook('dm26rp1_016', 'ON_DESTROY', _goddama_destroy_replacement, workstream=WS)
@@ -1115,19 +1239,53 @@ def _electron_discard_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: P
 def _electron_draw_replacement(engine: 'BattleEngine', player: PlayerZoneState, h_stack: ElementStack) -> bool:
     if not _is_hyper(engine, player, h_stack):
         return False
+    sk = getattr(engine.state, '_w02_skip_electron_once', None)
+    if sk and player.player_id in sk:
+        sk.discard(player.player_id)
+        return False
     if len(player.deck) <= 1:
         return False
-    for _ in range(2):
-        if not player.deck:
-            engine.state.winner = 1 - player.player_id
-            engine.state.win_reason = 'DECK_OUT'
-            engine.state.phase = 'GAME_OVER'
-            return True
-        c = player.deck.pop(0)
-        c.tapped = False
-        player.hand.append(c)
-    engine.state.event_log.append(f'[{player.name}] 《源神のH エレクトロン》置換: かわりに2枚引いた')
+    cur_pc = engine.state.pending_choice
+    if cur_pc is not None and cur_pc.effect_id == 'W02_ELECTRON_DRAW_REPL' and (cur_pc.owner_id == player.player_id):
+        qd = getattr(engine.state, '_w02_electron_queued_draws', None)
+        if qd is None:
+            qd = {}
+            setattr(engine.state, '_w02_electron_queued_draws', qd)
+        qd[player.player_id] = qd.get(player.player_id, 0) + 1
+        return True
+    pc = PendingChoice(effect_id='W02_ELECTRON_DRAW_REPL', choice_kind='MODE', owner_id=player.player_id, source_card_name='源神のH エレクトロン', prompt='源神のH エレクトロン: カードを1枚引くかわりに2枚引きますか？（任意）', candidates=[h_stack.top_card, h_stack.top_card], candidate_labels=['かわりに2枚引く', '置換しない（1枚引く）'], allow_pass=True, pass_label='置換しない（1枚引く）', return_phase=_safe_ret_phase(engine), return_decision_player=engine.state.decision_player)
+    return _open_choice(engine, pc)
+
+def _electron_draw_repl_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
+    use_repl = act.get('kind') != 'PASS' and int(act.get('index', 1)) == 0
+    if use_repl:
+        for _ in range(2):
+            if not me.deck:
+                engine.state.winner = 1 - me.player_id
+                engine.state.win_reason = 'DECK_OUT'
+                engine.state.phase = 'GAME_OVER'
+                engine._finish_effect_choice(pc)
+                return True
+            c = me.deck.pop(0)
+            c.tapped = False
+            me.hand.append(c)
+        engine.state.event_log.append(f'[{me.name}] 《源神のH エレクトロン》置換: かわりに2枚引いた')
+        engine._finish_effect_choice(pc)
+    else:
+        sk = getattr(engine.state, '_w02_skip_electron_once', None)
+        if sk is None:
+            sk = set()
+            setattr(engine.state, '_w02_skip_electron_once', sk)
+        sk.add(me.player_id)
+        engine._finish_effect_choice(pc)
+        if engine.state.phase != 'GAME_OVER':
+            engine._draw(me, 1)
+    qd = getattr(engine.state, '_w02_electron_queued_draws', None)
+    if qd and qd.get(me.player_id, 0) > 0 and (engine.state.phase != 'GAME_OVER') and (engine.state.pending_choice is None):
+        rem_draws = qd.pop(me.player_id)
+        engine._draw(me, rem_draws)
     return True
+register_choice_handler('W02_ELECTRON_DRAW_REPL', _electron_draw_repl_choice)
 register_trigger_handler('dm26rp1_034', 'ON_ATTACK', _electron_on_attack, workstream=WS)
 register_choice_handler('W02_ELECTRON_DISCARD', _electron_discard_choice)
 register_replacement_hook('dm26rp1_034', 'ON_DRAW', _electron_draw_replacement, workstream=WS)
@@ -1326,7 +1484,7 @@ def _duelist_charger_spell(engine: 'BattleEngine', owner: PlayerZoneState, sourc
             owner.hand.append(c)
         else:
             rest.append(c)
-    owner.deck.extend(rest)
+    _open_deck_bottom_order(engine, owner, rest, '決闘者・チャージャー', _ret_phase(engine, ctx), _ret_dp(engine, ctx), allow_interactive=bool(ctx.get('allow_interactive', True)))
     return True
 register_static_hook('promoy24_033', 'POWER_MOD', _bolshack_attack_power_mod, workstream=WS)
 register_trigger_handler('promoy24_033', 'SPELL_RESOLVE', _duelist_charger_spell, workstream=WS)
@@ -1421,7 +1579,7 @@ def _suzuri_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card: C
         if _is_twinpact(c) and (cd.spell_side_cost or 99) <= 5:
             elig.append((c, True))
     if not elig:
-        owner.deck.extend(pool)
+        _open_deck_bottom_order(engine, owner, pool, '♪イキルスミモ シンダスミモ スミズミスル', _ret_phase(engine, ctx), _ret_dp(engine, ctx), allow_interactive=bool(ctx.get('allow_interactive', True)))
         return True
     if not ctx.get('allow_interactive', True):
         chosen, as_sp = elig[0]
@@ -1446,7 +1604,10 @@ def _suzuri_mekraid_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Pla
             pool.remove(chosen)
     if chosen is not None:
         _execute_card_free(engine, me, chosen, from_zone='DECK', max_cost=5, as_spell_side=as_sp)
-    me.deck.extend(pool)
+    ret_ph = pc.return_phase
+    ret_dp = pc.return_decision_player if pc.return_decision_player is not None else me.player_id
+    if _open_deck_bottom_order(engine, me, pool, pc.source_card_name, ret_ph, ret_dp, allow_interactive=True):
+        return True
     engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm26rp4_013', 'SPELL_RESOLVE', _suzuri_spell, workstream=WS)

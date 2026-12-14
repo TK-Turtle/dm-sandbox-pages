@@ -564,8 +564,13 @@ def _zoro_release_delayed_on_opp_turn_start(engine: 'BattleEngine', owner: 'Play
         return True
     to_deploy = list(delayed)
     delayed.clear()
-    for c in to_deploy:
-        engine._deploy_creature_with_neo_choice(opp, c, from_zone='HYPERSPATIAL', log_prefix='ゾロ・ア・スタート遅延着地')
+    for idx_d, c in enumerate(to_deploy):
+        _, opened_neo = engine._deploy_creature_with_neo_choice(opp, c, from_zone='HYPERSPATIAL', log_prefix='ゾロ・ア・スタート遅延着地')
+        if opened_neo and idx_d + 1 < len(to_deploy):
+            delayed.extend(to_deploy[idx_d + 1:])
+            if source_card is not None:
+                engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_OPP_TURN_START', source_card=source_card, source_stack_id=source_stack.instance_id if source_stack is not None else None)
+            break
     return True
 register_spec_override('dm26rp2_s001', lambda cd, sp: patch_spec(sp, world_breaker=True, breakers=5, has_rev_change=True, rev_change_civs=Civ.NONE, rev_change_min_power=12000, eternal_omega=True, actions=()), workstream=WS)
 register_replacement_hook('dm26rp2_s001', 'ON_DESTROY', _zoro_eternal_omega_destroy, workstream=WS)
@@ -832,18 +837,24 @@ def _hamukatsu_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_
     revealed = [owner.deck.pop(0) for _ in range(min(3, len(owner.deck)))]
     eligible = [c for c in revealed if c.card_def.card_type == CardType.CREATURE and int(c.card_def.power or 0) >= 6000]
     if not eligible:
-        owner.deck.extend(revealed)
-        engine.state.event_log.append(f'  -> {name}効果: パワー6000以上のクリーチャーなし（3枚を山札の下へ）')
-        return True
+        engine.state.event_log.append(f'  -> {name}効果: パワー6000以上のクリーチャーなし（山札の下へ）')
+        return _hamukatsu_put_bottom_with_order(engine, owner, revealed, name, ctx)
     if ctx.get('allow_interactive', True) and len(eligible) > 1:
         return _open_choice(engine, owner.player_id, 'W10_HAMUKATSU_PICK', 'CARD', name, '手札に加えるパワー6000以上のクリーチャーを1体選んでください', candidates=eligible, pool=revealed, allow_pass=False, ctx=ctx)
     pick = max(eligible, key=lambda c: int(c.card_def.power or 0))
     pick.tapped = False
     owner.hand.append(pick)
-    for r in revealed:
-        if r is not pick:
-            owner.deck.append(r)
-    engine.state.event_log.append(f'  -> {name}効果: 《{pick.name}》を手札に加え、残りを山札の下に置いた')
+    rem = [r for r in revealed if r is not pick]
+    engine.state.event_log.append(f'  -> {name}効果: 《{pick.name}》を手札に加えた')
+    return _hamukatsu_put_bottom_with_order(engine, owner, rem, name, ctx)
+
+def _hamukatsu_put_bottom_with_order(engine: 'BattleEngine', owner: 'PlayerZoneState', remaining: list[CardInstance], source_name: str, ctx: dict[str, Any], pc_to_finish: PendingChoice | None=None) -> bool:
+    if len(remaining) > 1 and ctx.get('allow_interactive', True):
+        return _open_choice(engine, owner.player_id, 'W10_HAMUKATSU_BOTTOM_ORDER', 'CARD', source_name, f'山札の下に置くカードの順序を選んでください（残り{len(remaining)}枚・選んだ順に下へ）', candidates=list(remaining), pool=list(remaining), allow_pass=False, ctx=ctx, meta={'source_name': source_name})
+    for r in remaining:
+        owner.deck.append(r)
+    if pc_to_finish is not None:
+        engine._finish_effect_choice(pc_to_finish)
     return True
 
 def _hamukatsu_pick_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
@@ -851,15 +862,22 @@ def _hamukatsu_pick_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: '
     pick = pc.candidates[idx] if 0 <= idx < len(pc.candidates) else pc.candidates[0]
     pick.tapped = False
     me.hand.append(pick)
-    for r in pc.pool:
-        if r is not pick:
-            me.deck.append(r)
-    engine.state.event_log.append(f'  -> {pc.source_card_name}効果: 《{pick.name}》を手札に加え、残りを山札の下に置いた')
-    engine._finish_effect_choice(pc)
-    return True
+    rem = [r for r in pc.pool if r is not pick]
+    engine.state.event_log.append(f'  -> {pc.source_card_name}効果: 《{pick.name}》を手札に加えた')
+    return _hamukatsu_put_bottom_with_order(engine, me, rem, pc.source_card_name, _ctx_from_pc(pc), pc_to_finish=pc)
+
+def _hamukatsu_bottom_order_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    idx = int(act.get('index', 0))
+    cands = list(pc.candidates)
+    pick = cands[idx] if 0 <= idx < len(cands) else cands[0]
+    me.deck.append(pick)
+    rem = [r for r in cands if r is not pick]
+    name = str(pc.meta.get('source_name', pc.source_card_name))
+    return _hamukatsu_put_bottom_with_order(engine, me, rem, name, _ctx_from_pc(pc), pc_to_finish=pc)
 register_spec_override('dm26rp2_074', lambda cd, sp: patch_spec(sp, mach_fighter=True, has_rev_change=True, rev_change_civs=Civ.NATURE, actions=()), workstream=WS)
 register_trigger_handler('dm26rp2_074', 'ON_PLAY', _hamukatsu_on_play, workstream=WS)
 register_choice_handler('W10_HAMUKATSU_PICK', _hamukatsu_pick_choice)
+register_choice_handler('W10_HAMUKATSU_BOTTOM_ORDER', _hamukatsu_bottom_order_choice)
 
 def _inca_shield_go_on_destroy(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if source_card is None or source_card not in owner.graveyard:
@@ -881,7 +899,7 @@ def _inca_on_shield_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', sour
     card: CardInstance | None = ctx.get('card') or source_card
     if card is None:
         return True
-    was_face_up = bool(ctx.get('was_face_up', False))
+    was_face_up = bool(ctx.get('was_face_up', False) or ctx.get('face_up', False))
     if not was_face_up and card.uid not in getattr(engine.state, '_w10_inca_face_up_uids', set()):
         return True
     getattr(engine.state, '_w10_inca_face_up_uids', set()).discard(card.uid)
@@ -991,8 +1009,10 @@ register_static_hook('dm26rp1_006', 'COST_MOD', _leopards_horn_cost_mod, workstr
 register_static_hook('dm26rp1_006', 'MANA_VALUE_MOD', _leopards_horn_mana_value_mod, workstream=WS)
 
 def _juton_on_shield_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if source_stack is None or source_stack not in owner.battle_zone or source_stack.is_sealed or source_stack.tapped:
+        return True
     dest = ctx.get('dest')
-    if dest is not None and str(dest).upper() not in ('HAND', 'GRAVE', 'GRAVEYARD'):
+    if dest is not None and str(dest).upper() not in ('HAND', 'LEAVE', 'GRAVE', 'GRAVEYARD'):
         return True
     moved_card: CardInstance | None = ctx.get('card')
     if moved_card is None:
@@ -1011,7 +1031,8 @@ def _juton_on_shield_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', sou
         return True
     name = source_card.name if source_card else '呪遁の化身'
     if ctx.get('allow_interactive', True):
-        return _open_choice(engine, owner.player_id, 'W10_JUTON_TO_MANA', 'MODE', name, f'シールドゾーンから移動した《{moved_card.name}》をマナゾーンに置きますか？', candidate_labels=[f'《{moved_card.name}》をマナゾーンに置く', '置かない'], allow_pass=False, ctx=ctx, meta={'card_uid': moved_card.uid, 'zone_src': zone_src})
+        return _open_choice(engine, owner.player_id, 'W10_JUTON_TO_MANA', 'MODE', name, f'《{name}》をタップして、シールドゾーンから移動した《{moved_card.name}》をマナゾーンに置きますか？', candidate_labels=[f'タップして《{moved_card.name}》をマナゾーンに置く', '置かない'], allow_pass=False, ctx=ctx, meta={'card_uid': moved_card.uid, 'zone_src': zone_src, 'source_stack_id': source_stack.instance_id})
+    source_stack.tapped = True
     if zone_src == 'HAND' and moved_card in owner.hand:
         owner.hand.remove(moved_card)
         engine._put_to_mana(owner, moved_card)
@@ -1022,14 +1043,17 @@ def _juton_on_shield_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', sou
 
 def _juton_to_mana_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
     if int(act.get('index', 1)) == 0:
-        uid = pc.meta.get('card_uid')
-        zone_src = pc.meta.get('zone_src')
-        zone = me.hand if zone_src == 'HAND' else me.graveyard
-        c = next((x for x in zone if x.uid == uid), None)
-        if c is not None:
-            zone.remove(c)
-            engine._put_to_mana(me, c)
-            engine.state.event_log.append(f'  -> {pc.source_card_name}効果: 《{c.name}》をマナゾーンに置いた')
+        src = _find_stack_by_id(me, pc.meta.get('source_stack_id'))
+        if src is not None and (not src.is_sealed) and (not src.tapped):
+            uid = pc.meta.get('card_uid')
+            zone_src = pc.meta.get('zone_src')
+            zone = me.hand if zone_src == 'HAND' else me.graveyard
+            c = next((x for x in zone if x.uid == uid), None)
+            if c is not None:
+                src.tapped = True
+                zone.remove(c)
+                engine._put_to_mana(me, c)
+                engine.state.event_log.append(f'  -> {pc.source_card_name}効果: タップして《{c.name}》をマナゾーンに置いた')
     engine._finish_effect_choice(pc)
     return True
 register_spec_override('dm26rp1_020', lambda cd, sp: patch_spec(sp, mach_fighter=True, breakers=2, ninja_strike_mana=2, ninja_strike_civ=Civ.NATURE, actions=()), workstream=WS)

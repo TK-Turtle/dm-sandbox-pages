@@ -1124,6 +1124,19 @@
     <div id="choiceModalFooter" class="choice-modal-footer" style="display:none;"></div>
   </div>
 </div>
+<div id="twinpactChoiceModal" class="modal-overlay choice-modal" onclick="if(event.target===this) closeTwinpactModal();">
+  <div class="choice-modal-card">
+    <div class="choice-header">
+      <h2 id="twinpactModalTitle" class="choice-source-title">🃏 ツインパクト使用選択</h2>
+      <span class="choice-kind-badge">どちらの面として使うか選択</span>
+    </div>
+    <p id="twinpactModalPrompt" class="choice-prompt">使用する面を選んでください。</p>
+    <div id="twinpactCardsGrid" class="choice-cards-grid"></div>
+    <div class="choice-modal-footer" style="display:flex;">
+      <button type="button" class="btn-danger" onclick="closeTwinpactModal()">キャンセル</button>
+    </div>
+  </div>
+</div>
 <div class="battle-root">
   <header class="mobile-topbar">
     <div class="mobile-topbar-group">
@@ -1736,14 +1749,23 @@ function initDropZones() {
       const actionKey = resolveAction();
       if (!actionKey) return;
       e.preventDefault();
+      if (actionKey === "__TWINPACT_DIALOG__" && activeDrag && activeDrag.type === "HAND_PLAY") {
+        const dragCard = activeDrag.card;
+        const dragOpts = activeDrag.opts || [];
+        const dragPid = activeDrag.pid;
+        const dragHandIdx = activeDrag.handIdx;
+        clearDragState();
+        openTwinpactChoiceModal(dragCard, dragOpts, currentState?.players?.[dragPid], dragHandIdx);
+        return;
+      }
       clearDragState();
       runStep(actionKey);
     });
   };
   wireZone("p0ManaBox", () => (activeDrag && activeDrag.type === "HAND_CHARGE" && activeDrag.pid === 0) ? activeDrag.action : null);
   wireZone("p1ManaBox", () => (activeDrag && activeDrag.type === "HAND_CHARGE" && activeDrag.pid === 1) ? activeDrag.action : null);
-  wireZone("p0BZRow", () => (activeDrag && activeDrag.type === "HAND_PLAY" && activeDrag.pid === 0 && activeDrag.baseAction) ? activeDrag.baseAction : null);
-  wireZone("p1BZRow", () => (activeDrag && activeDrag.type === "HAND_PLAY" && activeDrag.pid === 1 && activeDrag.baseAction) ? activeDrag.baseAction : null);
+  wireZone("p0BZRow", () => (activeDrag && activeDrag.type === "HAND_PLAY" && activeDrag.pid === 0 && (activeDrag.isTwinpact ? "__TWINPACT_DIALOG__" : activeDrag.baseAction)) || null);
+  wireZone("p1BZRow", () => (activeDrag && activeDrag.type === "HAND_PLAY" && activeDrag.pid === 1 && (activeDrag.isTwinpact ? "__TWINPACT_DIALOG__" : activeDrag.baseAction)) || null);
   wireZone("p1ShieldRowSection", () => (activeDrag && activeDrag.type === "ATTACK" && activeDrag.pid === 0 && activeDrag.playerAction) ? activeDrag.playerAction : null);
   wireZone("p0ShieldRowSection", () => (activeDrag && activeDrag.type === "ATTACK" && activeDrag.pid === 1 && activeDrag.playerAction) ? activeDrag.playerAction : null);
 }
@@ -1969,6 +1991,115 @@ async function autoTapRemainingMana() {
     autoManaBusy = false;
   }
 }
+function closeTwinpactModal() {
+  const m = document.getElementById("twinpactChoiceModal");
+  if (m) m.classList.remove("open");
+}
+function openTwinpactChoiceModal(card, opts, dpPlayer, handIdx) {
+  const modal = document.getElementById("twinpactChoiceModal");
+  const titleEl = document.getElementById("twinpactModalTitle");
+  const promptEl = document.getElementById("twinpactModalPrompt");
+  const grid = document.getElementById("twinpactCardsGrid");
+  if (!modal || !grid) return;
+  const baseOpt = opts.find(o => o.kind === "PLAY_CARD" && (o.evolve_target_id === null || o.evolve_target_id === undefined));
+  const evoOpts = opts.filter(o => o.kind === "PLAY_CARD" && o.evolve_target_id !== null && o.evolve_target_id !== undefined);
+  const spellOpt = opts.find(o => o.kind === "PLAY_SPELL");
+  titleEl.textContent = `🃏 ツインパクト: ${card?.name || ""}`;
+  promptEl.textContent = "クリーチャー／エレメント側として出すか、呪文側として唱えるか選択してください。";
+  grid.innerHTML = "";
+  const creBtn = document.createElement("button");
+  creBtn.type = "button";
+  creBtn.className = "choice-card-btn";
+  const creAvailable = Boolean(baseOpt || evoOpts.length > 0);
+  if (!creAvailable) {
+    creBtn.disabled = true;
+    creBtn.style.opacity = "0.5";
+    creBtn.style.cursor = "not-allowed";
+  }
+  const creCivStr = (card?.civ_codes || []).map(k => CIV_JP[k] || k).join("/") || "無色";
+  const creMeta = [
+    `コスト ${card?.cost ?? "?"}`,
+    creCivStr,
+    card?.power ? `P:${card.power}` : "",
+    formatBreakers(card?.breakers),
+    creAvailable ? (baseOpt ? "使用可能" : "進化先を選択して召喚") : "使用不可（マナ/条件不足）",
+  ].filter(Boolean);
+  creBtn.innerHTML = `
+    <div class="choice-card-info" style="width:100%;">
+      <div class="choice-card-title">🐉 [クリーチャー側] ${esc(card?.name || "")}</div>
+      <div class="choice-card-meta">${esc(creMeta.join(" / "))}</div>
+      <div class="choice-card-text">${esc(card?.text || "(能力テキストなし)")}</div>
+    </div>
+  `;
+  if (creAvailable) {
+    creBtn.onclick = () => {
+      closeTwinpactModal();
+      if (baseOpt) {
+        pendingHandSlot = null;
+        runStep(baseOpt.action);
+      } else {
+        pendingHandSlot = handIdx;
+        renderState(currentState);
+      }
+    };
+  }
+  grid.appendChild(creBtn);
+  for (const eo of evoOpts) {
+    const tgt = (dpPlayer?.battle_zone || []).find(s => String(s.instance_id) === String(eo.evolve_target_id));
+    const evoBtn = document.createElement("button");
+    evoBtn.type = "button";
+    evoBtn.className = "choice-card-btn";
+    evoBtn.innerHTML = `
+      <div class="choice-card-info" style="width:100%;">
+        <div class="choice-card-title">🧬 [進化召喚] ${esc(card?.name || "")} → ${esc(tgt ? tgt.name : (eo.label || "進化元"))}</div>
+        <div class="choice-card-meta">${esc(`コスト ${card?.cost ?? "?"} / ${creCivStr}`)}</div>
+        <div class="choice-card-text">${esc(eo.label || "バトルゾーンのクリーチャーの上に進化して出す")}</div>
+      </div>
+    `;
+    evoBtn.onclick = () => {
+      closeTwinpactModal();
+      pendingHandSlot = null;
+      runStep(eo.action);
+    };
+    grid.appendChild(evoBtn);
+  }
+  // 2) Spell face
+  const spBtn = document.createElement("button");
+  spBtn.type = "button";
+  spBtn.className = "choice-card-btn";
+  const spAvailable = Boolean(spellOpt);
+  if (!spAvailable) {
+    spBtn.disabled = true;
+    spBtn.style.opacity = "0.5";
+    spBtn.style.cursor = "not-allowed";
+  }
+  const spName = card?.spell_side_name || (spellOpt?.label ? spellOpt.label.replace(/^\[[^\]]+\]\s*/, "") : `${card?.name || ""} (呪文)`);
+  const spCivCodes = (card?.spell_side_civ_codes && card.spell_side_civ_codes.length) ? card.spell_side_civ_codes : (card?.civ_codes || []);
+  const spCivStr = spCivCodes.map(k => CIV_JP[k] || k).join("/") || "無色";
+  const spCost = (card?.spell_side_cost !== undefined && card?.spell_side_cost !== null) ? card.spell_side_cost : "?";
+  const spMeta = [
+    `コスト ${spCost}`,
+    spCivStr,
+    "呪文",
+    spAvailable ? "詠唱可能" : "使用不可（マナ/条件不足）",
+  ];
+  spBtn.innerHTML = `
+    <div class="choice-card-info" style="width:100%;">
+      <div class="choice-card-title">📜 [呪文側] ${esc(spName)}</div>
+      <div class="choice-card-meta">${esc(spMeta.join(" / "))}</div>
+      <div class="choice-card-text">${esc(card?.spell_side_text || "(呪文テキストなし)")}</div>
+    </div>
+  `;
+  if (spAvailable) {
+    spBtn.onclick = () => {
+      closeTwinpactModal();
+      pendingHandSlot = null;
+      runStep(spellOpt.action);
+    };
+  }
+  grid.appendChild(spBtn);
+  modal.classList.add("open");
+}
 function renderCardChoiceUI(st, legal, passAct) {
   const modal = document.getElementById("cardChoiceModal");
   const modalCard = document.getElementById("choiceModalCard");
@@ -1982,6 +2113,7 @@ function renderCardChoiceUI(st, legal, passAct) {
   const dp = st.decision_player;
   const dpName = st.players[dp]?.name || `P${dp + 1}`;
   const pc = st.pending_choice || null;
+  // Mode M: 手動マナ支払い選択（上部バナー＋マナゾーン直接クリック）
   if (pc && pc.choice_kind === "SELECT_MANA") {
     const manaOwnerId = (pc.mana_owner_id !== undefined && pc.mana_owner_id !== null)
       ? Number(pc.mana_owner_id)
@@ -2039,6 +2171,7 @@ function renderCardChoiceUI(st, legal, passAct) {
     (pc && pc.choice_kind === "TARGET_CREATURE") ||
     (!pc && targetEffectActions.length > 0)
   );
+  // Mode A: 盤面のクリーチャーを対象に取る効果
   if (isTargetCreatureMode) {
     const rawCandidates = (pc && Array.isArray(pc.candidates) && pc.candidates.length > 0)
       ? pc.candidates
@@ -2104,6 +2237,7 @@ function renderCardChoiceUI(st, legal, passAct) {
     banner.classList.add("open");
     return { mode: "TARGET", targetEffectMap, targetOwnerPid, isEvoChoice };
   }
+  // Mode B: カード・モード・割り込み選択モーダル
   if (st.phase === "EFFECT_CHOICE" || pc !== null || chooseCardActions.length > 0) {
     modalCard.className = `choice-modal-card ${dp === 1 ? "p2-choice" : ""}`;
     const sourceName = (pc && pc.source_card_name) ? pc.source_card_name : "カード効果";
@@ -2201,8 +2335,12 @@ function renderCardChoiceUI(st, legal, passAct) {
   }
   return { mode: "NONE", targetEffectMap };
 }
+/* ============================================================
+ * メイン状態描画（P1/P2 双方向ホットシート盤面）
+ * ============================================================ */
 function renderState(st) {
   clearDragState();
+  closeTwinpactModal();
   if (st.error) {
     alert("エラー: " + st.error);
     return;
@@ -2218,6 +2356,7 @@ function renderState(st) {
   pendingOwner = dp;
   document.getElementById("btn-undo").disabled = !st.can_undo;
   document.getElementById("actionsCountLbl").textContent = `合法手(${legal.length})`;
+  // 中央ターンステータスバー
   const bar = document.getElementById("turnStatusBar");
   const tab = document.getElementById("turnTab");
   const intBadge = document.getElementById("intBadge");
@@ -2237,6 +2376,7 @@ function renderState(st) {
     `T${st.global_turn} (${tp === 0 ? "P1" : "P2"}) | ${effPhaseText}`;
   document.getElementById("enterPill").textContent = `登場: ${st.creatures_entered_this_turn}`;
   document.getElementById("trigPill").textContent = `待機: ${st.pending_triggers_count}`;
+  // クイックパスボタン
   const passArea = document.getElementById("quickPassArea");
   passArea.innerHTML = "";
   const passAct = legal.find(a => a.kind === "PASS");
@@ -2247,6 +2387,7 @@ function renderState(st) {
     btn.onclick = () => runStep(passAct.action);
     passArea.appendChild(btn);
   }
+  // 勝敗バナー
   const banner = document.getElementById("resultBanner");
   if (isGameOver) {
     if (st.winner === 0) {
@@ -2262,10 +2403,12 @@ function renderState(st) {
   } else {
     banner.className = "result-banner";
   }
+  // 効果選択モーダル / 対象指定バナー
   const choiceUI = renderCardChoiceUI(st, legal, passAct);
   const targetEffectMap = choiceUI.targetEffectMap;
   const targetOwnerPid = choiceUI.targetOwnerPid ?? null;
   const isEvoTargetChoice = Boolean(choiceUI.isEvoChoice);
+  // 合法手マップ構築
   const chargeByHand = new Map();
   const choiceByHand = new Map();
   const playByHand = new Map();
@@ -2289,6 +2432,7 @@ function renderState(st) {
   }
   if (pendingHandSlot !== null && !playByHand.has(pendingHandSlot)) pendingHandSlot = null;
   if (pendingAttackSlot !== null && !attackByBz.has(pendingAttackSlot)) pendingAttackSlot = null;
+  // フローティングアクションバー
   const fab = document.getElementById("floatingBar");
   fab.innerHTML = "";
   let showFab = false;
@@ -2397,6 +2541,7 @@ function renderState(st) {
     }
   }
   fab.className = `floating-action-bar ${showFab ? "open" : ""} ${dp === 1 ? "p2-fab" : ""}`;
+  // 進化対象・攻撃対象マップ
   const pendingEvoMap = new Map();
   if (pendingHandSlot !== null) {
     for (const o of (playByHand.get(pendingHandSlot) || [])) {
@@ -2412,6 +2557,7 @@ function renderState(st) {
       if (tid !== null) pendingAttackTargetMap.set(tid, o);
     }
   }
+  // 各プレイヤーのボード描画ヘルパー（P1=0, P2=1 共通）
   const renderPlayerZones = (pid) => {
     const p = st.players[pid];
     const prefix = pid === 0 ? "p0" : "p1";
@@ -2461,6 +2607,7 @@ function renderState(st) {
       }
       return null;
     });
+    // バトルゾーン
     renderStrip(`${prefix}BZ`, p.battle_zone, (c, idx) => {
       const cid = String(c.instance_id ?? "");
       if (!isGameOver && (targetOwnerPid === null || targetOwnerPid === pid) && targetEffectMap.has(cid)) {
@@ -2550,8 +2697,13 @@ function renderState(st) {
       }
       if (playByHand.has(idx)) {
         const opts = playByHand.get(idx);
+        const handCard = dpPlayer.hand[idx];
+        const isTwinpact = Boolean(
+          (handCard && (handCard.is_twinpact || handCard.card_type === "TWINPACT" || handCard.spell_side_name)) ||
+          opts.some(o => o.kind === "PLAY_SPELL")
+        );
         const isSel = pendingHandSlot === idx;
-        const baseOpt = opts.find(o => o.evolve_target_id === null || o.evolve_target_id === undefined);
+        const baseOpt = opts.find(o => o.kind === "PLAY_CARD" && (o.evolve_target_id === null || o.evolve_target_id === undefined));
         const evoMap = new Map();
         for (const o of opts) {
           if (o.evolve_target_id !== null && o.evolve_target_id !== undefined) {
@@ -2562,9 +2714,20 @@ function renderState(st) {
           type: "HAND_PLAY",
           pid,
           handIdx: idx,
+          card: handCard,
+          opts,
+          isTwinpact,
           baseAction: baseOpt ? baseOpt.action : null,
           evoMap,
         };
+        if (isTwinpact) {
+          return {
+            className: isSel ? "clickable selected" : "clickable",
+            hint: "タップでツインパクト面を選択",
+            dragPayload,
+            onClick: () => openTwinpactChoiceModal(handCard, opts, dpPlayer, idx),
+          };
+        }
         if (opts.length === 1) {
           return {
             className: "clickable",

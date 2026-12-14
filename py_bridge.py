@@ -271,8 +271,16 @@ def _serialize_hotseat_stack(engine: BattleEngine, s: ElementStack, slot: int, o
 
 def _serialize_hotseat_card(engine: BattleEngine, c: CardInstance, slot: int, include_tapped: bool=False, face_down: bool | None=None) -> dict[str, Any]:
     dto = engine._serialize_card(c, slot=slot, include_tapped=include_tapped, face_down=face_down)
-    spec = compile_card_effect_spec(c.card_def.name, c.card_def.card_type.value, c.card_def.text or '')
+    cd = c.card_def
+    spec = compile_card_effect_spec(cd.name, cd.card_type.value, cd.text or '')
     dto['dsl_tags'] = spec.effect_tags()
+    if bool(cd.spell_side_name or cd.spell_side_cost is not None):
+        dto['is_twinpact'] = True
+        dto['spell_side_name'] = cd.spell_side_name or cd.name
+        dto['spell_side_cost'] = cd.spell_side_cost if cd.spell_side_cost is not None else cd.cost
+        sp_civs = cd.spell_side_civs if cd.spell_side_civs != Civ.NONE else cd.civs
+        dto['spell_side_civ_codes'] = [code for flag, code in ((Civ.LIGHT, 'L'), (Civ.WATER, 'W'), (Civ.DARKNESS, 'D'), (Civ.FIRE, 'F'), (Civ.NATURE, 'N')) if sp_civs & flag]
+        dto['spell_side_text'] = cd.spell_side_text or ''
     return dto
 
 def get_hotseat_state_json(reveal_shields: bool=True) -> str:

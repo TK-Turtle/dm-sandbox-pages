@@ -121,6 +121,7 @@ class EffectAction:
     tapped_only: bool = False
     target_scope: TargetScope = 'OPP'
     per_stack_card: bool = False
+    bottom_any_order: bool = False
 
 @dataclass(frozen=True)
 class CardEffectSpec:
@@ -1174,7 +1175,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         if m_dest:
             min_dest = int(m_dest.group(1))
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='MEKRAID', count=2 if is_w else 1, look_n=6 if is_w else 3, pick_n=2 if is_w else 1, max_cost=max_c, race_filter=race_filter, min_destroyed_this_turn=min_dest, **flags))
+            found.append(EffectAction(trigger=trig, op='MEKRAID', count=2 if is_w else 1, look_n=6 if is_w else 3, pick_n=2 if is_w else 1, max_cost=max_c, race_filter=race_filter, min_destroyed_this_turn=min_dest, bottom_any_order=True, **flags))
         return found
     if 'カードの名前を1つ選び' in sentence and '山札の上から' in sentence:
         m_n = re.search('山札の上から(\\d+)枚', sentence)
@@ -1245,7 +1246,7 @@ def _parse_actions_from_sentence(sentence: str, triggers: list[str], *, optional
         pick_n = max(1, min(look_n, int(m_pick.group(1)))) if m_pick else 1
         fkind = _infer_filter_kind(tail)
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='LOOK_TOP_ADD_HAND', count=pick_n, look_n=look_n, pick_n=pick_n, filter_kind=fkind, **flags))
+            found.append(EffectAction(trigger=trig, op='LOOK_TOP_ADD_HAND', count=pick_n, look_n=look_n, pick_n=pick_n, filter_kind=fkind, bottom_any_order='好きな順序' in tail, **flags))
         return found
     positioned: list[tuple[int, int, EffectAction]] = []
     _seq = 0
@@ -1470,14 +1471,35 @@ def _parse_actions_from_clause_inner(clause_clean: str, triggers: list[str]) -> 
             clause_untap_lock = 'UNTIL_MY_NEXT_TURN'
         elif '次の相手のターンのはじめに' in clause_clean:
             clause_untap_lock = 'SKIP_OPP_NEXT_UNTAP'
-    _opt_all = bool(_RE_OPTIONAL.search(clause_clean))
-    _up_to_all = bool(_RE_UP_TO.search(clause_clean))
+    _clause_sents = _split_sentences(clause_clean)
+
+    def _sent_opt_up_to(*keywords: str) -> tuple[bool, bool]:
+        matched_idxs = [i for i, s in enumerate(_clause_sents) if any((kw in s for kw in keywords))]
+        if not matched_idxs:
+            return (bool(_RE_OPTIONAL.search(clause_clean)) and (not bool(_RE_NON_ACTION_OPTIONAL.search(clause_clean))), bool(_RE_UP_TO.search(clause_clean)))
+        opt = False
+        up_to = False
+        for i in matched_idxs:
+            s = _clause_sents[i]
+            if _RE_OPTIONAL.search(s) and (not _RE_NON_ACTION_OPTIONAL.search(s)):
+                opt = True
+            if _RE_UP_TO.search(s):
+                up_to = True
+            if i > 0 and any((tok in s for tok in ('その', 'それら', 'そのうち', 'バトルさせる'))):
+                prev_s = _clause_sents[i - 1]
+                if '選んでもよい' in prev_s or (_RE_OPTIONAL.search(prev_s) and (not _RE_NON_ACTION_OPTIONAL.search(prev_s)) and ('選' in prev_s)):
+                    opt = True
+                if _RE_UP_TO.search(prev_s) and '選' in prev_s:
+                    up_to = True
+        return (opt, up_to)
     if '相手の手札を見' in clause_clean and 'シールド化' in clause_clean:
         m_cnt = _COUNT_ENTITY_RE.search(clause_clean)
         cnt = int(m_cnt.group(1)) if m_cnt else 1
-        return [EffectAction(trigger=t, op='OPP_HAND_TO_SHIELD', count=cnt, optional=_opt_all) for t in triggers]
+        _opt, _ = _sent_opt_up_to('シールド化')
+        return [EffectAction(trigger=t, op='OPP_HAND_TO_SHIELD', count=cnt, optional=_opt) for t in triggers]
     if 'このクリーチャーはそのクリーチャーとして出る' in clause_clean:
-        return [EffectAction(trigger=t, op='COPY_CREATURE_OR_CIP', count=1, optional=_opt_all) for t in triggers]
+        _opt, _ = _sent_opt_up_to('そのクリーチャーとして出る')
+        return [EffectAction(trigger=t, op='COPY_CREATURE_OR_CIP', count=1, optional=_opt) for t in triggers]
     if '超魂レイド' in clause_clean:
         m_cr_ln = re.search('上から(\\d+)枚', clause_clean)
         ln_cr = int(m_cr_ln.group(1)) if m_cr_ln else 3
@@ -1486,37 +1508,50 @@ def _parse_actions_from_clause_inner(clause_clean: str, triggers: list[str]) -> 
         m_ln = re.search('から(\\d+)枚', clause_clean)
         ln = int(m_ln.group(1)) if m_ln else 3
         if 'シールド化' in clause_clean and 'マナゾーン' in clause_clean:
-            return [EffectAction(trigger=t, op='LOOK_TOP_SHIELD_AND_MANA', look_n=ln, optional=_opt_all) for t in triggers]
+            _opt, _ = _sent_opt_up_to('シールド化', 'マナゾーン')
+            return [EffectAction(trigger=t, op='LOOK_TOP_SHIELD_AND_MANA', look_n=ln, optional=_opt) for t in triggers]
         if 'このクリーチャーの下に置' in clause_clean:
-            return [EffectAction(trigger=t, op='PUT_DECK_TOP_UNDER_SELF', look_n=ln, optional=_opt_all) for t in triggers]
+            _opt, _ = _sent_opt_up_to('このクリーチャーの下に置')
+            return [EffectAction(trigger=t, op='PUT_DECK_TOP_UNDER_SELF', look_n=ln, optional=_opt) for t in triggers]
         if '手札に加え' in clause_clean and '残りを墓地に置' in clause_clean and ('カードの名前を1つ選び' not in clause_clean):
-            return [EffectAction(trigger=t, op='LOOK_TOP_ADD_HAND', look_n=ln, pick_n=1, optional=_opt_all) for t in triggers]
+            _opt, _ = _sent_opt_up_to('手札に加え')
+            return [EffectAction(trigger=t, op='LOOK_TOP_ADD_HAND', look_n=ln, pick_n=1, optional=_opt) for t in triggers]
         if 'マナゾーンに' in clause_clean and '残りを墓地に置' in clause_clean:
             m_pn = re.search('中から(\\d+)枚', clause_clean)
             pn = int(m_pn.group(1)) if m_pn else 1
-            return [EffectAction(trigger=t, op='LOOK_TOP_MANA_AND_MILL', look_n=ln, pick_n=pn, optional=_opt_all) for t in triggers]
+            _opt, _ = _sent_opt_up_to('マナゾーンに')
+            return [EffectAction(trigger=t, op='LOOK_TOP_MANA_AND_MILL', look_n=ln, pick_n=pn, optional=_opt) for t in triggers]
         if '墓地に置' in clause_clean and '山札の下に置' in clause_clean and ('手札に加え' not in clause_clean) and ('マナゾーン' not in clause_clean):
-            return [EffectAction(trigger=t, op='MILL', count=ln, optional=_opt_all) for t in triggers]
+            _opt, _ = _sent_opt_up_to('墓地に置')
+            return [EffectAction(trigger=t, op='MILL', count=ln, optional=_opt) for t in triggers]
         if ('出す' in clause_clean or '出して' in clause_clean or '出せ' in clause_clean or ('実行' in clause_clean)) and ('手札に加え' not in clause_clean or 'そうしなければ、手札に加える' in clause_clean):
-            return [EffectAction(trigger=t, op='REVEAL_TOP_PLAY_OR_BOTTOM', look_n=ln, max_cost=_extract_max_cost(clause_clean), optional=_opt_all, is_ddd_only=clause_is_ddd_only) for t in triggers]
+            _opt, _ = _sent_opt_up_to('出す', '出して', '出せ', '実行')
+            return [EffectAction(trigger=t, op='REVEAL_TOP_PLAY_OR_BOTTOM', look_n=ln, max_cost=_extract_max_cost(clause_clean), optional=_opt, is_ddd_only=clause_is_ddd_only) for t in triggers]
         if '見る' in clause_clean and '手札に加え' not in clause_clean and ('墓地に置' not in clause_clean) and ('マナゾーン' not in clause_clean) and ('シールド' not in clause_clean):
-            return [EffectAction(trigger=t, op='LOOK_TOP_ADD_HAND', look_n=ln, pick_n=1, optional=_opt_all) for t in triggers]
+            _opt, _ = _sent_opt_up_to('見る')
+            return [EffectAction(trigger=t, op='LOOK_TOP_VIEW', look_n=ln, pick_n=0, optional=_opt) for t in triggers]
     if '自分の手札をすべて捨て' in clause_clean and '引' in clause_clean:
-        return [EffectAction(trigger=t, op='WHEEL_SELF_PLUS_ONE', count=1, optional=_opt_all) for t in triggers]
+        _opt, _ = _sent_opt_up_to('すべて捨て')
+        return [EffectAction(trigger=t, op='WHEEL_SELF_PLUS_ONE', count=1, optional=_opt) for t in triggers]
     if '自身の墓地をシャッフルし、山札の下に置' in clause_clean:
-        return [EffectAction(trigger=t, op='SHUFFLE_GRAVE_TO_DECK', count=1, optional=_opt_all) for t in triggers]
+        _opt, _ = _sent_opt_up_to('シャッフルし')
+        return [EffectAction(trigger=t, op='SHUFFLE_GRAVE_TO_DECK', count=1, optional=_opt) for t in triggers]
     if 'それらを墓地に置き、こうして墓地に置いたクリーチャーをすべて出す' in clause_clean:
-        return [EffectAction(trigger=t, op='PLAY_CREATURES_FROM_OPP_SHIELD_BURN', count=2, optional=_opt_all) for t in triggers]
+        _opt, _ = _sent_opt_up_to('すべて出す')
+        return [EffectAction(trigger=t, op='PLAY_CREATURES_FROM_OPP_SHIELD_BURN', count=2, optional=_opt) for t in triggers]
     if '相手のエレメントを2つまで選ぶ' in clause_clean and 'シールド化' in clause_clean:
-        return [EffectAction(trigger=t, op='SEND_OPP_TO_MANA', count=1, optional=_opt_all, up_to=True) for t in triggers] + [EffectAction(trigger=t, op='SHIELDIZE_OPP', count=1, optional=_opt_all, up_to=True) for t in triggers]
+        _opt, _ = _sent_opt_up_to('シールド化', '相手のエレメントを2つまで選ぶ')
+        return [EffectAction(trigger=t, op='SEND_OPP_TO_MANA', count=1, optional=_opt, up_to=True) for t in triggers] + [EffectAction(trigger=t, op='SHIELDIZE_OPP', count=1, optional=_opt, up_to=True) for t in triggers]
     if '相手はその中から1体を破壊し、もう1体を手札に戻す' in clause_clean:
         return [EffectAction(trigger=t, op='DESTROY_OPP', count=1) for t in triggers] + [EffectAction(trigger=t, op='BOUNCE_OPP', count=1) for t in triggers]
     if 'コストの合計が' in clause_clean and 'マナゾーンに置くか破壊する' in clause_clean:
-        return [EffectAction(trigger=t, op='DESTROY_OPP', count=2, max_cost=_extract_max_cost(clause_clean), optional=_opt_all, up_to=_up_to_all) for t in triggers]
+        _opt, _up_to = _sent_opt_up_to('マナゾーンに置くか破壊する')
+        return [EffectAction(trigger=t, op='DESTROY_OPP', count=2, max_cost=_extract_max_cost(clause_clean), optional=_opt, up_to=_up_to) for t in triggers]
     if 'アンタップしているクリーチャーを攻撃できる' in clause_clean:
         return [EffectAction(trigger=t, op='GRANT_KEYWORD_TURN', count=1, keyword='ATTACK_UNTAPPED') for t in triggers]
     if '持ち主の手札に戻すか、マナゾーンに置くか、シールド化する' in clause_clean:
-        return [EffectAction(trigger=t, op='BOUNCE_OPP', count=1, optional=_opt_all) for t in triggers]
+        _opt, _ = _sent_opt_up_to('持ち主の手札に戻すか')
+        return [EffectAction(trigger=t, op='BOUNCE_OPP', count=1, optional=_opt) for t in triggers]
     look_consumed = False
     m_look = _LOOK_TOP_RE.search(clause_clean)
     if m_look and ('手札に加え' in m_look.group(2) or '手札に戻' in m_look.group(2)) and ('カードの名前を1つ選び' not in clause_clean) and ('ゼニス・カードまたは無色カードなら手札に加える' not in clause_clean):
@@ -1529,7 +1564,7 @@ def _parse_actions_from_clause_inner(clause_clean: str, triggers: list[str]) -> 
         is_opt = bool(_RE_OPTIONAL.search(pick_sent)) and (not bool(_RE_NON_ACTION_OPTIONAL.search(pick_sent)))
         is_up_to = bool(_RE_UP_TO.search(pick_sent))
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='LOOK_TOP_ADD_HAND', count=pick_n, look_n=look_n, pick_n=pick_n, filter_kind=fkind, optional=is_opt, up_to=is_up_to, is_final_revolution=clause_is_fr, is_ddd_only=clause_is_ddd_only))
+            found.append(EffectAction(trigger=trig, op='LOOK_TOP_ADD_HAND', count=pick_n, look_n=look_n, pick_n=pick_n, filter_kind=fkind, optional=is_opt, up_to=is_up_to, is_final_revolution=clause_is_fr, is_ddd_only=clause_is_ddd_only, bottom_any_order='好きな順序' in tail))
         look_consumed = True
     prev_select_optional = False
     prev_select_up_to = False
@@ -1557,14 +1592,17 @@ def _parse_actions_from_clause_inner(clause_clean: str, triggers: list[str]) -> 
     if 'FREEZE_OPP' not in existing_ops and '相手のクリーチャー' in clause_clean and ('攻撃もブロックもできない' in clause_clean):
         cnt = _extract_count(clause_clean, default=1, cap=5)
         frz_all = '相手のクリーチャーはすべて' in clause_clean or '相手のクリーチャーをすべて' in clause_clean or '相手のエレメントはすべて' in clause_clean or ('相手のエレメントをすべて' in clause_clean)
+        _frz_opt, _frz_up_to = _sent_opt_up_to('攻撃もブロックもできない')
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='FREEZE_OPP', count=cnt, target_all=frz_all, optional=_opt_all, up_to=_up_to_all, is_final_revolution=clause_is_fr))
+            found.append(EffectAction(trigger=trig, op='FREEZE_OPP', count=cnt, target_all=frz_all, optional=_frz_opt, up_to=_frz_up_to, is_final_revolution=clause_is_fr))
     if 'BREAK_OPP_SHIELD' not in existing_ops and '相手は自身のシールドを' in clause_clean and ('ブレイク' in clause_clean):
+        _brk_opt, _brk_up_to = _sent_opt_up_to('ブレイク')
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='BREAK_OPP_SHIELD', count=1, optional=_opt_all, up_to=_up_to_all, is_final_revolution=clause_is_fr))
+            found.append(EffectAction(trigger=trig, op='BREAK_OPP_SHIELD', count=1, optional=_brk_opt, up_to=_brk_up_to, is_final_revolution=clause_is_fr))
     if 'BATTLE_SELF_AND_OPP' not in existing_ops and '自分と相手のクリーチャーを' in clause_clean and ('バトルさせる' in clause_clean):
+        _bat_opt, _bat_up_to = _sent_opt_up_to('バトルさせる')
         for trig in triggers:
-            found.append(EffectAction(trigger=trig, op='BATTLE_SELF_AND_OPP', count=1, optional=_opt_all, up_to=_up_to_all, is_final_revolution=clause_is_fr))
+            found.append(EffectAction(trigger=trig, op='BATTLE_SELF_AND_OPP', count=1, optional=_bat_opt, up_to=_bat_up_to, is_final_revolution=clause_is_fr))
     if 'POWER_MINUS_OPP_UNTAPPED_BY_GRAVE' not in existing_ops and 'アンタップしているクリーチャー' in clause_clean and ('自分の墓地にあるカード1枚につき-' in clause_clean):
         m_amt = re.search('カード1枚につき[-−ー](\\d+)', clause_clean)
         amt = int(m_amt.group(1)) if m_amt else 1000
