@@ -1,4 +1,5 @@
 [
+  "py_bridge.py",
   "src/__init__.py",
   "src/engine/__init__.py",
   "src/engine/models.py",

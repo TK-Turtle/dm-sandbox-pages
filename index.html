@@ -2,3182 +2,455 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
 <meta name="googlebot" content="noindex, nofollow" />
-<title>DM 2ブロック 1人2役サンドボックス</title>
-<script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script>
+<title>DM 2ブロック サンドボックス ポータル</title>
 <style>  :root {
     --bg: #0c0f17;
+    --bg-glow: radial-gradient(circle at 20% 15%, rgba(59, 130, 246, 0.14), transparent 45%),
+               radial-gradient(circle at 82% 80%, rgba(168, 85, 247, 0.12), transparent 48%);
     --panel: #121722;
     --panel-alt: #181f2e;
+    --panel-hover: #1e273a;
     --border: #2a3449;
+    --border-strong: #3d4f73;
     --text: #eef2ff;
     --muted: #94a3b8;
-    --opp-bg: #261619;
-    --opp-border: #552b32;
-    --me-bg: #122136;
-    --me-border: #274870;
-    --civ-L: #ffed6a;
-    --civ-W: #79c3e8;
-    --civ-D: #7f7f7f;
-    --civ-F: #d8666c;
-    --civ-N: #46b43b;
-    --card-w: 66px;
-    --card-h: 92px;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+    --purple: #a855f7;
+    --purple-soft: rgba(168, 85, 247, 0.16);
+    --danger: #f87171;
+    --danger-bg: rgba(239, 68, 68, 0.12);
+    --danger-border: rgba(239, 68, 68, 0.45);
+    --ok: #22c55e;
   }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
     font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
-    background: var(--bg); color: var(--text); font-size: 12px;
-    -webkit-tap-highlight-color: transparent;
+    background-color: var(--bg);
+    background-image: var(--bg-glow);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
   }
-  #loading-overlay {
-    position: fixed; inset: 0; z-index: 9999;
-    background: rgba(8, 12, 22, 0.96);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-    text-align: center; padding: 24px;
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    padding: 20px 16px;
   }
-  .progress-track {
-    width: 340px; max-width: 90vw; height: 8px;
-    background: #1e293b; border-radius: 999px; overflow: hidden; border: 1px solid #334155;
+  .hidden { display: none !important; }
+  .gate-wrapper {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
   }
-  .progress-bar {
-    height: 100%; width: 10%;
-    background: linear-gradient(90deg, #3b82f6, #8b5cf6);
-    transition: width 0.25s;
-  }
-  .mobile-topbar {
-    display: none;
+  .gate-card {
+    width: 100%;
+    max-width: 420px;
     background: var(--panel);
-    border-bottom: 1px solid var(--border);
-    padding: 4px 6px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 5px;
-    height: 38px;
-    flex: 0 0 auto;
-    z-index: 60;
-  }
-  .mobile-topbar-group {
-    display: flex; align-items: center; gap: 4px; min-width: 0;
-  }
-  .mobile-card-pill {
-    max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    background: #172033; border: 1px solid #334155; color: #cbd5e1;
-    border-radius: 5px; padding: 4px 7px; font-size: 10.5px; font-weight: 700;
-  }
-  .mobile-grave-btn {
-    padding: 3px 6px; font-size: 10.5px; border-radius: 5px; white-space: nowrap;
-  }
-  .mobile-grave-btn.opp { background: #31191e; border-color: #6b333d; color: #fecaca; }
-  .mobile-grave-btn.me { background: #162944; border-color: #30598a; color: #bfdbfe; }
-  .mobile-drawer-head {
-    display: none;
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--border);
-    background: #0d121d;
-    justify-content: space-between;
-    align-items: center;
-    flex: 0 0 auto;
-  }
-  .battle-root {
-    display: grid;
-    grid-template-columns: 264px 1fr 82px;
-    height: 100vh;
-    height: 100dvh;
-    width: 100vw;
-    overflow: hidden;
-  }
-  .info-panel {
-    background: var(--panel);
-    border-right: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .card-viewer {
-    padding: 8px;
-    border-bottom: 1px solid var(--border);
-    min-height: 205px;
-    max-height: 248px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    overflow-y: auto;
-  }
-  .cv-header {
-    border-radius: 7px;
-    padding: 6px 9px;
-    color: #0b0f17;
-    font-weight: 800;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 42px;
-    background: #334155;
-  }
-  .cv-cost {
-    width: 26px; height: 26px; border-radius: 50%;
-    background: #0f172a; color: #fff; border: 2px solid #fff;
-    display: inline-flex; align-items: center; justify-content: center;
-    font-size: 13px; font-weight: 900; flex: 0 0 auto;
-  }
-  .cv-name { font-size: 12px; line-height: 1.2; text-shadow: 0 1px 0 rgba(255,255,255,0.4); }
-  .cv-meta { font-size: 10.5px; color: #cbd5e1; font-weight: 700; }
-  .cv-text {
-    font-size: 10.5px; color: #e2e8f0; line-height: 1.45; white-space: pre-wrap;
-    flex: 1 1 auto;
-  }
-  .cv-tags { display: flex; flex-wrap: wrap; gap: 3px; }
-  .dsl-tag {
-    display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 9.5px;
-    background: #0f172a; border: 1px solid #334155; color: #7dd3fc; font-weight: 700;
-  }
-  .ctrl-box {
-    padding: 7px 8px;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    background: #101520;
-  }
-  .ctrl-row { display: flex; gap: 4px; align-items: center; }
-  .ctrl-row label { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
-  select, input[type="number"], input[type="text"], textarea {
-    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
-    border-radius: 5px; padding: 3px 6px; font-size: 11px; width: 100%;
-    font-family: inherit;
-  }
-  button {
-    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
-    border-radius: 5px; padding: 4px 8px; font-size: 11px; cursor: pointer; font-weight: 600;
-  }
-  button:hover:not(:disabled) { border-color: #60a5fa; background: #24324d; }
-  button:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn-primary { background: #2563eb; border-color: #60a5fa; color: #fff; }
-  .btn-primary:hover:not(:disabled) { background: #1d4ed8; }
-  .btn-warn { background: #b45309; border-color: #fbbf24; color: #fff; }
-  .btn-warn:hover:not(:disabled) { background: #92400e; }
-  .btn-danger { background: #991b1b; border-color: #f87171; color: #fff; }
-  .btn-danger:hover:not(:disabled) { background: #7f1d1d; }
-  .ppo-status-box {
-    display: none;
-    flex-direction: column;
-    gap: 3px;
-    background: #0d1424;
-    border: 1px solid #2b3e63;
-    border-radius: 5px;
-    padding: 4px 6px;
-    font-size: 10px;
-    color: #93c5fd;
-  }
-  .ppo-status-box.visible { display: flex; }
-  .ppo-mini-track {
-    width: 100%; height: 4px; background: #1e293b; border-radius: 999px; overflow: hidden;
-  }
-  .ppo-mini-bar {
-    height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #a855f7);
-    transition: width 0.2s ease;
-  }
-  .ai-insight-box {
-    display: none;
-    flex-direction: column;
-    gap: 4px;
-    padding: 6px 8px;
-    border-bottom: 1px solid var(--border);
-    background: #0e1525;
-    max-height: 150px;
-    overflow-y: auto;
-  }
-  .ai-insight-box.visible { display: flex; }
-  .ai-insight-head {
-    display: flex; justify-content: space-between; align-items: center; gap: 4px;
-    font-size: 10.5px; font-weight: 800; color: #c4b5fd;
-  }
-  .ai-winrate-pill {
-    background: rgba(16, 185, 129, 0.16); border: 1px solid #10b981; color: #6ee7b7;
-    border-radius: 999px; padding: 1px 6px; font-size: 9.5px; font-weight: 800;
-  }
-  .ai-prob-row {
-    display: flex; flex-direction: column; gap: 1px; font-size: 10px;
-  }
-  .ai-prob-top {
-    display: flex; justify-content: space-between; gap: 6px; color: #e2e8f0;
-  }
-  .ai-prob-label {
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .ai-prob-val { color: #fde047; font-weight: 800; flex: 0 0 auto; }
-  .ai-prob-track {
-    width: 100%; height: 4px; background: #1e293b; border-radius: 999px; overflow: hidden;
-  }
-  .ai-prob-fill {
-    height: 100%; background: linear-gradient(90deg, #3b82f6, #c084fc); border-radius: 999px;
-  }
-  .ai-belief-line {
-    font-size: 9.5px; color: #94a3b8;
-  }
-  .info-log-area {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    padding: 6px 8px;
-  }
-  .info-log-title {
-    display: flex; justify-content: space-between; align-items: center;
-    font-size: 10.5px; color: var(--muted); font-weight: 700; margin-bottom: 4px;
-  }
-  .info-log {
-    flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 3px;
-  }
-  .info-log-entry {
-    background: rgba(59, 130, 246, 0.11); border-left: 2px solid #3b82f6;
-    padding: 3px 6px; border-radius: 3px; font-size: 10.5px; line-height: 1.3; color: #dbeafe;
-    word-break: break-word;
-  }
-  .info-log-entry.p2 { background: rgba(239, 68, 68, 0.11); border-left-color: #ef4444; color: #fee2e2; }
-  .info-log-entry.sys { background: rgba(250, 204, 21, 0.1); border-left-color: #facc15; color: #fef9c3; }
-  .game-board {
-    display: grid;
-    grid-template-rows: 108px 98px 1fr 38px 1fr 98px 112px;
-    height: 100vh;
-    height: 100dvh;
-    overflow: hidden;
-    position: relative;
-    background: #0a0d14;
-  }
-  .board-row {
-    display: flex;
-    align-items: center;
-    padding: 4px 10px;
-    gap: 8px;
-    position: relative;
-    overflow: hidden;
-    transition: box-shadow 0.15s ease, background-color 0.15s ease, outline-color 0.15s ease;
-  }
-  .board-row.opp { background: var(--opp-bg); border-bottom: 1px solid var(--opp-border); }
-  .board-row.me { background: var(--me-bg); border-bottom: 1px solid var(--me-border); }
-  .row-opp-top { display: grid; grid-template-columns: 62% 38%; padding: 0; gap: 0; }
-  .zone-box {
-    display: flex; align-items: center; gap: 8px; height: 100%; padding: 4px 10px; overflow: hidden;
-    position: relative;
-    transition: box-shadow 0.15s ease, background-color 0.15s ease;
-  }
-  .zone-box.sep-right { border-right: 1px solid var(--opp-border); }
-  .zone-label {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    min-width: 44px; flex: 0 0 auto; color: var(--muted); font-size: 10px; font-weight: 700; gap: 2px;
-  }
-  .zone-label-count { font-size: 18px; font-weight: 900; color: #fbbf24; line-height: 1; }
-  .zone-sub { font-size: 9.5px; color: #94a3b8; white-space: nowrap; }
-  .row-shields { justify-content: space-between; }
-  .shield-row {
-    display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1 1 auto;
-    overflow-x: auto; height: 100%; padding: 2px 4px;
-    -webkit-overflow-scrolling: touch;
-  }
-  .shield-card {
-    width: 54px; height: 76px; border-radius: 6px; flex: 0 0 auto;
-    background: linear-gradient(145deg, #1e3a5f, #0f1f38);
-    border: 2px solid #476894;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 18px; font-weight: 900; color: #93c5fd;
-    box-shadow: 0 3px 8px rgba(0,0,0,0.5);
-  }
-  .shield-card.empty {
-    background: rgba(15, 23, 42, 0.35); border: 1px dashed rgba(148, 163, 184, 0.25); color: #334155;
-  }
-  .shield-card.revealed {
-    padding: 3px; position: relative; flex-direction: column; justify-content: space-between;
-    border-color: rgba(15, 23, 42, 0.9); cursor: pointer;
-  }
-  .shield-card.revealed:hover { transform: translateY(-2px) scale(1.04); }
-  .shield-mini-cost {
-    position: absolute; top: 2px; left: 2px;
-    width: 15px; height: 15px; border-radius: 50%;
-    background: #0f172a; color: #fff; border: 1px solid #fff;
-    font-size: 9px; font-weight: 900; display: flex; align-items: center; justify-content: center;
-  }
-  .shield-mini-name {
-    margin-top: 15px; background: rgba(255,255,255,0.88); color: #0f172a;
-    border-radius: 3px; padding: 1px 2px; font-size: 8px; font-weight: 800; line-height: 1.15;
-    text-align: center; width: 100%;
-    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-  }
-  .shield-mini-tag {
-    background: rgba(15,23,42,0.88); color: #fde047; border-radius: 2px;
-    font-size: 8px; font-weight: 800; padding: 0 2px; text-align: center; width: 100%;
-  }
-  .deck-box {
-    display: flex; align-items: center; gap: 8px; padding-left: 12px;
-    border-left: 1px solid rgba(148,163,184,0.2); min-width: 112px; justify-content: flex-end;
-    flex: 0 0 auto;
-  }
-  .deck-stack {
-    width: 46px; height: 66px; border-radius: 6px;
-    background: linear-gradient(145deg, #1b2f4d, #0f1b2e);
-    border: 2px solid #476894;
-    box-shadow: 2px 2px 0 #334155, 4px 4px 0 #1e293b;
-  }
-  .board-grave-btn {
-    display: flex; align-items: center; gap: 6px; padding: 4px 10px;
-    margin-left: 6px; border-radius: 7px; cursor: pointer; flex: 0 0 auto;
-    border: 1px solid rgba(148,163,184,0.35); background: rgba(15,23,42,0.72);
-    color: var(--text); transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
-  }
-  .board-grave-btn.opp { background: rgba(49,25,30,0.85); border-color: #6b333d; color: #fecaca; }
-  .board-grave-btn.me { background: rgba(22,41,68,0.85); border-color: #30598a; color: #bfdbfe; }
-  .board-grave-btn:hover { border-color: #fbbf24; transform: translateY(-1px); filter: brightness(1.12); }
-  .board-grave-btn .bg-icon { font-size: 16px; line-height: 1; }
-  .board-grave-btn .bg-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
-  .board-grave-btn .bg-title { font-size: 9.5px; font-weight: 700; opacity: 0.9; }
-  .board-grave-btn .bg-count { font-size: 14px; font-weight: 900; color: #fbbf24; }
-  .turn-status-bar {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 0 10px; gap: 8px;
-    background: #162235; border-top: 1px solid #3b82f6; border-bottom: 1px solid #3b82f6;
-  }
-  .turn-status-bar.opp-turn {
-    background: #2b171c; border-color: #ef4444;
-  }
-  .turn-status-bar.game-over {
-    background: #2e1f08; border-color: #facc15;
-  }
-  .turn-left, .turn-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .turn-tab {
-    background: #2563eb; color: #fff; font-weight: 800; font-size: 11.5px;
-    padding: 4px 10px; border-radius: 5px; white-space: nowrap;
-  }
-  .turn-status-bar.opp-turn .turn-tab { background: #dc2626; }
-  .turn-status-bar.game-over .turn-tab { background: #ca8a04; color: #0b0f17; }
-  .phase-pill {
-    background: rgba(15, 23, 42, 0.78); border: 1px solid #475569; color: #e2e8f0;
-    padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis;
-  }
-  .int-pill {
-    background: rgba(245, 158, 11, 0.2); border: 1px solid #f59e0b; color: #fde047;
-    padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; white-space: nowrap;
-  }
-  .meta-pill {
-    background: rgba(15, 23, 42, 0.65); border: 1px solid #334155; color: #94a3b8;
-    padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap;
-  }
-  .row-me-bottom { display: grid; grid-template-columns: 38% 62%; padding: 0; gap: 0; }
-  .row-me-bottom .zone-box.sep-right { border-right: 1px solid var(--me-border); }
-  .cards-strip {
-    display: flex; align-items: center; gap: 6px; flex: 1 1 auto;
-    overflow-x: auto; overflow-y: hidden; height: 100%; padding: 2px 4px;
-    -webkit-overflow-scrolling: touch;
-  }
-  .cards-strip.center { justify-content: flex-start; }
-  .cards-strip.hand-strip {
-    background: rgba(9, 15, 26, 0.55); border: 1px solid rgba(96, 165, 250, 0.35);
-    border-radius: 7px; padding: 3px 8px;
-  }
-  .cards-strip.hand-strip.opp-hand {
-    border-color: rgba(248, 113, 113, 0.38);
-  }
-  .cards-strip.hand-strip.active-hand {
-    box-shadow: inset 0 0 14px rgba(56, 189, 248, 0.25);
-    border-color: #60a5fa;
-  }
-  .cards-strip.hand-strip.opp-hand.active-hand {
-    box-shadow: inset 0 0 14px rgba(248, 113, 113, 0.28);
-    border-color: #f87171;
-  }
-  .card-slot {
-    position: relative;
-    width: var(--card-w);
-    height: var(--card-h);
-    flex: 0 0 auto;
-    display: flex; align-items: center; justify-content: center;
-    transition: width 0.18s ease, height 0.18s ease, opacity 0.15s ease, transform 0.15s ease;
-  }
-  .card-slot.tapped {
-    width: var(--card-h);
-    height: var(--card-w);
-  }
-  .card {
-    width: var(--card-w);
-    height: var(--card-h);
-    border-radius: 6px;
-    border: 2px solid rgba(15, 23, 42, 0.88);
-    box-shadow: 0 3px 7px rgba(0,0,0,0.55);
-    position: relative;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 3px;
-    transform-origin: center center;
-    transition: transform 0.18s ease, box-shadow 0.15s ease, filter 0.15s ease;
-  }
-  .card-slot.tapped .card {
-    transform: rotate(90deg);
-    filter: brightness(0.76);
-  }
-  .card-mana-corner {
-    position: absolute; top: 2px; left: 2px;
-    min-width: 17px; height: 17px; padding: 0 3px; border-radius: 50%;
-    background: rgba(15, 23, 42, 0.92); border: 1.5px solid #fff; color: #fff;
-    font-size: 10px; font-weight: 900; display: flex; align-items: center; justify-content: center;
-    z-index: 2;
-  }
-  .card-stack-badge {
-    position: absolute; top: 2px; right: 2px;
-    background: rgba(15, 23, 42, 0.92); color: #fde047; border: 1px solid #facc15;
-    border-radius: 4px; padding: 0 3px; font-size: 9px; font-weight: 800; z-index: 2;
-  }
-  .card-status-dot {
-    position: absolute; bottom: 18px; left: 3px; right: 3px;
-    display: flex; gap: 2px; justify-content: center; flex-wrap: wrap; z-index: 2;
-    pointer-events: none;
-  }
-  .mini-st {
-    background: rgba(15,23,42,0.92); color: #93c5fd; border: 1px solid #38bdf8;
-    border-radius: 3px; padding: 0 2px; font-size: 7.5px; font-weight: 900; line-height: 1.25;
-  }
-  .mini-st.jd { color: #fde047; border-color: #facc15; }
-  .mini-st.lock { color: #fca5a5; border-color: #ef4444; }
-  .card-name {
-    margin-top: 17px;
-    background: rgba(255, 255, 255, 0.87);
-    color: #0f172a;
-    border-radius: 3px;
-    padding: 2px 3px;
-    font-size: 9px;
-    font-weight: 800;
-    line-height: 1.15;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px 28px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
     text-align: center;
-    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
   }
-  .card-power-footer {
-    background: rgba(15, 23, 42, 0.9);
-    color: #f8fafc;
-    border-radius: 3px;
-    padding: 1px 3px;
-    font-size: 9.5px;
-    font-weight: 900;
-    text-align: center;
-    letter-spacing: 0.2px;
-  }
-  .card-slot.clickable { cursor: pointer; }
-  .card-slot.clickable .card {
-    box-shadow: 0 0 0 2px #38bdf8, 0 0 12px rgba(56, 189, 248, 0.72);
-  }
-  .card-slot.clickable:hover .card { transform: translateY(-4px) scale(1.05); }
-  .card-slot.tapped.clickable:hover .card { transform: rotate(90deg) scale(1.05); }
-  .card-slot.attackable .card {
-    box-shadow: 0 0 0 2.5px #fb923c, 0 0 13px rgba(251, 146, 60, 0.82);
-  }
-  .card-slot.blockable .card {
-    box-shadow: 0 0 0 2.5px #22d3ee, 0 0 13px rgba(34, 211, 238, 0.82);
-  }
-  .card-slot.selected .card {
-    box-shadow: 0 0 0 3px #facc15, 0 0 16px rgba(250, 204, 21, 0.95);
-    transform: translateY(-6px) scale(1.06);
-  }
-  .card-slot.evo-target .card {
-    box-shadow: 0 0 0 3px #a3e635, 0 0 16px rgba(163, 230, 53, 0.95);
-  }
-  .card-slot.attack-target .card {
-    box-shadow: 0 0 0 3px #ef4444, 0 0 16px rgba(239, 68, 68, 0.95);
-  }
-  .card-slot.effect-target .card {
-    box-shadow: 0 0 0 3px #c084fc, 0 0 18px rgba(192, 132, 252, 0.95);
-  }
-  .card-slot.mana-selectable { cursor: pointer; }
-  .card-slot.mana-selectable .card {
-    box-shadow: 0 0 0 3px #facc15, 0 0 16px rgba(250, 204, 21, 0.95);
-  }
-  .card-slot.mana-selectable:hover .card {
-    transform: translateY(-5px) scale(1.06);
-    filter: brightness(1.1);
-  }
-  .card-slot.mana-unselectable {
-    opacity: 0.38;
-    filter: grayscale(0.55);
-    cursor: not-allowed;
-  }
-  .card-slot.draggable-card { cursor: grab; }
-  .card-slot.draggable-card:active { cursor: grabbing; }
-  .card-slot.dragging { opacity: 0.42; transform: scale(0.94); }
-  .board-row.drop-target,
-  .zone-box.drop-target {
-    outline: 2px dashed #38bdf8;
-    outline-offset: -3px;
-    box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.32);
-    background-color: rgba(30, 64, 175, 0.24) !important;
-  }
-  .board-row.opp.drop-target {
-    outline-color: #fb923c;
-    box-shadow: inset 0 0 26px rgba(251, 146, 60, 0.36);
-    background-color: rgba(154, 52, 18, 0.34) !important;
-  }
-  .board-row.drop-target-over,
-  .zone-box.drop-target-over {
-    outline-style: solid;
-    outline-width: 3px;
-    box-shadow: inset 0 0 34px rgba(56, 189, 248, 0.55);
-  }
-  .board-row.opp.drop-target-over {
-    outline-color: #f97316;
-    box-shadow: inset 0 0 34px rgba(249, 115, 22, 0.6);
-  }
-  [data-drop-hint].drop-target::after {
-    content: attr(data-drop-hint);
-    position: absolute;
-    right: 12px;
-    top: 6px;
-    z-index: 25;
-    pointer-events: none;
-    background: rgba(15, 23, 42, 0.92);
-    color: #fde047;
-    border: 1px solid #60a5fa;
-    border-radius: 999px;
-    padding: 2px 9px;
-    font-size: 10.5px;
-    font-weight: 800;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.65);
-  }
-  .board-row.opp[data-drop-hint].drop-target::after {
-    border-color: #fb923c;
-    color: #fed7aa;
-  }
-  .card-slot.drop-target .card {
-    box-shadow: 0 0 0 3px #facc15, 0 0 18px rgba(250, 204, 21, 0.95) !important;
-  }
-  .card-slot.drop-target.evo-target .card {
-    box-shadow: 0 0 0 3px #a3e635, 0 0 20px rgba(163, 230, 53, 0.98) !important;
-  }
-  .card-slot.drop-target.attack-target .card {
-    box-shadow: 0 0 0 3px #ef4444, 0 0 20px rgba(239, 68, 68, 0.98) !important;
-  }
-  .card-slot.drop-target.effect-target .card {
-    box-shadow: 0 0 0 3px #c084fc, 0 0 20px rgba(192, 132, 252, 0.98) !important;
-  }
-  .card-slot.drop-target-over .card {
-    transform: translateY(-5px) scale(1.09) !important;
-    filter: brightness(1.12);
-  }
-  .card-slot.tapped.drop-target-over .card {
-    transform: rotate(90deg) scale(1.09) !important;
-    filter: brightness(1.12);
-  }
-  .target-effect-banner {
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 70;
-    display: none;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    max-width: 94%;
-    background: rgba(24, 15, 42, 0.96);
-    border: 2px solid #c084fc;
-    border-radius: 10px;
-    padding: 7px 12px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8), 0 0 18px rgba(192, 132, 252, 0.35);
-  }
-  .target-effect-banner.open { display: flex; }
-  .target-effect-banner.mana-banner {
-    background: rgba(30, 24, 10, 0.96);
-    border-color: #facc15;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8), 0 0 18px rgba(250, 204, 21, 0.38);
-  }
-  .mana-banner-badge {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 5px 10px; border-radius: 8px;
-    background: linear-gradient(135deg, #ca8a04, #ea580c);
-    border: 1.5px solid #fef08a; color: #fff; font-weight: 800; font-size: 11.5px;
-    user-select: none;
-    box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
-  }
-  .effect-drag-token {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 5px 10px; border-radius: 8px;
-    background: linear-gradient(135deg, #7c3aed, #db2777);
-    border: 1.5px solid #f5d0fe; color: #fff; font-weight: 800; font-size: 11.5px;
-    cursor: grab; user-select: none;
-    box-shadow: 0 0 12px rgba(192, 132, 252, 0.65);
-  }
-  .target-banner-info { display: flex; flex-direction: column; gap: 2px; }
-  .target-banner-prompt { font-size: 12px; font-weight: 800; color: #f5d0fe; }
-  .target-banner-sub { font-size: 10.5px; color: #cbd5e1; }
-  .modal-overlay {
-    position: fixed; inset: 0; background: rgba(7, 10, 18, 0.84);
-    display: none; align-items: center; justify-content: center; z-index: 900; padding: 12px;
-  }
-  .modal-overlay.open { display: flex; }
-  .modal-overlay.choice-modal {
-    z-index: 800;
-    background: rgba(6, 10, 20, 0.78);
-    backdrop-filter: blur(2px);
-  }
-  .choice-modal-card {
-    width: 100%; max-width: 800px; max-height: 86vh; overflow-y: auto;
-    background: linear-gradient(180deg, #161e30, #101624);
-    border: 2px solid #60a5fa; border-radius: 12px; padding: 14px 16px;
-    display: flex; flex-direction: column; gap: 10px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 28px rgba(59, 130, 246, 0.25);
-  }
-  .choice-modal-card.p2-choice {
-    border-color: #f87171;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 28px rgba(239, 68, 68, 0.25);
-  }
-  .choice-header {
-    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
-    border-bottom: 1px solid rgba(96, 165, 250, 0.28); padding-bottom: 8px;
-  }
-  .choice-source-title {
-    margin: 0; font-size: 14px; font-weight: 900; color: #fde047;
-    display: flex; align-items: center; gap: 6px;
-  }
-  .choice-kind-badge {
-    background: rgba(59, 130, 246, 0.25); border: 1px solid #60a5fa; color: #bfdbfe;
-    border-radius: 999px; padding: 2px 8px; font-size: 10.5px; font-weight: 700;
-  }
-  .choice-prompt { margin: 0; font-size: 12.5px; font-weight: 700; color: #f1f5f9; line-height: 1.45; }
-  .choice-cards-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px;
-  }
-  .choice-card-btn {
-    display: flex; align-items: flex-start; gap: 8px; text-align: left;
-    padding: 8px; border-radius: 9px;
-    background: rgba(15, 23, 42, 0.88); border: 1.5px solid #334155; color: var(--text);
-    cursor: pointer; transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
-  }
-  .choice-card-btn:hover {
-    border-color: #38bdf8; background: rgba(30, 41, 59, 0.96);
-    transform: translateY(-2px); box-shadow: 0 8px 20px rgba(56, 189, 248, 0.25);
-  }
-  .choice-card-btn .card-slot { pointer-events: none; }
-  .choice-card-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .choice-card-title { font-size: 12px; font-weight: 800; color: #f8fafc; line-height: 1.25; }
-  .choice-card-meta { font-size: 10.5px; font-weight: 700; color: #93c5fd; }
-  .choice-card-text { font-size: 10px; color: #cbd5e1; line-height: 1.35; max-height: 56px; overflow-y: auto; white-space: pre-wrap; }
-  .choice-modal-footer {
-    display: flex; justify-content: flex-end; align-items: center; gap: 8px;
-    border-top: 1px solid rgba(148, 163, 184, 0.2); padding-top: 8px;
-  }
-  .floating-action-bar {
-    position: absolute;
-    bottom: 118px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 45;
-    background: rgba(11, 15, 25, 0.95);
-    border: 1px solid #60a5fa;
-    border-radius: 8px;
-    padding: 6px 10px;
-    display: none;
+  .gate-badge {
+    display: inline-flex;
     align-items: center;
     gap: 6px;
-    box-shadow: 0 10px 28px rgba(0,0,0,0.75);
-    max-width: 94%;
-    flex-wrap: wrap;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    color: #93c5fd;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    margin-bottom: 16px;
   }
-  .floating-action-bar.open { display: flex; }
-  .floating-action-bar.p2-fab { border-color: #f87171; }
-  .fab-label { font-size: 11px; color: #fde047; font-weight: 800; margin-right: 4px; }
-  .result-banner {
-    position: absolute;
-    top: 48%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    z-index: 50;
-    padding: 14px 24px;
-    border-radius: 10px;
-    font-size: 16px;
-    font-weight: 900;
-    display: none;
-    box-shadow: 0 12px 40px rgba(0,0,0,0.85);
-    text-align: center;
-    max-width: 90%;
+  .gate-title {
+    margin: 0 0 8px;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
   }
-  .result-banner.p1 { display: block; background: rgba(29, 78, 216, 0.95); border: 2px solid #93c5fd; color: #fff; }
-  .result-banner.p2 { display: block; background: rgba(185, 28, 28, 0.95); border: 2px solid #fca5a5; color: #fff; }
-  .result-banner.draw { display: block; background: rgba(113, 63, 18, 0.95); border: 2px solid #fde047; color: #fff; }
-  .sidebar {
-    background: #0f141f;
-    border-left: 1px solid var(--border);
+  .gate-sub {
+    margin: 0 0 24px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .gate-form {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    padding: 8px 6px;
-    gap: 8px;
+    gap: 12px;
+    text-align: left;
   }
-  .sidebar-group { display: flex; flex-direction: column; gap: 6px; }
-  .sidebar-zone {
+  .gate-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #cbd5e1;
+  }
+  .gate-input {
     width: 100%;
-    min-height: 82px;
-    border-radius: 7px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 13px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: var(--panel-alt);
+    color: var(--text);
+    font-size: 16px;
+    text-align: center;
+    letter-spacing: 0.14em;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .gate-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+  }
+  .gate-submit {
+    width: 100%;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #2563eb, #3b82f6);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
     cursor: pointer;
-    padding: 6px 4px;
+    transition: transform 0.12s, filter 0.15s;
   }
-  .sidebar-zone.opp { background: #31191e; border: 1px solid #6b333d; color: #fecaca; }
-  .sidebar-zone.me { background: #162944; border: 1px solid #30598a; color: #bfdbfe; }
-  .sidebar-zone-count { font-size: 19px; font-weight: 900; color: #fbbf24; line-height: 1; }
-  .sidebar-zone-name { font-size: 10px; font-weight: 700; }
-  .sidebar-tool {
-    width: 100%; padding: 7px 4px; font-size: 10.5px; line-height: 1.25;
-    background: #1a2335; border: 1px solid #3b4b69; border-radius: 7px;
-    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  .gate-submit:hover { filter: brightness(1.08); }
+  .gate-submit:active { transform: translateY(1px); }
+  .gate-error {
+    min-height: 20px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--danger-bg);
+    border: 1px solid var(--danger-border);
+    color: var(--danger);
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: center;
   }
-  .sidebar-tool .icon { font-size: 15px; }
-  .modal-card {
-    width: 100%; max-width: 500px; max-height: 86vh; overflow-y: auto;
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
-    box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+  .gate-next-note {
+    margin-top: 14px;
+    font-size: 12px;
+    color: #93c5fd;
   }
-  .modal-card.wide { max-width: 720px; }
-  .modal-card.xl { max-width: 960px; max-height: 90vh; }
-  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .modal-head h2 { margin: 0; font-size: 14px; }
-  .modal-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 2px; min-height: 90px; }
-  .hidden-shield-choice {
-    width: 48px; height: 68px; border-radius: 6px; flex: 0 0 auto;
-    background: linear-gradient(145deg, #1d3557, #0f1b2e);
-    border: 2px solid #d97706;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    color: #fde68a; font-weight: 900; font-size: 11px;
-    box-shadow: inset 0 0 8px rgba(251,191,36,0.22);
+  @keyframes gate-shake {
+    0%, 100% { transform: translateX(0); }
+    18% { transform: translateX(-8px); }
+    36% { transform: translateX(8px); }
+    54% { transform: translateX(-6px); }
+    72% { transform: translateX(6px); }
+    88% { transform: translateX(-3px); }
   }
-  .hidden-shield-choice .hsc-icon { font-size: 18px; line-height: 1; }
-  .grave-modal-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-  .grave-tab-btn {
-    padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 800;
-    background: #141c2d; border: 1px solid #334155; color: #94a3b8; cursor: pointer;
+  .shake {
+    animation: gate-shake 0.42s ease-in-out;
   }
-  .grave-tab-btn.active.me { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
-  .grave-tab-btn.active.opp { background: #b91c1c; border-color: #f87171; color: #fff; }
-  .grave-modal-body {
-    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(220px, 1fr); gap: 12px; align-items: start;
+  .portal-shell {
+    width: 100%;
+    max-width: 920px;
+    margin: 0 auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 24px;
   }
-  .grave-modal-cards-wrap {
-    max-height: 52vh; overflow-y: auto; padding: 6px;
-    background: #0d1320; border: 1px solid var(--border); border-radius: 8px;
+  .portal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 18px 22px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
   }
-  .grave-modal-cards-wrap .card-slot { cursor: pointer; }
-  .grave-modal-cards-wrap .card-slot.grave-selected .card-face {
-    outline: 2.5px solid #fbbf24; box-shadow: 0 0 12px rgba(251,191,36,0.45);
+  .portal-brand-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
   }
-  .grave-preview-box {
-    background: #0d1320; border: 1px solid var(--border); border-radius: 8px;
-    padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 180px;
+  .portal-brand-sub {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
   }
-  .grave-preview-head {
-    display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 6px;
-    background: #1e293b; color: #fff;
+  .btn-lock {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 14px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--panel-alt);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    white-space: nowrap;
   }
-  .grave-preview-cost {
-    width: 24px; height: 24px; border-radius: 50%; background: rgba(15,23,42,0.85);
-    border: 1.5px solid #fbbf24; color: #fde047; font-size: 12px; font-weight: 900;
-    display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  .btn-lock:hover {
+    background: #232d42;
+    border-color: #f87171;
+    color: #fecaca;
   }
-  .grave-preview-name { font-size: 13px; font-weight: 900; line-height: 1.25; }
-  .grave-preview-meta { font-size: 11px; color: #93c5fd; font-weight: 700; }
-  .grave-preview-text {
-    font-size: 11.5px; color: #e2e8f0; line-height: 1.5; white-space: pre-wrap;
-    max-height: 36vh; overflow-y: auto;
+  .portal-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
   }
-  .card-stack-badge.interactive-stack-badge {
-    cursor: pointer; pointer-events: auto; z-index: 6;
-    transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+  .portal-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 26px 24px;
+    border-radius: 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    text-decoration: none;
+    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    position: relative;
+    overflow: hidden;
   }
-  .card-stack-badge.interactive-stack-badge:hover {
-    transform: scale(1.18); background: #f59e0b; color: #0b0f17; border-color: #fef08a;
+  .portal-card:hover {
+    transform: translateY(-3px);
+    background: var(--panel-hover);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
   }
-  .cv-stack-box {
-    margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(148,163,184,0.22);
-    display: flex; flex-direction: column; gap: 5px;
+  .portal-card.battle:hover { border-color: var(--accent); }
+  .portal-card.inspector:hover { border-color: var(--purple); }
+  .card-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
   }
-  .cv-stack-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    font-size: 11px; font-weight: 800; color: #fde68a;
+  .portal-card.battle .card-icon {
+    background: var(--accent-soft);
+    border: 1px solid rgba(59, 130, 246, 0.35);
   }
-  .cv-stack-open-btn {
-    padding: 2px 8px; font-size: 10.5px; border-radius: 5px;
-    background: #1e3a5f; border: 1px solid #60a5fa; color: #e0f2fe; cursor: pointer;
+  .portal-card.inspector .card-icon {
+    background: var(--purple-soft);
+    border: 1px solid rgba(168, 85, 247, 0.35);
   }
-  .cv-stack-open-btn:hover { background: #2563eb; color: #fff; }
-  .cv-stack-pills { display: flex; flex-wrap: wrap; gap: 4px; }
-  .cv-stack-pill {
-    padding: 2px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
-    background: #141c2d; border: 1px solid #3b4b69; color: #e2e8f0; cursor: pointer;
+  .card-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
   }
-  .cv-stack-pill:hover { border-color: #fbbf24; color: #fef08a; }
-  .cv-stack-pill.top-pill { border-color: #38bdf8; color: #bae6fd; }
-  @media (max-width: 760px) {
-    .grave-modal-body { grid-template-columns: 1fr; }
-    .board-grave-btn { padding: 3px 6px; gap: 4px; }
-    .board-grave-btn .bg-title { display: none; }
+  .card-desc {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--muted);
+    flex: 1;
   }
-  .dm-body { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height: 360px; }
-  .dm-col {
-    display: flex; flex-direction: column; gap: 8px;
-    background: #0d1320; border: 1px solid var(--border); border-radius: 8px; padding: 10px;
-    min-height: 0;
+  .card-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    margin-top: 4px;
   }
-  .dm-list { flex: 1; overflow-y: auto; max-height: 340px; display: flex; flex-direction: column; gap: 4px; }
-  .dm-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    padding: 4px 6px; border-radius: 5px; background: #141c2d; font-size: 11.5px;
+  .portal-card.battle .card-cta { color: #93c5fd; }
+  .portal-card.inspector .card-cta { color: #d8b4fe; }
+  .portal-footer {
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--muted);
   }
-  .dm-row:hover { background: #1c2840; }
-  .dm-row .btns { display: flex; gap: 4px; flex-shrink: 0; }
-  .dm-row .btns button { padding: 2px 7px; font-size: 11px; }
-  .count-pill {
-    padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
-    border: 1px solid #eab308; color: #fde047; background: rgba(15,23,42,0.7);
-  }
-  .act-list-modal { display: flex; flex-direction: column; gap: 5px; max-height: 62vh; overflow-y: auto; }
-  .act-list-btn {
-    text-align: left; padding: 8px 10px; font-size: 12px; border-left: 3px solid #60a5fa;
-  }
-  .act-list-btn.kind-PASS { border-left-color: #94a3b8; }
-  .act-list-btn.kind-ATTACK { border-left-color: #fb923c; }
-  .act-list-btn.kind-BLOCK { border-left-color: #22d3ee; }
-  .act-list-btn.kind-EFFECT_CHOICE { border-left-color: #c084fc; }
-  @media (max-width: 900px) {
-    :root {
-      --card-w: 50px;
-      --card-h: 70px;
-    }
-    .mobile-topbar { display: flex; }
-    .battle-root {
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-      height: 100dvh;
-      width: 100vw;
-      overflow: hidden;
-    }
-    .info-panel {
-      position: fixed;
-      inset: 0;
-      z-index: 750;
-      display: none;
-      width: 100%;
-      height: 100dvh;
-      border-right: none;
-    }
-    .info-panel.mobile-open { display: flex; }
-    .mobile-drawer-head { display: flex; }
-    .card-viewer { min-height: 150px; max-height: 220px; }
-    .game-board {
-      flex: 1 1 auto;
-      min-height: 0;
-      height: auto;
-      width: 100%;
-      grid-template-rows: 78px 62px minmax(78px, 1fr) 34px minmax(78px, 1fr) 62px 80px;
-    }
-    .board-row { padding: 2px 5px; gap: 4px; }
-    .zone-box { padding: 2px 4px; gap: 4px; }
-    .row-opp-top { grid-template-columns: 60% 40%; }
-    .row-me-bottom { grid-template-columns: 40% 60%; }
-    .zone-label { min-width: 28px; font-size: 9px; gap: 1px; }
-    .zone-label-count { font-size: 13px; }
-    .zone-sub { display: none; }
-    .cards-strip { gap: 4px; padding: 1px 3px; }
-    .cards-strip.hand-strip { padding: 2px 5px; }
-    .card { padding: 2px; border-radius: 5px; }
-    .card-mana-corner { min-width: 14px; height: 14px; font-size: 8.5px; border-width: 1px; }
-    .card-stack-badge { font-size: 8px; padding: 0 2px; }
-    .card-name { margin-top: 13px; font-size: 7.5px; padding: 1px 2px; -webkit-line-clamp: 3; }
-    .card-power-footer { font-size: 8px; padding: 1px 2px; }
-    .card-status-dot { bottom: 14px; }
-    .mini-st { font-size: 6.5px; }
-    .shield-row { gap: 5px; padding: 1px 2px; justify-content: flex-start; }
-    .shield-card { width: 40px; height: 54px; font-size: 13px; border-width: 1.5px; border-radius: 5px; }
-    .shield-mini-cost { width: 13px; height: 13px; font-size: 8px; }
-    .shield-mini-name { margin-top: 12px; font-size: 7px; -webkit-line-clamp: 2; }
-    .shield-mini-tag { font-size: 7px; }
-    .deck-box { min-width: 66px; padding-left: 6px; gap: 4px; }
-    .deck-stack { width: 32px; height: 46px; border-width: 1.5px; }
-    .turn-status-bar { padding: 0 6px; gap: 4px; }
-    .turn-left, .turn-right { gap: 4px; }
-    .turn-tab { font-size: 10.5px; padding: 3px 7px; }
-    .phase-pill { font-size: 10px; padding: 2px 6px; }
-    .meta-pill { display: none; }
-    .turn-right button { padding: 4px 8px; font-size: 10.5px; white-space: nowrap; }
-    .floating-action-bar { bottom: 84px; padding: 5px 8px; font-size: 10.5px; }
-    .target-effect-banner { top: 4px; padding: 5px 8px; gap: 6px; }
-    .target-banner-sub { display: none; }
-    .sidebar {
-      flex: 0 0 auto;
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-around;
-      border-left: none;
-      border-top: 1px solid var(--border);
-      padding: 4px 6px;
-      gap: 4px;
-      height: 46px;
-    }
-    .sidebar-grave-group { display: none; }
-    .sidebar-tools-group {
-      flex-direction: row;
-      width: 100%;
-      gap: 5px;
-    }
-    .sidebar-tool {
-      flex: 1;
-      flex-direction: row;
-      justify-content: center;
-      padding: 6px 4px;
-      font-size: 10.5px;
-      gap: 3px;
-      white-space: nowrap;
-    }
-    .sidebar-tool .icon { font-size: 13px; }
-    .dm-body { grid-template-columns: 1fr; }
-    .choice-cards-grid { grid-template-columns: 1fr; }
+  @media (max-width: 680px) {
+    body { padding: 14px 12px; }
+    .gate-card { padding: 26px 20px; }
+    .portal-header { padding: 14px 16px; }
+    .portal-brand-title { font-size: 17px; }
+    .portal-grid { grid-template-columns: 1fr; gap: 14px; }
+    .portal-card { padding: 20px 18px; }
   }
 </style>
 </head>
 <body>
-<div id="loading-overlay">
-  <div style="font-size:17px; font-weight:900; color:#93c5fd;">DM 2ブロック 1人2役サンドボックス</div>
-  <div id="loading-msg" style="color:var(--muted); font-size:12.5px;">Pyodide (ブラウザ内 Python) を初期化しています...</div>
-  <div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div>
-  <div style="font-size:11px; color:#64748b;">初回のみ数秒かかります（実エンジン BattleEngine + 659枚データをブラウザ内で実行）</div>
-</div>
-<div id="graveModal" class="modal-overlay">
-  <div class="modal-card xl">
-    <div class="modal-head">
-      <h2 id="graveModalTitle">🪦 墓地一覧</h2>
-      <button id="closeGraveModal">閉じる</button>
+<main id="gateSection" class="gate-wrapper">
+  <section id="gateCard" class="gate-card" aria-labelledby="gateTitle">
+    <div class="gate-badge">🔒 DM 2BLOCK SANDBOX</div>
+    <h1 id="gateTitle" class="gate-title">合言葉を入力してください</h1>
+    <p class="gate-sub">
+      2ブロック構築戦シミュレーターおよびカード監査ページを利用するには、合言葉による認証が必要です。
+    </p>
+    <form id="passphraseForm" class="gate-form" novalidate>
+      <label class="gate-label" for="passphraseInput">合言葉</label>
+      <input
+        id="passphraseInput"
+        class="gate-input"
+        type="password"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="合言葉を入力"
+        required
+      />
+      <div id="gateError" class="gate-error hidden" role="alert"></div>
+      <button id="btnUnlock" type="submit" class="gate-submit">解錠して入る</button>
+    </form>
+    <div id="gateNextNote" class="gate-next-note hidden"></div>
+  </section>
+</main>
+<div id="portalSection" class="portal-shell hidden">
+  <header class="portal-header">
+    <div>
+      <h1 class="portal-brand-title">DM 2ブロック サンドボックス ポータル</h1>
+      <p class="portal-brand-sub">対戦シミュレーターと全カード実装監査・デッキビルダーの統合トップページ</p>
     </div>
-    <div class="grave-modal-tabs">
-      <button id="graveTabP0" type="button" class="grave-tab-btn me">🪦 P1 (下) 墓地 (<span id="graveTabP0Cnt">0</span>)</button>
-      <button id="graveTabP1" type="button" class="grave-tab-btn opp">🪦 P2 (上) 墓地 (<span id="graveTabP1Cnt">0</span>)</button>
-      <span style="margin-left:auto; font-size:11px; color:var(--muted); align-self:center;">新しい順（上が最新）／カードをクリック・ホバーで詳細表示</span>
-    </div>
-    <div class="grave-modal-body">
-      <div class="grave-modal-cards-wrap">
-        <div id="graveModalCards" class="modal-grid"></div>
-      </div>
-      <div id="gravePreviewBox" class="grave-preview-box">
-        <div id="gravePreviewHead" class="grave-preview-head">
-          <span id="gravePreviewCost" class="grave-preview-cost">-</span>
-          <span id="gravePreviewName" class="grave-preview-name">カードを選択してください</span>
-        </div>
-        <div id="gravePreviewMeta" class="grave-preview-meta">-</div>
-        <div id="gravePreviewText" class="grave-preview-text" style="color:var(--muted);">墓地のカードをクリックまたはホバーすると、ここに能力テキストが表示されます。</div>
-      </div>
-    </div>
-  </div>
-</div>
-<div id="stackModal" class="modal-overlay">
-  <div class="modal-card xl">
-    <div class="modal-head">
-      <h2 id="stackModalTitle">📚 構成カード一覧</h2>
-      <button id="closeStackModal">閉じる</button>
-    </div>
-    <div style="font-size:11px; color:var(--muted);">一番上（トップ）から下にある構成カード（進化元・超魂X等）の順に並んでいます。クリック・ホバーで各カードの能力を確認できます。</div>
-    <div class="grave-modal-body">
-      <div class="grave-modal-cards-wrap">
-        <div id="stackModalCards" class="modal-grid"></div>
-      </div>
-      <div class="grave-preview-box">
-        <div id="stackPreviewHead" class="grave-preview-head">
-          <span id="stackPreviewCost" class="grave-preview-cost">-</span>
-          <span id="stackPreviewName" class="grave-preview-name">カードを選択してください</span>
-        </div>
-        <div id="stackPreviewMeta" class="grave-preview-meta">-</div>
-        <div id="stackPreviewText" class="grave-preview-text" style="color:var(--muted);">構成カードをクリックまたはホバーすると、ここに能力テキストが表示されます。</div>
-      </div>
-    </div>
-  </div>
-</div>
-<div id="actionsModal" class="modal-overlay">
-  <div class="modal-card">
-    <div class="modal-head">
-      <h2 id="actionsModalTitle">📋 実行可能な合法手一覧</h2>
-      <button id="closeActionsModal">閉じる</button>
-    </div>
-    <div id="actionsModalList" class="act-list-modal"></div>
-  </div>
-</div>
-<div id="injectModal" class="modal-overlay">
-  <div class="modal-card wide">
-    <div class="modal-head">
-      <h2>🧪 サンドボックス：任意カード追加（全659枚＋カタログ）</h2>
-      <button id="closeInjectModal">閉じる</button>
-    </div>
-    <div class="ctrl-row" style="gap:6px; flex-wrap:wrap;">
-      <select id="inject-player" style="width:96px;">
-        <option value="0">P1 (下)</option>
-        <option value="1">P2 (上)</option>
-      </select>
-      <select id="inject-zone" style="width:128px;">
-        <option value="hand">手札</option>
-        <option value="battle_zone">バトルゾーン</option>
-        <option value="mana_zone">マナゾーン</option>
-        <option value="shields">シールド(先頭)</option>
-        <option value="graveyard">墓地</option>
-      </select>
-      <input id="inject-query" type="text" style="flex:1; min-width:140px;" placeholder="カード名・テキストで検索" />
-      <button id="btn-search" class="btn-primary" style="white-space:nowrap;">検索</button>
-    </div>
-    <div id="inject-results" class="dm-list" style="max-height:360px;"></div>
-  </div>
-</div>
-<div id="deckModal" class="modal-overlay">
-  <div class="modal-card xl">
-    <div class="modal-head">
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <h2>🃏 40枚カスタムデッキ編成</h2>
-        <select id="db-target-player" style="width:125px;">
-          <option value="0">P1 (先攻/下)</option>
-          <option value="1">P2 (後攻/上)</option>
-        </select>
-        <span id="db-count-pill" class="count-pill">0 / 40 枚</span>
-      </div>
-      <button id="db-btn-close">閉じる</button>
-    </div>
-    <div class="dm-body">
-      <div class="dm-col">
-        <div class="ctrl-row">
-          <select id="db-load-preset"></select>
-          <button id="db-btn-load-preset" style="white-space:nowrap;">プリセット読込</button>
-          <button id="db-btn-clear" class="btn-danger" style="white-space:nowrap;">全消去</button>
-        </div>
-        <div class="ctrl-row">
-          <input id="db-search-input" type="text" placeholder="カード名・能力で検索" />
-          <button id="db-btn-search" class="btn-primary" style="white-space:nowrap;">検索</button>
-        </div>
-        <div id="db-search-results" class="dm-list"></div>
-      </div>
-      <div class="dm-col">
-        <div style="font-weight:700; font-size:12px;">現在のデッキ（同名最大4枚・合計40枚）</div>
-        <div id="db-deck-list" class="dm-list" style="max-height:200px;"></div>
-        <div style="font-size:11px; color:var(--muted);">テキスト一括入力（例: <code>4 轟く邪道 レッドゾーン</code> / <code>カード名 x4</code>）</div>
-        <textarea id="deck-text-area" rows="4" placeholder="4 轟く邪道 レッドゾーン&#10;4 魔誕の封殺ディアス Z"></textarea>
-        <div class="ctrl-row">
-          <button id="db-btn-parse-text">テキスト読込</button>
-          <button id="db-btn-export-text">テキスト出力</button>
-        </div>
-      </div>
-    </div>
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:8px;">
-      <span id="db-msg" style="font-size:11.5px; color:var(--muted);">40枚ちょうどにすると保存して対戦できます。</span>
-      <div style="display:flex; gap:6px;">
-        <button id="db-btn-save" class="btn-primary">このデッキを保存</button>
-        <button id="db-btn-save-start" class="btn-warn">保存して40枚対戦を開始</button>
-      </div>
-    </div>
-  </div>
-</div>
-<div id="cardChoiceModal" class="modal-overlay choice-modal">
-  <div id="choiceModalCard" class="choice-modal-card">
-    <div class="choice-header">
-      <h2 id="choiceSourceTitle" class="choice-source-title">✨ カード効果</h2>
-      <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-        <span id="choiceOwnerBadge" class="choice-kind-badge">P1 選択</span>
-        <span id="choiceOptBadge" class="choice-kind-badge">任意</span>
-        <span id="choiceKindBadge" class="choice-kind-badge" style="display:none;"></span>
-      </div>
-    </div>
-    <p id="choicePromptText" class="choice-prompt">カードを選んでください。</p>
-    <div id="choiceCardsGrid" class="choice-cards-grid"></div>
-    <div id="choiceModalFooter" class="choice-modal-footer" style="display:none;"></div>
-  </div>
-</div>
-<div class="battle-root">
-  <header class="mobile-topbar">
-    <div class="mobile-topbar-group">
-      <button id="btn-mobile-drawer" style="white-space:nowrap;">⚙️ 設定・ログ</button>
-      <button id="btn-mobile-card" class="mobile-card-pill" title="タップしてカード詳細を表示">🔍 カード詳細</button>
-    </div>
-    <div class="mobile-topbar-group">
-      <button id="m-p1GraveBtn" class="mobile-grave-btn opp">🪦P2:<span id="m-p1GraveCnt">0</span></button>
-      <button id="m-p0GraveBtn" class="mobile-grave-btn me">🪦P1:<span id="m-p0GraveCnt">0</span></button>
-    </div>
+    <button id="btnLockPortal" type="button" class="btn-lock" title="認証を解除して合言葉入力画面に戻る">
+      🔒 ロック（再入力）
+    </button>
   </header>
-  <aside id="infoPanel" class="info-panel">
-    <div class="mobile-drawer-head">
-      <span style="font-weight:800; font-size:13px; color:#93c5fd;">⚙️ カード詳細・対戦設定・ログ</span>
-      <button id="btn-close-drawer" class="btn-primary">✕ 盤面に戻る</button>
-    </div>
-    <div class="card-viewer" id="cardViewer">
-      <div class="cv-header" id="cvHeader">
-        <span class="cv-cost" id="cvCost">-</span>
-        <span class="cv-name" id="cvName">カードを選択すると詳細を表示</span>
-      </div>
-      <div class="cv-meta" id="cvMeta">-</div>
-      <div class="cv-text" id="cvText">盤面・マナ・手札・シールド・墓地のカードにカーソルを合わせるかタップすると、コスト・パワー・能力全文・DSLタグが表示されます。</div>
-      <div class="cv-tags" id="cvTags"></div>
-      <div class="cv-stack-box" id="cvStackBox" style="display:none;">
-        <div class="cv-stack-head">
-          <span id="cvStackTitle">📚 構成カード</span>
-          <button id="btn-open-stack-modal" type="button" class="cv-stack-open-btn">一覧で確認</button>
-        </div>
-        <div id="cvStackPills" class="cv-stack-pills"></div>
-      </div>
-    </div>
-    <div class="ctrl-box">
-      <div class="ctrl-row">
-        <label>P1(下):</label><select id="p0-deck"></select>
-      </div>
-      <div class="ctrl-row">
-        <label>P2(上):</label><select id="p1-deck"></select>
-      </div>
-      <div class="ctrl-row">
-        <label>シナリオ:</label>
-        <select id="scenario-select">
-          <option value="normal" selected>通常40枚対戦 (1人2役)</option>
-          <option value="petency">検証: ペテンシー(相手EOT割り込み)</option>
-          <option value="ninja_strike">検証: 裏ニンジャ・ストライク</option>
-          <option value="ddd_revchange">検証: D・D・D &amp; 革命チェンジ</option>
-          <option value="st_gs">検証: S・トリガー &amp; G・ストライク</option>
-        </select>
-      </div>
-      <div class="ctrl-row">
-        <label>P2 AI:</label>
-        <select id="p1-ai-type">
-          <option value="human">手動（1人2役サンドボックス）</option>
-          <option value="ppo" selected>学習済みPPOモデル（ブラウザ内NumPy推論）</option>
-          <option value="weighted">重みAI（中級・ヒューリスティック）</option>
-          <option value="rule">ルールベースAI（堅実・決定論）</option>
-        </select>
-      </div>
-      <div class="ctrl-row" id="ppo-model-row" style="display:none;">
-        <label>モデル:</label>
-        <select id="ppo-model-select">
-          <option value="auto" selected>自動（P2デッキに合わせる）</option>
-        </select>
-      </div>
-      <div id="ppo-status-box" class="ppo-status-box">
-        <div id="ppo-status-text">PPOモデル未読込</div>
-        <div class="ppo-mini-track"><div id="ppo-mini-bar" class="ppo-mini-bar"></div></div>
-      </div>
-      <div class="ctrl-row" id="ai-ctrl-row" style="display:none; justify-content:space-between;">
-        <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;">
-          <input id="chk-ai-auto" type="checkbox" checked /> AI自動進行
-        </label>
-        <button id="btn-ai-step" class="btn-warn" style="white-space:nowrap;">🤖 AI 1手実行</button>
-      </div>
-      <div class="ctrl-row" style="justify-content:space-between;gap:4px;">
-        <label>先手:</label>
-        <select id="first-player-select" style="flex:1;">
-          <option value="random" selected>🎲 ランダム</option>
-          <option value="0">P1 先攻</option>
-          <option value="1">P2 先攻</option>
-        </select>
-      </div>
-      <div class="ctrl-row" style="justify-content:space-between;gap:4px;">
-        <label>Seed:</label><input id="seed-input" type="number" value="42" style="width:64px;" />
-        <button id="btn-rand-seed" type="button" title="ランダムSeedで新規対戦" style="padding:3px 6px;">🎲</button>
-        <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
-          <input id="chk-random-seed" type="checkbox" checked /> ランダム
-        </label>
-        <label style="display:inline-flex;align-items:center;gap:3px;color:#e2e8f0;cursor:pointer;font-size:11px;">
-          <input id="chk-shields" type="checkbox" /> 盾公開
-        </label>
-        <button id="btn-start" class="btn-primary" style="white-space:nowrap;">新規開始</button>
-      </div>
-    </div>
-    <div id="aiInsightBox" class="ai-insight-box">
-      <div class="ai-insight-head">
-        <span id="aiInsightTitle">🤖 PPO推論・候補手</span>
-        <span id="aiWinRatePill" class="ai-winrate-pill" style="display:none;">勝率 --%</span>
-      </div>
-      <div id="aiBeliefLine" class="ai-belief-line" style="display:none;"></div>
-      <div id="aiProbList"></div>
-    </div>
-    <div class="info-log-area">
-      <div class="info-log-title">
-        <span>ゲームログ（最新が上）</span>
-        <button id="btn-copy-log" style="padding:1px 6px; font-size:10px;">コピー</button>
-      </div>
-      <div id="eventLog" class="info-log"></div>
-    </div>
-  </aside>
-  <main class="game-board">
-    <section class="board-row opp row-opp-top">
-      <div class="zone-box sep-right">
-        <div class="zone-label">
-          <span>P2手札</span>
-          <span class="zone-label-count" id="p1HandCnt">5</span>
-        </div>
-        <div id="p1Hand" class="cards-strip hand-strip opp-hand"></div>
-      </div>
-      <div id="p1ManaBox" class="zone-box">
-        <div class="zone-label">
-          <span>P2マナ</span>
-          <span class="zone-label-count" id="p1ManaCnt">0/0</span>
-          <span class="zone-sub" id="p1Civs">-</span>
-        </div>
-        <div id="p1Mana" class="cards-strip"></div>
-      </div>
-    </section>
-    <section id="p1ShieldRowSection" class="board-row opp row-shields">
-      <div class="zone-label">
-        <span>P2盾</span>
-        <span class="zone-label-count" id="p1ShieldCnt">5</span>
-      </div>
-      <div id="p1ShieldRow" class="shield-row"></div>
-      <div class="deck-box">
-        <div class="zone-label">
-          <span>山札</span>
-          <span class="zone-label-count" id="p1DeckCnt">30</span>
-        </div>
-        <div class="deck-stack"></div>
-      </div>
-      <button id="b-p1GraveBtn" type="button" class="board-grave-btn opp" title="クリックでP2墓地の中身を確認">
-        <span class="bg-icon">🪦</span>
-        <span class="bg-meta">
-          <span class="bg-title">P2墓地</span>
-          <span class="bg-count" id="b-p1GraveCnt">0</span>
-        </span>
-      </button>
-    </section>
-    <section id="p1BZRow" class="board-row opp">
-      <div class="zone-label">
-        <span>P2 BZ</span>
-        <span class="zone-label-count" id="p1BZCnt">0</span>
-      </div>
-      <div id="p1BZ" class="cards-strip center"></div>
-    </section>
-    <section id="turnStatusBar" class="turn-status-bar">
-      <div class="turn-left">
-        <span id="turnTab" class="turn-tab">P1 操作中</span>
-        <span id="intBadge" class="int-pill" style="display:none;">割り込み</span>
-        <span id="phasePill" class="phase-pill">T1 | マナチャージ</span>
-        <span id="enterPill" class="meta-pill">登場: 0</span>
-        <span id="trigPill" class="meta-pill">待機: 0</span>
-      </div>
-      <div class="turn-right" id="quickPassArea"></div>
-    </section>
-    <section id="p0BZRow" class="board-row me">
-      <div class="zone-label">
-        <span>P1 BZ</span>
-        <span class="zone-label-count" id="p0BZCnt">0</span>
-      </div>
-      <div id="p0BZ" class="cards-strip center"></div>
-    </section>
-    <section id="p0ShieldRowSection" class="board-row me row-shields">
-      <div class="zone-label">
-        <span>P1盾</span>
-        <span class="zone-label-count" id="p0ShieldCnt">5</span>
-      </div>
-      <div id="p0ShieldRow" class="shield-row"></div>
-      <div class="deck-box">
-        <div class="zone-label">
-          <span>山札</span>
-          <span class="zone-label-count" id="p0DeckCnt">30</span>
-        </div>
-        <div class="deck-stack"></div>
-      </div>
-      <button id="b-p0GraveBtn" type="button" class="board-grave-btn me" title="クリックでP1墓地の中身を確認">
-        <span class="bg-icon">🪦</span>
-        <span class="bg-meta">
-          <span class="bg-title">P1墓地</span>
-          <span class="bg-count" id="b-p0GraveCnt">0</span>
-        </span>
-      </button>
-    </section>
-    <section class="board-row me row-me-bottom">
-      <div id="p0ManaBox" class="zone-box sep-right">
-        <div class="zone-label">
-          <span>P1マナ</span>
-          <span class="zone-label-count" id="p0ManaCnt">0/0</span>
-          <span class="zone-sub" id="p0Civs">-</span>
-        </div>
-        <div id="p0Mana" class="cards-strip"></div>
-      </div>
-      <div class="zone-box">
-        <div class="zone-label">
-          <span>P1手札</span>
-          <span class="zone-label-count" id="p0HandCnt">5</span>
-        </div>
-        <div id="p0Hand" class="cards-strip hand-strip"></div>
-      </div>
-    </section>
-    <div id="targetEffectBanner" class="target-effect-banner"></div>
-    <div id="floatingBar" class="floating-action-bar"></div>
-    <div id="resultBanner" class="result-banner"></div>
-  </main>
-  <aside class="sidebar">
-    <div class="sidebar-group sidebar-grave-group">
-      <button id="p1GraveBtn" class="sidebar-zone opp" title="クリックでP2墓地一覧を表示">
-        <span style="font-size:17px;">🪦</span>
-        <span class="sidebar-zone-count" id="p1GraveCnt">0</span>
-        <span class="sidebar-zone-name">P2墓地</span>
-      </button>
-    </div>
-    <div class="sidebar-group sidebar-tools-group">
-      <a id="link-card-inspector" href="./card_inspector.html" class="sidebar-tool" style="text-decoration:none;color:var(--text);" title="全2ブロックカードのDSL実装確認・40枚デッキ編成">
-        <span class="icon">🔎</span><span>カード確認</span>
-      </a>
-      <button id="btn-deck-builder" class="sidebar-tool" title="40枚カスタムデッキを編成">
-        <span class="icon">🃏</span><span>40枚編成</span>
-      </button>
-      <button id="btn-open-inject" class="sidebar-tool" title="任意のカードを盤面や手札に追加">
-        <span class="icon">🧪</span><span>カード追加</span>
-      </button>
-      <button id="btn-open-actions" class="sidebar-tool" title="現在実行可能な全合法手を一覧表示">
-        <span class="icon">📋</span><span id="actionsCountLbl">合法手</span>
-      </button>
-      <button id="btn-undo" class="sidebar-tool" title="1手前に戻す" disabled>
-        <span class="icon">↩️</span><span>戻す</span>
-      </button>
-    </div>
-    <div class="sidebar-group sidebar-grave-group">
-      <button id="p0GraveBtn" class="sidebar-zone me" title="クリックでP1墓地一覧を表示">
-        <span style="font-size:17px;">🪦</span>
-        <span class="sidebar-zone-count" id="p0GraveCnt">0</span>
-        <span class="sidebar-zone-name">P1墓地</span>
-      </button>
-    </div>
-  </aside>
+  <section class="portal-grid" aria-label="機能メニュー">
+    <a id="portalCardBattle" href="./battle.html" class="portal-card battle">
+      <div class="card-icon">⚔️</div>
+      <h2 class="card-title">対戦シミュレーター</h2>
+      <p class="card-desc">2ブロック構築戦 AI対戦・棋譜再生・PPOモデル対戦</p>
+      <span class="card-cta">対戦ページを開く →</span>
+    </a>
+    <a id="portalCardInspector" href="./card_inspector.html" class="portal-card inspector">
+      <div class="card-icon">🔎</div>
+      <h2 class="card-title">カード監査・デッキビルダー</h2>
+      <p class="card-desc">全カード実装監査・効果確認・デッキ作成</p>
+      <span class="card-cta">カード監査ページを開く →</span>
+    </a>
+  </section>
+  <footer class="portal-footer">
+    認証状態はこのブラウザタブのセッション中のみ保持されます。
+  </footer>
 </div>
 <script>
-"use strict";
-const ENGINE_FILES = [
-  "py_bridge.py",
-  "src/__init__.py",
-  "src/engine/__init__.py",
-  "src/engine/models.py",
-  "src/engine/cost_solver.py",
-  "src/engine/state.py",
-  "src/engine/card_registry.py",
-  "src/engine/engine.py",
-  "src/battle/__init__.py",
-  "src/battle/battle_state.py",
-  "src/battle/effect_dsl.py",
-  "src/battle/effect_executor.py",
-  "src/battle/cards/__init__.py",
-  "src/battle/cards/registry.py",
-  "src/battle/cards/w01_non_creature_elements.py",
-  "src/battle/cards/w02_twinpact_and_hyper.py",
-  "src/battle/cards/w03_pure_spells.py",
-  "src/battle/cards/w04_ddd_and_chokon.py",
-  "src/battle/cards/w05_evo_neo_gneo.py",
-  "src/battle/cards/w06_creatures_multicolor.py",
-  "src/battle/cards/w07_creatures_light_water.py",
-  "src/battle/cards/w08_creatures_darkness.py",
-  "src/battle/cards/w09_creatures_fire.py",
-  "src/battle/cards/w10_creatures_nature_zero.py",
-  "src/battle/battle_engine.py",
-  "src/env/__init__.py",
-  "src/env/observation.py",
-  "src/env/god_observation.py",
-  "src/env/opponent_belief.py",
-  "src/ai/__init__.py",
-  "src/ai/weights.py",
-  "src/ai/weighted_agent.py",
-  "src/ai/search_agent.py",
-  "src/ai/ppo_agent.py",
-  "src/ai/numpy_ppo_inference.py",
-  "data/cards.json",
-  "data/decks.json",
-  "data/cards_2block.json",
-];
-const CIV_COLOR = { L: "#ffed6a", W: "#79c3e8", D: "#7f7f7f", F: "#d8666c", N: "#46b43b" };
-const CIV_JP = { L: "光", W: "水", D: "闇", F: "火", N: "自然" };
-const PHASE_JP = {
-  MANA_CHARGE: "マナチャージ",
-  MAIN: "メインステップ",
-  ATTACK_DECLARE: "攻撃ステップ",
-  BLOCK_DECLARE: "ブロック宣言",
-  RESOLVE_CHOICE: "効果解決",
-  EFFECT_CHOICE: "効果選択",
-  GAME_OVER: "対戦終了",
-};
-let pyodide = null;
-let currentState = null;
-let pendingHandSlot = null;
-let pendingAttackSlot = null;
-let pendingOwner = null;
-let activeDrag = null;
-let dropZonesInitialized = false;
-let modelsManifest = [];
-const loadedPpoModels = new Set();
-let aiBusy = false;
-let aiTurnToken = 0;
-const CUSTOM_DECKS = {
-  0: JSON.parse(localStorage.getItem("dm_custom_deck_0") || "[]"),
-  1: JSON.parse(localStorage.getItem("dm_custom_deck_1") || "[]"),
-};
-let dbDraft = [];
-function esc(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-function setProgress(pct, msg) {
-  document.getElementById("progress-bar").style.width = pct + "%";
-  document.getElementById("loading-msg").textContent = msg;
-}
-function revealShields() {
-  return document.getElementById("chk-shields").checked;
-}
-function civGrad(codes) {
-  const c = (codes || []).map(k => CIV_COLOR[k] || "#64748b");
-  return c.length <= 1 ? (c[0] || "#94a3b8") : `linear-gradient(135deg, ${c.join(",")})`;
-}
-function formatBreakers(n) {
-  const num = Number(n || 0);
-  if (num <= 0) return "";
-  if (num === 2) return "Wブレイカー";
-  if (num === 3) return "Tブレイカー";
-  if (num === 4) return "Qブレイカー";
-  if (num === 1) return "1ブレイカー";
-  return `${num}ブレイカー`;
-}
-function getActionTargetId(a) {
-  if (!a) return null;
-  const direct = a.target_instance_id ?? a.target_id ?? a.instance_id ?? (a.card ? a.card.instance_id : null);
-  if (direct !== null && direct !== undefined && direct !== "") return String(direct);
-  const act = String(a.action || "");
-  const m = act.match(/(?:CREATURE|TARGET|CHOICE|CHOOSE):(\d+)$/);
-  if (m) return m[1];
-  return null;
-}
-function normalizeChoiceCard(cand) {
-  if (cand && cand.hidden_shield) {
-    return {
-      hasCardData: false,
-      hiddenShield: true,
-      name: cand.label || "裏向きシールド",
-      cost: "-",
-      power: 0,
-      breakers: 0,
-      card_type: "",
-      civ_codes: [],
-      text: "",
-      total_cards: 1,
-      under_cards: [],
-      dsl_tags: [],
-      tapped: false,
-    };
-  }
-  const src = (cand && cand.card && typeof cand.card === "object") ? cand.card : (cand || {});
-  const hasCardData = Boolean(src.name && (src.cost !== undefined || (src.civ_codes && src.civ_codes.length)));
-  return {
-    hasCardData,
-    hiddenShield: false,
-    name: src.name || cand?.name || cand?.label || "(選択)",
-    cost: src.cost ?? cand?.cost ?? "-",
-    power: src.power ?? cand?.power ?? 0,
-    breakers: src.breakers ?? cand?.breakers ?? 0,
-    card_type: src.card_type || cand?.card_type || "",
-    civ_codes: src.civ_codes || cand?.civ_codes || [],
-    text: src.text || cand?.text || "",
-    total_cards: src.total_cards || 1,
-    under_cards: src.under_cards || [],
-    under_card_details: src.under_card_details || [],
-    dsl_tags: src.dsl_tags || cand?.dsl_tags || [],
-    tapped: false,
+(function () {
+  const AUTH_KEY = "dm_sandbox_auth_v1";
+  const AUTH_VAL = "zetsu_ok";
+  const CORRECT_PASSPHRASE = "絶";
+  const NEXT_ROUTES = {
+    battle: { path: "./battle.html", label: "対戦シミュレーター" },
+    inspector: { path: "./card_inspector.html", label: "カード監査・デッキビルダー" }
   };
-}
-function showCardInViewer(c) {
-  if (!c) return;
-  const head = document.getElementById("cvHeader");
-  head.style.background = civGrad(c.civ_codes);
-  document.getElementById("cvCost").textContent = c.cost ?? "-";
-  document.getElementById("cvName").textContent = c.name || "-";
-  const civStr = (c.civ_codes || []).map(k => CIV_JP[k] || k).join("/") || (c.civs || "無色");
-  const parts = [
-    civStr,
-    c.card_type || "",
-    c.power ? `パワー ${c.power}` : "",
-    c.breakers ? formatBreakers(c.breakers) : "",
-    c.total_cards > 1 ? `進化(${c.total_cards}枚: ${(c.under_cards || []).join(", ")})` : "",
-    (c.badges && c.badges.length) ? `状態: ${c.badges.join("/")}` : "",
-  ].filter(Boolean);
-  document.getElementById("cvMeta").textContent = parts.join(" | ");
-  document.getElementById("cvText").textContent = c.text || "(能力テキストなし)";
-  const tagsEl = document.getElementById("cvTags");
-  tagsEl.innerHTML = (c.dsl_tags || []).map(t => `<span class="dsl-tag">${esc(t)}</span>`).join("");
-  const stackBox = document.getElementById("cvStackBox");
-  const stackTitle = document.getElementById("cvStackTitle");
-  const stackPills = document.getElementById("cvStackPills");
-  const underDetails = Array.isArray(c.under_card_details) ? c.under_card_details : [];
-  const hasStack = (c.total_cards > 1) || underDetails.length > 0 || (Array.isArray(c.under_cards) && c.under_cards.length > 0);
-  if (stackBox && hasStack) {
-    lastViewedStackCard = c;
-    const totalCnt = Math.max(c.total_cards || 1, 1 + underDetails.length, 1 + (c.under_cards || []).length);
-    stackTitle.textContent = `📚 構成カード (計${totalCnt}枚)`;
-    stackPills.innerHTML = "";
-    const topBtn = document.createElement("button");
-    topBtn.type = "button";
-    topBtn.className = "cv-stack-pill top-pill";
-    topBtn.textContent = `トップ: ${c.name}`;
-    topBtn.onclick = () => openStackModal(c, 0);
-    stackPills.appendChild(topBtn);
-    if (underDetails.length > 0) {
-      underDetails.forEach((uc, idx) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "cv-stack-pill";
-        b.textContent = `下${idx + 1}: ${uc.name}`;
-        b.onclick = () => openStackModal(c, idx + 1);
-        stackPills.appendChild(b);
-      });
-    } else if (Array.isArray(c.under_cards)) {
-      c.under_cards.forEach((uname, idx) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "cv-stack-pill";
-        b.textContent = `下${idx + 1}: ${uname}`;
-        b.onclick = () => openStackModal(c, 0);
-        stackPills.appendChild(b);
-      });
-    }
-    stackBox.style.display = "flex";
-  } else if (stackBox) {
-    stackBox.style.display = "none";
-  }
-  const mobilePill = document.getElementById("btn-mobile-card");
-  if (mobilePill) mobilePill.textContent = `🔍 ${c.name || "カード詳細"}`;
-}
-let lastViewedStackCard = null;
-function showStackPreview(c, roleLabel) {
-  const head = document.getElementById("stackPreviewHead");
-  const costEl = document.getElementById("stackPreviewCost");
-  const nameEl = document.getElementById("stackPreviewName");
-  const metaEl = document.getElementById("stackPreviewMeta");
-  const textEl = document.getElementById("stackPreviewText");
-  if (!c) return;
-  head.style.background = civGrad(c.civ_codes);
-  costEl.textContent = c.cost ?? "-";
-  nameEl.textContent = c.name || "-";
-  const civStr = (c.civ_codes || []).map(k => CIV_JP[k] || k).join("/") || (c.civs || "無色");
-  const parts = [
-    roleLabel || "",
-    civStr,
-    c.card_type || "",
-    c.power ? `パワー ${c.power}` : "",
-    formatBreakers(c.breakers),
-    c.races && c.races.length ? c.races.join("/") : "",
-  ].filter(Boolean);
-  metaEl.textContent = parts.join(" / ");
-  textEl.style.color = "#e2e8f0";
-  textEl.textContent = c.text || "(能力テキストなし)";
-}
-function openStackModal(stackCard, initialIndex = 0) {
-  if (!stackCard) return;
-  const underDetails = Array.isArray(stackCard.under_card_details) ? stackCard.under_card_details : [];
-  const allCards = [stackCard, ...underDetails];
-  document.getElementById("stackModalTitle").textContent =
-    `📚 構成カード一覧: ${stackCard.name} (計${allCards.length}枚)`;
-  const box = document.getElementById("stackModalCards");
-  box.innerHTML = "";
-  let selectedSlot = null;
-  const selectSlot = (slotEl, card, roleLabel) => {
-    if (selectedSlot) selectedSlot.classList.remove("grave-selected");
-    selectedSlot = slotEl;
-    slotEl.classList.add("grave-selected");
-    showStackPreview(card, roleLabel);
-  };
-  allCards.forEach((card, idx) => {
-    const roleLabel = idx === 0 ? "一番上（トップカード）" : `下の構成カード #${idx}`;
-    const displayCard = idx === 0 ? { ...card, total_cards: 1 } : card;
-    const slot = renderCardSlot(displayCard, null);
-    slot.addEventListener("mouseenter", () => selectSlot(slot, card, roleLabel));
-    slot.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      selectSlot(slot, card, roleLabel);
-    });
-    box.appendChild(slot);
-    if (idx === Math.min(initialIndex, allCards.length - 1)) {
-      selectSlot(slot, card, roleLabel);
-    }
-  });
-  document.getElementById("stackModal").classList.add("open");
-}
-function clearDragState() {
-  activeDrag = null;
-  document.querySelectorAll(".dragging").forEach(el => el.classList.remove("dragging"));
-  document.querySelectorAll(".drop-target, .drop-target-over").forEach(el => {
-    el.classList.remove("drop-target", "drop-target-over");
-    el.removeAttribute("data-drop-hint");
-  });
-}
-function setZoneDropHighlight(elId, hint) {
-  const el = document.getElementById(elId);
-  if (!el) return;
-  el.classList.add("drop-target");
-  if (hint) el.setAttribute("data-drop-hint", hint);
-}
-function applyDragHighlights(drag) {
-  if (!drag) return;
-  const pid = drag.pid;
-  const myManaId = pid === 0 ? "p0ManaBox" : "p1ManaBox";
-  const myBZRowId = pid === 0 ? "p0BZRow" : "p1BZRow";
-  const myBZId = pid === 0 ? "p0BZ" : "p1BZ";
-  const oppBZId = pid === 0 ? "p1BZ" : "p0BZ";
-  const oppShieldRowId = pid === 0 ? "p1ShieldRowSection" : "p0ShieldRowSection";
-  if (drag.type === "HAND_CHARGE") {
-    setZoneDropHighlight(myManaId, "💎 ドロップしてマナチャージ");
-  } else if (drag.type === "HAND_PLAY") {
-    if (drag.baseAction) setZoneDropHighlight(myBZRowId, "🃏 ドロップしてプレイ");
-    if (drag.evoMap && drag.evoMap.size > 0) {
-      document.querySelectorAll(`#${myBZId} .card-slot[data-instance-id]`).forEach(slot => {
-        if (drag.evoMap.has(slot.dataset.instanceId)) {
-          slot.classList.add("drop-target", "evo-target");
-        }
-      });
-    }
-  } else if (drag.type === "ATTACK") {
-    if (drag.playerAction) setZoneDropHighlight(oppShieldRowId, "⚔️ ドロップしてプレイヤーへ攻撃");
-    if (drag.targetMap && drag.targetMap.size > 0) {
-      document.querySelectorAll(`#${oppBZId} .card-slot[data-instance-id]`).forEach(slot => {
-        if (drag.targetMap.has(slot.dataset.instanceId)) {
-          slot.classList.add("drop-target", "attack-target");
-        }
-      });
-    }
-  } else if (drag.type === "EFFECT_TARGET") {
-    if (drag.targetMap && drag.targetMap.size > 0) {
-      const sel = (drag.targetOwnerPid === 0)
-        ? '#p0BZ .card-slot[data-instance-id]'
-        : (drag.targetOwnerPid === 1)
-          ? '#p1BZ .card-slot[data-instance-id]'
-          : '#p0BZ .card-slot[data-instance-id], #p1BZ .card-slot[data-instance-id]';
-      const cls = drag.isEvoChoice ? "evo-target" : "effect-target";
-      document.querySelectorAll(sel).forEach(slot => {
-        if (drag.targetMap.has(slot.dataset.instanceId)) {
-          slot.classList.add("drop-target", cls);
-        }
-      });
-    }
-  }
-}
-function getCardSlotDropAction(zonePid, instanceId) {
-  if (!activeDrag || !instanceId) return null;
-  if (activeDrag.type === "EFFECT_TARGET" && activeDrag.targetMap && activeDrag.targetMap.has(instanceId)) {
-    return activeDrag.targetMap.get(instanceId).action;
-  }
-  if (activeDrag.type === "HAND_PLAY" && activeDrag.pid === zonePid && activeDrag.evoMap && activeDrag.evoMap.has(instanceId)) {
-    return activeDrag.evoMap.get(instanceId).action;
-  }
-  if (activeDrag.type === "ATTACK" && activeDrag.pid !== zonePid && activeDrag.targetMap && activeDrag.targetMap.has(instanceId)) {
-    return activeDrag.targetMap.get(instanceId).action;
-  }
-  return null;
-}
-function initDropZones() {
-  if (dropZonesInitialized) return;
-  dropZonesInitialized = true;
-  const wireZone = (elId, resolveAction) => {
-    const el = document.getElementById(elId);
-    if (!el) return;
-    el.addEventListener("dragover", (e) => {
-      const actionKey = resolveAction();
-      if (!actionKey) return;
-      e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      el.classList.add("drop-target-over");
-    });
-    el.addEventListener("dragleave", (e) => {
-      if (!el.contains(e.relatedTarget)) el.classList.remove("drop-target-over");
-    });
-    el.addEventListener("drop", (e) => {
-      const actionKey = resolveAction();
-      if (!actionKey) return;
-      e.preventDefault();
-      clearDragState();
-      runStep(actionKey);
-    });
-  };
-  wireZone("p0ManaBox", () => (activeDrag && activeDrag.type === "HAND_CHARGE" && activeDrag.pid === 0) ? activeDrag.action : null);
-  wireZone("p1ManaBox", () => (activeDrag && activeDrag.type === "HAND_CHARGE" && activeDrag.pid === 1) ? activeDrag.action : null);
-  wireZone("p0BZRow", () => (activeDrag && activeDrag.type === "HAND_PLAY" && activeDrag.pid === 0 && activeDrag.baseAction) ? activeDrag.baseAction : null);
-  wireZone("p1BZRow", () => (activeDrag && activeDrag.type === "HAND_PLAY" && activeDrag.pid === 1 && activeDrag.baseAction) ? activeDrag.baseAction : null);
-  wireZone("p1ShieldRowSection", () => (activeDrag && activeDrag.type === "ATTACK" && activeDrag.pid === 0 && activeDrag.playerAction) ? activeDrag.playerAction : null);
-  wireZone("p0ShieldRowSection", () => (activeDrag && activeDrag.type === "ATTACK" && activeDrag.pid === 1 && activeDrag.playerAction) ? activeDrag.playerAction : null);
-}
-function compactStatusPills(c) {
-  const pills = [];
-  if (c.is_hyper_active) pills.push(`<span class="mini-st" style="background:#f59e0b;color:#111827;font-weight:700;">⚡Z/HYP</span>`);
-  if (c.has_blocker) pills.push(`<span class="mini-st">BLK</span>`);
-  for (const tag of (c.badges || [])) {
-    if (tag.includes("ジャストダイバー")) pills.push(`<span class="mini-st jd">JD</span>`);
-    else if (tag.includes("不可")) pills.push(`<span class="mini-st lock">不可</span>`);
-    else if (tag === "SA" || tag === "MF") pills.push(`<span class="mini-st">${tag}</span>`);
-  }
-  return pills.length ? `<div class="card-status-dot">${pills.slice(0, 3).join("")}</div>` : "";
-}
-function renderCardSlot(c, clickOpts = null) {
-  const slot = document.createElement("div");
-  const extraCls = clickOpts && clickOpts.className ? clickOpts.className : "";
-  const dragCls = clickOpts && clickOpts.dragPayload ? "draggable-card" : "";
-  slot.className = `card-slot ${c.tapped ? "tapped" : ""} ${extraCls} ${dragCls}`.trim();
-  if (clickOpts && clickOpts.hint) slot.title = clickOpts.hint;
-  if (c && c.instance_id !== undefined && c.instance_id !== null) {
-    slot.dataset.instanceId = String(c.instance_id);
-  }
-  slot.addEventListener("mouseenter", () => showCardInViewer(c));
-  if (clickOpts && typeof clickOpts.onClick === "function") {
-    slot.onclick = () => { showCardInViewer(c); clickOpts.onClick(); };
-  } else {
-    slot.onclick = () => showCardInViewer(c);
-  }
-  if (clickOpts && clickOpts.dragPayload) {
-    slot.draggable = true;
-    slot.addEventListener("dragstart", (e) => {
-      activeDrag = clickOpts.dragPayload;
-      slot.classList.add("dragging");
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", clickOpts.dragPayload.type || "CARD");
-      }
-      applyDragHighlights(activeDrag);
-    });
-    slot.addEventListener("dragend", () => clearDragState());
-  }
-  if (clickOpts && clickOpts.bzPid !== undefined) {
-    const zonePid = clickOpts.bzPid;
-    const instId = slot.dataset.instanceId || "";
-    slot.addEventListener("dragover", (e) => {
-      const actionKey = getCardSlotDropAction(zonePid, instId);
-      if (!actionKey) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      slot.classList.add("drop-target-over");
-    });
-    slot.addEventListener("dragleave", (e) => {
-      if (!slot.contains(e.relatedTarget)) slot.classList.remove("drop-target-over");
-    });
-    slot.addEventListener("drop", (e) => {
-      const actionKey = getCardSlotDropAction(zonePid, instId);
-      if (!actionKey) return;
-      e.preventDefault();
-      e.stopPropagation();
-      clearDragState();
-      runStep(actionKey);
-    });
-  }
-  const card = document.createElement("div");
-  card.className = "card";
-  card.style.background = civGrad(c.civ_codes);
-  const stackBadge = c.total_cards > 1 ? `<span class="card-stack-badge interactive-stack-badge" title="クリックで構成カード(${c.total_cards}枚)を確認">×${c.total_cards}</span>` : "";
-  const statusPills = clickOpts && clickOpts.isBZ ? compactStatusPills(c) : "";
-  const footerText = c.power ? String(c.power) : (c.card_type || "");
-  card.innerHTML = `
-    <div class="card-mana-corner">${esc(c.cost)}</div>
-    ${stackBadge}
-    <div class="card-name">${esc(c.name)}</div>
-    ${statusPills}
-    <div class="card-power-footer">${esc(footerText)}</div>
-  `;
-  const badgeEl = card.querySelector(".interactive-stack-badge");
-  if (badgeEl) {
-    badgeEl.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      openStackModal(c, 0);
-    });
-  }
-  slot.appendChild(card);
-  return slot;
-}
-function renderShields(elId, count, cards) {
-  const el = document.getElementById(elId);
-  el.innerHTML = "";
-  const hasCardsArr = Array.isArray(cards) && cards.length > 0;
-  const total = Math.max(5, count);
-  for (let i = 0; i < total; i++) {
-    const d = document.createElement("div");
-    if (i >= count) {
-      d.className = "shield-card empty";
-      el.appendChild(d);
-      continue;
-    }
-    if (hasCardsArr && cards[i]) {
-      const c = cards[i];
-      d.className = "shield-card revealed";
-      d.style.background = civGrad(c.civ_codes);
-      const isCastle = c.card_type === "CASTLE" || c.type === "CASTLE" || (c.text || "").includes("G城は実行したら");
-      const isST = (c.text || "").includes("S・トリガー") || (c.dsl_tags || []).some(t => t.includes("ST"));
-      const isGS = (c.text || "").includes("G・ストライク") || (c.dsl_tags || []).some(t => t.includes("GS"));
-      const tagTxt = isCastle ? "🏰G城" : (isST ? "ST" : (isGS ? "GS" : `#${i + 1}`));
-      if (isCastle) {
-        d.style.outline = "2px solid #f59e0b";
-        d.title = `G城（シールドゾーン表向き）: ${c.name}`;
-      }
-      d.innerHTML = `
-        <div class="shield-mini-cost">${esc(c.cost)}</div>
-        <div class="shield-mini-name">${esc(c.name)}</div>
-        <div class="shield-mini-tag">${tagTxt}</div>
-      `;
-      d.addEventListener("mouseenter", () => showCardInViewer(c));
-      d.onclick = () => showCardInViewer(c);
-    } else {
-      d.className = "shield-card";
-      d.textContent = String(i + 1);
-    }
-    el.appendChild(d);
-  }
-}
-function renderStrip(elId, cards, getClickOpts = null) {
-  const el = document.getElementById(elId);
-  el.innerHTML = "";
-  (cards || []).forEach((c, idx) => {
-    const opts = getClickOpts ? getClickOpts(c, idx) : null;
-    el.appendChild(renderCardSlot(c, opts));
-  });
-}
-let activeGravePlayer = 0;
-function showGravePreview(c, orderLabel) {
-  const head = document.getElementById("gravePreviewHead");
-  const costEl = document.getElementById("gravePreviewCost");
-  const nameEl = document.getElementById("gravePreviewName");
-  const metaEl = document.getElementById("gravePreviewMeta");
-  const textEl = document.getElementById("gravePreviewText");
-  if (!c) {
-    head.style.background = "#1e293b";
-    costEl.textContent = "-";
-    nameEl.textContent = "カードなし";
-    metaEl.textContent = "-";
-    textEl.style.color = "var(--muted)";
-    textEl.textContent = "墓地にカードはありません。";
-    return;
-  }
-  head.style.background = civGrad(c.civ_codes);
-  costEl.textContent = c.cost ?? "-";
-  nameEl.textContent = c.name || "-";
-  const civStr = (c.civ_codes || []).map(k => CIV_JP[k] || k).join("/") || (c.civs || "無色");
-  const parts = [
-    orderLabel || "",
-    civStr,
-    c.card_type || "",
-    c.power ? `パワー ${c.power}` : "",
-    formatBreakers(c.breakers),
-    c.races && c.races.length ? c.races.join("/") : "",
-  ].filter(Boolean);
-  metaEl.textContent = parts.join(" / ");
-  textEl.style.color = "#e2e8f0";
-  textEl.textContent = c.text || "(能力テキストなし)";
-  showCardInViewer(c);
-}
-function openGraveModal(playerIdx) {
-  if (!currentState) return;
-  activeGravePlayer = playerIdx === 1 ? 1 : 0;
-  const p0Cards = (currentState.players[0] && currentState.players[0].graveyard) || [];
-  const p1Cards = (currentState.players[1] && currentState.players[1].graveyard) || [];
-  const cards = activeGravePlayer === 0 ? p0Cards : p1Cards;
-  document.getElementById("graveTabP0Cnt").textContent = String(p0Cards.length);
-  document.getElementById("graveTabP1Cnt").textContent = String(p1Cards.length);
-  document.getElementById("graveTabP0").classList.toggle("active", activeGravePlayer === 0);
-  document.getElementById("graveTabP1").classList.toggle("active", activeGravePlayer === 1);
-  document.getElementById("graveModalTitle").textContent =
-    activeGravePlayer === 0 ? `🪦 P1 (下) 墓地一覧 (${cards.length}枚)` : `🪦 P2 (上) 墓地一覧 (${cards.length}枚)`;
-  const box = document.getElementById("graveModalCards");
-  box.innerHTML = "";
-  if (!cards || cards.length === 0) {
-    box.innerHTML = `<span style="color:var(--muted);">墓地にカードはありません。</span>`;
-    showGravePreview(null, "");
-  } else {
-    const reversed = cards.slice().reverse();
-    let selectedSlot = null;
-    const selectSlot = (slotEl, card, orderLabel) => {
-      if (selectedSlot) selectedSlot.classList.remove("grave-selected");
-      selectedSlot = slotEl;
-      slotEl.classList.add("grave-selected");
-      showGravePreview(card, orderLabel);
-    };
-    reversed.forEach((c, idx) => {
-      const orderLabel = idx === 0 ? "墓地トップ（最新）" : `上から${idx + 1}枚目`;
-      const slot = renderCardSlot(c, null);
-      slot.addEventListener("mouseenter", () => selectSlot(slot, c, orderLabel));
-      slot.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        selectSlot(slot, c, orderLabel);
-      });
-      box.appendChild(slot);
-      if (idx === 0) selectSlot(slot, c, orderLabel);
-    });
-  }
-  document.getElementById("graveModal").classList.add("open");
-}
-let autoManaBusy = false;
-async function autoTapRemainingMana() {
-  if (autoManaBusy) return;
-  autoManaBusy = true;
-  try {
-    for (let step = 0; step < 30; step++) {
-      const pc = currentState?.pending_choice;
-      if (!pc || pc.choice_kind !== "SELECT_MANA") break;
-      const cands = Array.isArray(pc.candidates) ? pc.candidates : [];
-      const firstCand = cands.find(c => c && c.action && c.action !== "PASS" && c.action !== "CHOOSE:PASS" && c.kind !== "PASS");
-      const nextAct = firstCand ? firstCand.action : "CHOOSE:0";
-      runStep(nextAct);
-      await new Promise(r => setTimeout(r, 30));
-    }
-  } finally {
-    autoManaBusy = false;
-  }
-}
-function renderCardChoiceUI(st, legal, passAct) {
-  const modal = document.getElementById("cardChoiceModal");
-  const modalCard = document.getElementById("choiceModalCard");
-  const banner = document.getElementById("targetEffectBanner");
-  modal.classList.remove("open");
-  banner.classList.remove("open", "mana-banner");
-  banner.innerHTML = "";
-  const targetEffectMap = new Map();
-  const manaSelectMap = new Map();
-  if (st.phase === "GAME_OVER") return { mode: "NONE", targetEffectMap, manaSelectMap, manaOwnerId: null };
-  const dp = st.decision_player;
-  const dpName = st.players[dp]?.name || `P${dp + 1}`;
-  const pc = st.pending_choice || null;
-  if (pc && pc.choice_kind === "SELECT_MANA") {
-    const manaOwnerId = (pc.mana_owner_id !== undefined && pc.mana_owner_id !== null)
-      ? Number(pc.mana_owner_id)
-      : dp;
-    const rawCandidates = (Array.isArray(pc.candidates) && pc.candidates.length > 0)
-      ? pc.candidates
-      : legal.filter(a => a.kind !== "PASS" && a.action !== "PASS" && a.action !== "CHOOSE:PASS");
-    for (const cand of rawCandidates) {
-      if (!cand || cand.kind === "PASS" || (cand.action === "PASS" || cand.action === "CHOOSE:PASS")) continue;
-      const tid = cand.target_instance_id ?? cand.target_id ?? cand.uid;
-      if (tid !== null && tid !== undefined && tid !== "") {
-        manaSelectMap.set(String(tid), cand);
-      }
-    }
-    const sourceName = pc.source_card_name || "カード";
-    const remCost = (pc.remaining_cost !== undefined && pc.remaining_cost !== null) ? pc.remaining_cost : "?";
-    const totalCost = (pc.total_cost !== undefined && pc.total_cost !== null) ? pc.total_cost : null;
-    const tappedCnt = (pc.tapped_count !== undefined && pc.tapped_count !== null) ? pc.tapped_count : null;
-    const reqCivs = Array.isArray(pc.required_civs_ja)
-      ? (pc.required_civs_ja.length ? pc.required_civs_ja.join("/") : "指定なし")
-      : (pc.required_civs_ja || "指定なし");
-    const progressStr = (totalCost !== null && tappedCnt !== null) ? ` (${tappedCnt}/${totalCost})` : "";
-    const badge = document.createElement("div");
-    badge.className = "mana-banner-badge";
-    badge.textContent = `💧 ${dpName}: ${sourceName}`;
-    banner.appendChild(badge);
-    const info = document.createElement("div");
-    info.className = "target-banner-info";
-    info.innerHTML = `
-      <div class="target-banner-prompt" style="color:#fef08a;">マナ支払い: 残り ${esc(remCost)} 枚${esc(progressStr)} / 必要文明: ${esc(reqCivs)}</div>
-      <div class="target-banner-sub">盤面の金色枠マナをタップ／クリックして支払い</div>
-    `;
-    banner.appendChild(info);
-    const autoBtn = document.createElement("button");
-    autoBtn.type = "button";
-    autoBtn.className = "btn-warn";
-    autoBtn.textContent = "⚡ 残り自動タップ";
-    autoBtn.disabled = autoManaBusy;
-    autoBtn.onclick = () => autoTapRemainingMana();
-    banner.appendChild(autoBtn);
-    if (pc.allow_pass) {
-      const cancelBtn = document.createElement("button");
-      cancelBtn.type = "button";
-      cancelBtn.className = "btn-danger";
-      cancelBtn.textContent = pc.pass_label || "支払いをキャンセル";
-      cancelBtn.onclick = () => runStep(pc.pass_action || "PASS");
-      banner.appendChild(cancelBtn);
-    }
-    banner.classList.add("open", "mana-banner");
-    return { mode: "SELECT_MANA", targetEffectMap, manaSelectMap, manaOwnerId };
-  }
-  const chooseCardActions = legal.filter(a => a.kind === "CHOOSE_CARD" || a.kind === "EFFECT_CHOICE");
-  const targetEffectActions = legal.filter(a => a.kind === "TARGET_EFFECT");
-  const isTargetCreatureMode = Boolean(
-    (pc && pc.choice_kind === "TARGET_CREATURE") ||
-    (!pc && targetEffectActions.length > 0)
-  );
-  if (isTargetCreatureMode) {
-    const rawCandidates = (pc && Array.isArray(pc.candidates) && pc.candidates.length > 0)
-      ? pc.candidates
-      : (targetEffectActions.length ? targetEffectActions : chooseCardActions);
-    const isEvoChoice = Boolean(pc && pc.effect_id === "SELECT_NEO_EVO_TARGET");
-    const targetOwnerPid = isEvoChoice ? dp : null;
-    const boardIds = new Set();
-    for (let pIdx = 0; pIdx < st.players.length; pIdx++) {
-      if (targetOwnerPid !== null && pIdx !== targetOwnerPid) continue;
-      for (const c of (st.players[pIdx].battle_zone || [])) {
-        if (c.instance_id !== undefined && c.instance_id !== null) boardIds.add(String(c.instance_id));
-      }
-    }
-    const unmappedCandidates = [];
-    for (const cand of rawCandidates) {
-      if (cand.kind === "PASS") continue;
-      const tid = getActionTargetId(cand);
-      if (tid !== null && boardIds.has(tid)) {
-        targetEffectMap.set(tid, cand);
-      } else {
-        unmappedCandidates.push(cand);
-      }
-    }
-    const sourceName = (pc && pc.source_card_name) ? pc.source_card_name : "カード効果";
-    const promptText = (pc && pc.prompt) ? pc.prompt : "対象となるクリーチャーを選択してください";
-    const token = document.createElement("div");
-    token.className = "effect-drag-token";
-    token.draggable = true;
-    token.title = "紫枠のクリーチャーへドラッグ&ドロップ";
-    token.innerHTML = `<span>✨ ${esc(dpName)}: ${esc(sourceName)}</span>`;
-    token.addEventListener("dragstart", (e) => {
-      activeDrag = { type: "EFFECT_TARGET", pid: dp, targetMap: targetEffectMap, targetOwnerPid, isEvoChoice };
-      token.classList.add("dragging");
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", "EFFECT_TARGET");
-      }
-      applyDragHighlights(activeDrag);
-    });
-    token.addEventListener("dragend", () => clearDragState());
-    banner.appendChild(token);
-    const info = document.createElement("div");
-    info.className = "target-banner-info";
-    info.innerHTML = `
-      <div class="target-banner-prompt">${esc(promptText)}</div>
-      <div class="target-banner-sub">盤面の紫枠クリーチャーをタップ／クリック</div>
-    `;
-    banner.appendChild(info);
-    for (const uc of unmappedCandidates) {
-      const b = document.createElement("button");
-      b.className = "btn-warn";
-      b.textContent = uc.label || uc.name || uc.action;
-      b.onclick = () => runStep(uc.action);
-      banner.appendChild(b);
-    }
-    if ((pc && pc.allow_pass) || passAct) {
-      const skipBtn = document.createElement("button");
-      skipBtn.className = "btn-danger";
-      skipBtn.textContent = (passAct && passAct.label) ? passAct.label : "スキップ / 選ばない";
-      skipBtn.onclick = () => runStep(passAct ? passAct.action : "PASS");
-      banner.appendChild(skipBtn);
-    }
-    banner.classList.add("open");
-    return { mode: "TARGET", targetEffectMap, targetOwnerPid, isEvoChoice };
-  }
-  if (st.phase === "EFFECT_CHOICE" || pc !== null || chooseCardActions.length > 0) {
-    modalCard.className = `choice-modal-card ${dp === 1 ? "p2-choice" : ""}`;
-    const sourceName = (pc && pc.source_card_name) ? pc.source_card_name : "カード効果";
-    const effTag = (pc && pc.effect_id) ? ` [${pc.effect_id}]` : "";
-    const promptText = (pc && pc.prompt) ? pc.prompt : "効果の選択肢を選んでください";
-    document.getElementById("choiceSourceTitle").textContent = `✨ ${sourceName}${effTag}`;
-    const ownerBadge = document.getElementById("choiceOwnerBadge");
-    ownerBadge.textContent = `${dpName} の選択`;
-    ownerBadge.style.borderColor = dp === 0 ? "#60a5fa" : "#f87171";
-    ownerBadge.style.color = dp === 0 ? "#bfdbfe" : "#fecaca";
-    const optBadge = document.getElementById("choiceOptBadge");
-    const allowPass = Boolean((pc && pc.allow_pass) || passAct);
-    optBadge.textContent = allowPass ? "任意（パス可）" : "強制（パス不可）";
-    optBadge.style.borderColor = allowPass ? "#22c55e" : "#ef4444";
-    optBadge.style.color = allowPass ? "#86efac" : "#fca5a5";
-    const kindBadge = document.getElementById("choiceKindBadge");
-    if (pc && pc.choice_kind) {
-      kindBadge.textContent = pc.choice_kind;
-      kindBadge.style.display = "inline-block";
-    } else {
-      kindBadge.style.display = "none";
-    }
-    document.getElementById("choicePromptText").textContent = promptText;
-    const candidates = (pc && Array.isArray(pc.candidates) && pc.candidates.length > 0)
-      ? pc.candidates
-      : legal.filter(a => a.kind !== "PASS");
-    const grid = document.getElementById("choiceCardsGrid");
-    grid.innerHTML = "";
-    for (const cand of candidates) {
-      if (cand.kind === "PASS") continue;
-      const cardObj = normalizeChoiceCard(cand);
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "choice-card-btn";
-      btn.onclick = () => runStep(cand.action);
-      if (cardObj.hiddenShield) {
-        const shieldVisual = document.createElement("div");
-        shieldVisual.className = "hidden-shield-choice";
-        const idxMatch = String(cand.label || "").match(/シールド(\d+)/);
-        const numTxt = idxMatch ? `#${idxMatch[1]}` : `#${(cand.index ?? 0) + 1}`;
-        shieldVisual.innerHTML = `<span class="hsc-icon">🛡️</span><span>${esc(numTxt)}</span>`;
-        btn.appendChild(shieldVisual);
-        const info = document.createElement("div");
-        info.className = "choice-card-info";
-        info.innerHTML = `
-          <div class="choice-card-title">${esc(cand.label || "裏向きシールド")}</div>
-          <div class="choice-card-meta">裏向きシールド（中身非公開）</div>
-          <div class="choice-card-text">ブレイクするまでカード内容は表示されません（上部「盾公開」ONで公開）</div>
-        `;
-        btn.appendChild(info);
-      } else if (cardObj.hasCardData) {
-        btn.addEventListener("mouseenter", () => showCardInViewer(cardObj));
-        btn.appendChild(renderCardSlot(cardObj, null));
-        const info = document.createElement("div");
-        info.className = "choice-card-info";
-        const civStr = (cardObj.civ_codes || []).map(k => CIV_JP[k] || k).join("/") || "無色";
-        const metaParts = [
-          `コスト ${cardObj.cost}`,
-          civStr,
-          cardObj.power ? `P:${cardObj.power}` : "",
-          formatBreakers(cardObj.breakers),
-        ].filter(Boolean);
-        info.innerHTML = `
-          <div class="choice-card-title">${esc(cand.label || cardObj.name)}</div>
-          <div class="choice-card-meta">${esc(metaParts.join(" / "))}</div>
-          <div class="choice-card-text">${esc(cardObj.text || "(能力テキストなし)")}</div>
-        `;
-        btn.appendChild(info);
-      } else {
-        const info = document.createElement("div");
-        info.className = "choice-card-info";
-        info.innerHTML = `
-          <div class="choice-card-title">${esc(cand.label || cand.name || cand.action)}</div>
-          <div class="choice-card-meta">${esc(cand.kind || "選択")}</div>
-        `;
-        btn.appendChild(info);
-      }
-      grid.appendChild(btn);
-    }
-    const footer = document.getElementById("choiceModalFooter");
-    footer.innerHTML = "";
-    if (allowPass) {
-      const skipBtn = document.createElement("button");
-      skipBtn.type = "button";
-      skipBtn.className = "btn-danger";
-      skipBtn.textContent = (passAct && passAct.label) ? passAct.label : "選ばない（パス）";
-      skipBtn.onclick = () => runStep(passAct ? passAct.action : "PASS");
-      footer.appendChild(skipBtn);
-      footer.style.display = "flex";
-    } else {
-      footer.style.display = "none";
-    }
-    modal.classList.add("open");
-    return { mode: "MODAL", targetEffectMap };
-  }
-  return { mode: "NONE", targetEffectMap };
-}
-function renderState(st) {
-  clearDragState();
-  if (st.error) {
-    alert("エラー: " + st.error);
-    return;
-  }
-  currentState = st;
-  const dp = st.decision_player;
-  const tp = st.turn_player;
-  const dpPlayer = st.players[dp];
-  const isGameOver = st.phase === "GAME_OVER";
-  const legal = isGameOver ? [] : (st.legal_actions || []);
-  if (pendingOwner !== dp || st.phase !== "MAIN") pendingHandSlot = null;
-  if (pendingOwner !== dp || st.phase !== "ATTACK_DECLARE") pendingAttackSlot = null;
-  pendingOwner = dp;
-  document.getElementById("btn-undo").disabled = !st.can_undo;
-  document.getElementById("actionsCountLbl").textContent = `合法手(${legal.length})`;
-  const bar = document.getElementById("turnStatusBar");
-  const tab = document.getElementById("turnTab");
-  const intBadge = document.getElementById("intBadge");
-  if (isGameOver) {
-    bar.className = "turn-status-bar game-over";
-    tab.textContent = "🏆 終了";
-    intBadge.style.display = "none";
-  } else {
-    bar.className = `turn-status-bar ${dp === 1 ? "opp-turn" : ""}`;
-    tab.textContent = dp === 0 ? "P1操作" : "P2操作";
-    intBadge.style.display = (dp !== tp || st.phase === "BLOCK_DECLARE" || st.phase === "EFFECT_CHOICE") ? "inline-block" : "none";
-  }
-  const effPhaseText = (st.phase === "ATTACK_DECLARE" && pendingAttackSlot !== null)
-    ? "⚔️ 攻撃対象選択"
-    : (PHASE_JP[st.phase] || st.phase);
-  document.getElementById("phasePill").textContent =
-    `T${st.global_turn} (${tp === 0 ? "P1" : "P2"}) | ${effPhaseText}`;
-  document.getElementById("enterPill").textContent = `登場: ${st.creatures_entered_this_turn}`;
-  document.getElementById("trigPill").textContent = `待機: ${st.pending_triggers_count}`;
-  const passArea = document.getElementById("quickPassArea");
-  passArea.innerHTML = "";
-  const passAct = legal.find(a => a.kind === "PASS");
-  if (passAct) {
-    const btn = document.createElement("button");
-    btn.className = dp === 0 ? "btn-primary" : "btn-danger";
-    btn.textContent = passAct.label;
-    btn.onclick = () => runStep(passAct.action);
-    passArea.appendChild(btn);
-  }
-  const banner = document.getElementById("resultBanner");
-  if (isGameOver) {
-    if (st.winner === 0) {
-      banner.className = "result-banner p1";
-      banner.textContent = `🏆 P1 (先攻) の勝利！ (${st.win_reason})`;
-    } else if (st.winner === 1) {
-      banner.className = "result-banner p2";
-      banner.textContent = `🏆 P2 (後攻) の勝利！ (${st.win_reason})`;
-    } else {
-      banner.className = "result-banner draw";
-      banner.textContent = `引き分け (${st.win_reason})`;
-    }
-  } else {
-    banner.className = "result-banner";
-  }
-  const choiceUI = renderCardChoiceUI(st, legal, passAct);
-  const targetEffectMap = choiceUI.targetEffectMap;
-  const targetOwnerPid = choiceUI.targetOwnerPid ?? null;
-  const isEvoTargetChoice = Boolean(choiceUI.isEvoChoice);
-  const chargeByHand = new Map();
-  const choiceByHand = new Map();
-  const playByHand = new Map();
-  const attackByBz = new Map();
-  const blockByBz = new Map();
-  const unmappedActions = [];
-  for (const a of legal) {
-    if (a.kind === "MANA_CHARGE" && a.index !== undefined) chargeByHand.set(a.index, a);
-    else if (a.kind === "RESOLVE_CHOICE" && /^CHOICE:\d+$/.test(a.action) && a.index !== undefined) choiceByHand.set(a.index, a);
-    else if ((a.kind === "PLAY_CARD" || a.kind === "PLAY_SPELL") && a.index !== undefined) {
-      if (!playByHand.has(a.index)) playByHand.set(a.index, []);
-      playByHand.get(a.index).push(a);
-    } else if (a.kind === "ATTACK" && a.index !== undefined) {
-      if (!attackByBz.has(a.index)) attackByBz.set(a.index, []);
-      attackByBz.get(a.index).push(a);
-    } else if (a.kind === "BLOCK" && a.index !== undefined) {
-      blockByBz.set(a.index, a);
-    } else if (a.kind !== "PASS" && a.kind !== "EFFECT_CHOICE" && a.kind !== "CHOOSE_CARD" && a.kind !== "TARGET_EFFECT") {
-      unmappedActions.push(a);
-    }
-  }
-  if (pendingHandSlot !== null && !playByHand.has(pendingHandSlot)) pendingHandSlot = null;
-  if (pendingAttackSlot !== null && !attackByBz.has(pendingAttackSlot)) pendingAttackSlot = null;
-  const fab = document.getElementById("floatingBar");
-  fab.innerHTML = "";
-  let showFab = false;
-  if (!isGameOver && choiceUI.mode === "NONE") {
-    if (pendingHandSlot !== null) {
-      showFab = true;
-      const selCard = dpPlayer.hand[pendingHandSlot];
-      const opts = playByHand.get(pendingHandSlot) || [];
-      const baseOpt = opts.find(o => o.kind === "PLAY_CARD" && (o.evolve_target_id === null || o.evolve_target_id === undefined));
-      const spellOpt = opts.find(o => o.kind === "PLAY_SPELL");
-      const hasEvo = opts.some(o => o.evolve_target_id !== null && o.evolve_target_id !== undefined);
-      fab.innerHTML = `<span class="fab-label">選択: ${esc(selCard?.name || "")}</span>`;
-      if (baseOpt) {
-        const b = document.createElement("button");
-        b.className = "btn-primary";
-        b.textContent = "通常召喚/配置";
-        b.onclick = () => runStep(baseOpt.action);
-        fab.appendChild(b);
-      }
-      if (spellOpt) {
-        const b = document.createElement("button");
-        b.className = "btn-warn";
-        b.textContent = spellOpt.label || "呪文側を詠唱";
-        b.onclick = () => runStep(spellOpt.action);
-        fab.appendChild(b);
-      }
-      if (hasEvo) {
-        const hint = document.createElement("span");
-        hint.style.cssText = "font-size:10.5px;color:#bef264;";
-        hint.textContent = "緑枠タップで進化";
-        fab.appendChild(hint);
-      }
-      const cancel = document.createElement("button");
-      cancel.textContent = "解除";
-      cancel.onclick = () => { pendingHandSlot = null; renderState(currentState); };
-      fab.appendChild(cancel);
-    } else if (pendingAttackSlot !== null) {
-      showFab = true;
-      const atkCard = dpPlayer.battle_zone[pendingAttackSlot];
-      const oppPlayer = st.players[1 - dp];
-      const opts = attackByBz.get(pendingAttackSlot) || [];
-      const playerOpt = opts.find(o => getActionTargetId(o) === null);
-      const creOpts = opts.filter(o => getActionTargetId(o) !== null);
-      fab.innerHTML = `<span class="fab-label">⚔️ 攻撃対象選択: ${esc(atkCard?.name || "")}</span>`;
-      if (playerOpt) {
-        const b = document.createElement("button");
-        b.className = "btn-warn";
-        b.textContent = `🛡️ 相手プレイヤーへ攻撃（打点:${atkCard?.breakers || 1}）`;
-        b.onclick = () => runStep(playerOpt.action);
-        fab.appendChild(b);
-      }
-      for (const co of creOpts) {
-        const tid = getActionTargetId(co);
-        const tgt = (oppPlayer?.battle_zone || []).find(x => String(x.instance_id) === tid);
-        const b = document.createElement("button");
-        b.className = "btn-danger";
-        b.textContent = tgt ? `💥 ${tgt.name} (P:${tgt.power})` : co.label;
-        b.onclick = () => runStep(co.action);
-        fab.appendChild(b);
-      }
-      const cancel = document.createElement("button");
-      cancel.textContent = "キャンセル";
-      cancel.onclick = () => { pendingAttackSlot = null; renderState(currentState); };
-      fab.appendChild(cancel);
-    } else if (st.phase === "BLOCK_DECLARE") {
-      showFab = true;
-      fab.innerHTML = `<span class="fab-label">🛡️ 水色枠のブロッカーまたはガードマンを選択</span>`;
-      for (const ga of unmappedActions.filter(a => a.kind === "GUARDMAN")) {
-        const b = document.createElement("button");
-        b.className = "btn-warn";
-        b.textContent = ga.label;
-        b.onclick = () => runStep(ga.action);
-        fab.appendChild(b);
-      }
-      if (passAct) {
-        const b = document.createElement("button");
-        b.className = "btn-danger";
-        b.textContent = passAct.label;
-        b.onclick = () => runStep(passAct.action);
-        fab.appendChild(b);
-      }
-    } else if (st.phase === "RESOLVE_CHOICE" || unmappedActions.length > 0) {
-      showFab = true;
-      fab.innerHTML = `<span class="fab-label">✨ ${esc(dpPlayer.name)} 選択：</span>`;
-      const modeChoices = unmappedActions.length ? unmappedActions : legal.filter(a => a.kind === "RESOLVE_CHOICE" && !/^CHOICE:\d+$/.test(a.action));
-      if (modeChoices.length > 0) {
-        for (const mc of modeChoices) {
-          const b = document.createElement("button");
-          b.className = "btn-warn";
-          b.textContent = mc.label;
-          b.onclick = () => runStep(mc.action);
-          fab.appendChild(b);
-        }
-      } else {
-        const s = document.createElement("span");
-        s.style.cssText = "font-size:10.5px;color:#bef264;";
-        s.textContent = "手札の緑枠をタップ";
-        fab.appendChild(s);
-      }
-      if (passAct) {
-        const b = document.createElement("button");
-        b.textContent = passAct.label;
-        b.onclick = () => runStep(passAct.action);
-        fab.appendChild(b);
-      }
-    }
-  }
-  fab.className = `floating-action-bar ${showFab ? "open" : ""} ${dp === 1 ? "p2-fab" : ""}`;
-  const pendingEvoMap = new Map();
-  if (pendingHandSlot !== null) {
-    for (const o of (playByHand.get(pendingHandSlot) || [])) {
-      if (o.evolve_target_id !== null && o.evolve_target_id !== undefined) {
-        pendingEvoMap.set(String(o.evolve_target_id), o);
-      }
-    }
-  }
-  const pendingAttackTargetMap = new Map();
-  if (pendingAttackSlot !== null) {
-    for (const o of (attackByBz.get(pendingAttackSlot) || [])) {
-      const tid = getActionTargetId(o);
-      if (tid !== null) pendingAttackTargetMap.set(tid, o);
-    }
-  }
-  const renderPlayerZones = (pid) => {
-    const p = st.players[pid];
-    const prefix = pid === 0 ? "p0" : "p1";
-    const isActive = !isGameOver && dp === pid;
-    const isOppOfActive = !isGameOver && dp !== pid;
-    document.getElementById(`${prefix}HandCnt`).textContent = p.hand_count;
-    document.getElementById(`${prefix}ManaCnt`).textContent = `${p.untapped_mana}/${p.total_mana}`;
-    document.getElementById(`${prefix}Civs`).textContent = p.mana_civs || "-";
-    document.getElementById(`${prefix}ShieldCnt`).textContent = p.shield_count;
-    document.getElementById(`${prefix}DeckCnt`).textContent = p.deck_count;
-    document.getElementById(`${prefix}BZCnt`).textContent = p.battle_zone.length;
-    document.getElementById(`${prefix}GraveCnt`).textContent = p.graveyard_count;
-    document.getElementById(`m-${prefix}GraveCnt`).textContent = p.graveyard_count;
-    const bGraveCnt = document.getElementById(`b-${prefix}GraveCnt`);
-    if (bGraveCnt) bGraveCnt.textContent = p.graveyard_count;
-    const handEl = document.getElementById(`${prefix}Hand`);
-    handEl.classList.toggle("active-hand", isActive);
-    renderShields(`${prefix}ShieldRow`, p.shield_count, p.shields);
-    const shRowEl = document.getElementById(`${prefix}ShieldRow`);
-    const pAtkOpt = (isOppOfActive && pendingAttackSlot !== null)
-      ? (attackByBz.get(pendingAttackSlot) || []).find(o => getActionTargetId(o) === null)
-      : null;
-    if (shRowEl) {
-      shRowEl.style.outline = pAtkOpt ? "2px solid #f59e0b" : "";
-      shRowEl.style.borderRadius = pAtkOpt ? "6px" : "";
-      shRowEl.style.cursor = pAtkOpt ? "pointer" : "";
-      shRowEl.title = pAtkOpt ? "タップして相手プレイヤーへ攻撃" : "";
-      shRowEl.onclick = pAtkOpt ? () => runStep(pAtkOpt.action) : null;
-    }
-    const isManaChoiceForPid = !isGameOver && choiceUI.mode === "SELECT_MANA" && choiceUI.manaOwnerId === pid;
-    renderStrip(`${prefix}Mana`, p.mana_zone, (c) => {
-      if (!isManaChoiceForPid) return null;
-      const cardUid = (c && c.uid !== undefined && c.uid !== null) ? String(c.uid) : "";
-      if (cardUid && choiceUI.manaSelectMap && choiceUI.manaSelectMap.has(cardUid)) {
-        const act = choiceUI.manaSelectMap.get(cardUid);
-        return {
-          className: "clickable mana-selectable",
-          hint: act.label || `タップしてマナ支払い (${c.name})`,
-          onClick: () => runStep(act.action),
-        };
-      }
-      if (!c.tapped) {
-        return {
-          className: "mana-unselectable",
-          hint: "このマナをタップすると必要文明を満たせなくなります",
-        };
-      }
-      return null;
-    });
-    renderStrip(`${prefix}BZ`, p.battle_zone, (c, idx) => {
-      const cid = String(c.instance_id ?? "");
-      if (!isGameOver && (targetOwnerPid === null || targetOwnerPid === pid) && targetEffectMap.has(cid)) {
-        const effAct = targetEffectMap.get(cid);
-        return {
-          bzPid: pid, isBZ: true,
-          className: isEvoTargetChoice ? "clickable evo-target" : "clickable effect-target",
-          hint: effAct.label || (isEvoTargetChoice ? "タップしてこの上に進化" : "タップして対象選択"),
-          onClick: () => runStep(effAct.action),
-        };
-      }
-      if (isOppOfActive && pendingAttackSlot !== null && pendingAttackTargetMap.has(cid)) {
-        const act = pendingAttackTargetMap.get(cid);
-        return {
-          bzPid: pid, isBZ: true,
-          className: "clickable attack-target",
-          hint: act.label,
-          onClick: () => runStep(act.action),
-        };
-      }
-      if (isActive && pendingHandSlot !== null && pendingEvoMap.has(cid)) {
-        const evo = pendingEvoMap.get(cid);
-        return {
-          bzPid: pid, isBZ: true,
-          className: "clickable evo-target",
-          hint: evo.label,
-          onClick: () => runStep(evo.action),
-        };
-      }
-      if (isActive && attackByBz.has(idx)) {
-        const opts = attackByBz.get(idx);
-        const isSel = pendingAttackSlot === idx;
-        const pOpt = opts.find(o => getActionTargetId(o) === null);
-        const tMap = new Map();
-        for (const o of opts) {
-          const tid = getActionTargetId(o);
-          if (tid !== null) tMap.set(tid, o);
-        }
-        const dragPayload = {
-          type: "ATTACK",
-          pid,
-          bzIdx: idx,
-          playerAction: pOpt ? pOpt.action : null,
-          targetMap: tMap,
-        };
-        return {
-          bzPid: pid, isBZ: true,
-          className: isSel ? "clickable selected" : "clickable attackable",
-          hint: isSel ? "攻撃対象選択中（再タップでキャンセル）" : "タップして攻撃対象を選択（ドラッグでも直接攻撃可）",
-          dragPayload,
-          onClick: () => {
-            if (isSel) {
-              pendingAttackSlot = null;
-              renderState(currentState);
-            } else {
-              pendingAttackSlot = idx;
-              renderState(currentState);
-            }
-          },
-        };
-      }
-      if (isActive && blockByBz.has(idx)) {
-        const blk = blockByBz.get(idx);
-        return {
-          bzPid: pid, isBZ: true,
-          className: "clickable blockable",
-          hint: blk.label,
-          onClick: () => runStep(blk.action),
-        };
-      }
-      return { bzPid: pid, isBZ: true };
-    });
-    renderStrip(`${prefix}Hand`, p.hand, (c, idx) => {
-      if (!isActive) return null;
-      if (choiceByHand.has(idx)) {
-        const ch = choiceByHand.get(idx);
-        return { className: "clickable evo-target", hint: ch.label, onClick: () => runStep(ch.action) };
-      }
-      if (chargeByHand.has(idx)) {
-        const cg = chargeByHand.get(idx);
-        return {
-          className: "clickable",
-          hint: `${cg.label}（マナへドラッグ可）`,
-          dragPayload: { type: "HAND_CHARGE", pid, handIdx: idx, action: cg.action },
-          onClick: () => runStep(cg.action),
-        };
-      }
-      if (playByHand.has(idx)) {
-        const opts = playByHand.get(idx);
-        const isSel = pendingHandSlot === idx;
-        const baseOpt = opts.find(o => o.evolve_target_id === null || o.evolve_target_id === undefined);
-        const evoMap = new Map();
-        for (const o of opts) {
-          if (o.evolve_target_id !== null && o.evolve_target_id !== undefined) {
-            evoMap.set(String(o.evolve_target_id), o);
-          }
-        }
-        const dragPayload = {
-          type: "HAND_PLAY",
-          pid,
-          handIdx: idx,
-          baseAction: baseOpt ? baseOpt.action : null,
-          evoMap,
-        };
-        if (opts.length === 1) {
-          return {
-            className: "clickable",
-            hint: `${opts[0].label}（BZへドラッグ可）`,
-            dragPayload,
-            onClick: () => runStep(opts[0].action),
-          };
-        }
-        return {
-          className: isSel ? "clickable selected" : "clickable",
-          hint: isSel ? "再タップで通常召喚 / 緑枠タップで進化" : "タップして出し方を選択",
-          dragPayload,
-          onClick: () => {
-            if (isSel) {
-              if (baseOpt) runStep(baseOpt.action);
-              else { pendingHandSlot = null; renderState(currentState); }
-            } else {
-              pendingHandSlot = idx;
-              renderState(currentState);
-            }
-          },
-        };
-      }
-      return null;
-    });
-  };
-  renderPlayerZones(0);
-  renderPlayerZones(1);
-  const logEl = document.getElementById("eventLog");
-  logEl.innerHTML = "";
-  [...(st.event_log || [])].reverse().forEach(line => {
-    const d = document.createElement("div");
-    const isSys = line.startsWith("★") || line.startsWith("---");
-    const isP2 = !isSys && (line.includes("P2") || line.includes("後攻"));
-    d.className = `info-log-entry ${isSys ? "sys" : (isP2 ? "p2" : "")}`;
-    d.textContent = line;
-    logEl.appendChild(d);
-  });
-}
-function deckTotal(list) {
-  return (list || []).reduce((acc, x) => acc + (x.count || 0), 0);
-}
-function closeMobileDrawer() {
-  document.getElementById("infoPanel").classList.remove("mobile-open");
-}
-function getP2AiType() {
-  return document.getElementById("p1-ai-type")?.value || "human";
-}
-function resolveTargetPpoModelId() {
-  const sel = document.getElementById("ppo-model-select")?.value || "auto";
-  if (sel && sel !== "auto") return sel;
-  const p1Deck = currentState?.players?.[1]?.deck_id || document.getElementById("p1-deck")?.value || "";
-  if (modelsManifest.some(m => m.model_id === p1Deck)) return p1Deck;
-  return modelsManifest.length ? modelsManifest[0].model_id : "";
-}
-function setPpoStatus(text, pct = null, visible = true) {
-  const box = document.getElementById("ppo-status-box");
-  const txt = document.getElementById("ppo-status-text");
-  const bar = document.getElementById("ppo-mini-bar");
-  if (!box || !txt || !bar) return;
-  box.classList.toggle("visible", Boolean(visible));
-  txt.textContent = text;
-  if (pct !== null) bar.style.width = Math.max(0, Math.min(100, pct)) + "%";
-}
-function updateAiControlsVisibility() {
-  const aiType = getP2AiType();
-  const isPpo = aiType === "ppo";
-  const isAi = aiType !== "human";
-  const modelRow = document.getElementById("ppo-model-row");
-  const ctrlRow = document.getElementById("ai-ctrl-row");
-  if (modelRow) modelRow.style.display = isPpo ? "flex" : "none";
-  if (ctrlRow) ctrlRow.style.display = isAi ? "flex" : "none";
-  if (!isPpo) setPpoStatus("", 0, false);
-  const insight = document.getElementById("aiInsightBox");
-  if (insight && !isAi) insight.classList.remove("visible");
-}
-function syncManualManaPlayers() {
-  if (!pyodide) return;
-  const fn = pyodide.globals.get("set_manual_mana_players_json");
-  if (!fn) return;
-  const playersJson = getP2AiType() === "human" ? "[0, 1]" : "[0]";
-  try {
-    fn(playersJson);
-  } catch (e) {
-    console.warn("set_manual_mana_players_json failed:", e);
-  }
-}
-const loadingPpoPromises = new Map();
-async function ensurePpoModelLoaded(modelId) {
-  const targetId = modelId || resolveTargetPpoModelId();
-  if (!targetId) {
-    setPpoStatus("利用可能なPPOモデルがありません", 0, true);
-    return null;
-  }
-  if (loadedPpoModels.has(targetId)) {
-    const entry = modelsManifest.find(m => m.model_id === targetId);
-    const kb = entry ? `${entry.size_kb}KB` : "";
-    setPpoStatus(`✓ 読込済: ${targetId} (${kb})`, 100, true);
-    return targetId;
-  }
-  if (loadingPpoPromises.has(targetId)) {
-    return loadingPpoPromises.get(targetId);
-  }
-  const promise = (async () => {
-  const entry = modelsManifest.find(m => m.model_id === targetId);
-  if (!entry) {
-    setPpoStatus(`モデル定義が見つかりません: ${targetId}`, 0, true);
-    return null;
-  }
-  setPpoStatus(`ダウンロード中: ${entry.file} (${entry.size_kb}KB)...`, 15, true);
-  const resp = await fetch("./models/" + entry.file, { cache: "force-cache" });
-  if (!resp.ok) {
-    setPpoStatus(`取得失敗 (${resp.status}): ${entry.file}`, 0, true);
-    throw new Error(`Failed to fetch model ${entry.file}: ${resp.status}`);
-  }
-  let bytes;
-  const totalLen = Number(resp.headers.get("content-length") || entry.size_bytes || 0);
-  if (resp.body && typeof resp.body.getReader === "function") {
-    const reader = resp.body.getReader();
-    const chunks = [];
-    let received = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      received += value.byteLength;
-      if (totalLen > 0) {
-        const pct = Math.min(85, 15 + Math.round((received / totalLen) * 70));
-        setPpoStatus(`ダウンロード中: ${entry.file} (${Math.round(received / 1024)}KB/${Math.round(totalLen / 1024)}KB)`, pct, true);
-      }
-    }
-    bytes = new Uint8Array(received);
-    let offset = 0;
-    for (const c of chunks) {
-      bytes.set(c, offset);
-      offset += c.byteLength;
-    }
-  } else {
-    bytes = new Uint8Array(await resp.arrayBuffer());
-  }
-  setPpoStatus(`NumPyへ展開中: ${targetId}...`, 92, true);
-  const rawRes = pyodide.globals.get("load_ppo_model_bytes_json")(targetId, bytes);
-  const res = JSON.parse(rawRes);
-  if (!res.ok) {
-    setPpoStatus(`読込エラー: ${res.error}`, 0, true);
-    throw new Error(res.error || "PPO load failed");
-  }
-  loadedPpoModels.add(targetId);
-  setPpoStatus(`✓ 準備完了: ${targetId} (${res.obs_version}/${res.obs_dim}次元, ${entry.size_kb}KB)`, 100, true);
-  return targetId;
-  })();
-  loadingPpoPromises.set(targetId, promise);
-  try {
-    return await promise;
-  } finally {
-    loadingPpoPromises.delete(targetId);
-  }
-}
-function renderAiInsight(decision) {
-  const box = document.getElementById("aiInsightBox");
-  const titleEl = document.getElementById("aiInsightTitle");
-  const wrPill = document.getElementById("aiWinRatePill");
-  const beliefEl = document.getElementById("aiBeliefLine");
-  const listEl = document.getElementById("aiProbList");
-  if (!box || !decision) return;
-  box.classList.add("visible");
-  const tag = decision.ai_type === "ppo"
-    ? `🤖 PPO [${decision.model_id}] (${decision.obs_version || "v2"})`
-    : `🤖 ${decision.ai_type === "weighted" ? "重みAI" : "ルールベースAI"}`;
-  titleEl.textContent = tag;
-  if (typeof decision.win_prob === "number") {
-    wrPill.textContent = `推論勝率 ${(decision.win_prob * 100).toFixed(1)}%`;
-    wrPill.style.display = "inline-block";
-  } else {
-    wrPill.style.display = "none";
-  }
-  if (decision.belief_summary) {
-    const b = decision.belief_summary;
-    beliefEl.textContent = `盾予測: ST密度 ${(b.opp_shield_st * 100).toFixed(0)}% / GS ${(b.opp_shield_gs * 100).toFixed(0)}% / 盾防御率 ${(b.opp_shield_defense_ratio * 100).toFixed(0)}%`;
-    beliefEl.style.display = "block";
-  } else {
-    beliefEl.style.display = "none";
-  }
-  listEl.innerHTML = "";
-  const top = (decision.top_actions || []).slice(0, 4);
-  for (const item of top) {
-    const hasProb = typeof item.prob === "number";
-    const pct = hasProb ? Math.max(0, Math.min(100, item.prob * 100)) : Math.max(0, Math.min(100, Number(item.score || 0)));
-    const valStr = hasProb ? `${pct.toFixed(1)}%` : `スコア ${item.score}`;
-    const row = document.createElement("div");
-    row.className = "ai-prob-row";
-    row.innerHTML = `
-      <div class="ai-prob-top">
-        <span class="ai-prob-label" title="${esc(item.label)}">${esc(item.label)}</span>
-        <span class="ai-prob-val">${esc(valStr)}</span>
-      </div>
-      <div class="ai-prob-track"><div class="ai-prob-fill" style="width:${hasProb ? pct.toFixed(1) : 50}%;"></div></div>
-    `;
-    listEl.appendChild(row);
-  }
-}
-async function runAiStep() {
-  if (aiBusy || !currentState || currentState.phase === "GAME_OVER") return;
-  const aiType = getP2AiType();
-  const effectiveType = aiType === "human" ? "ppo" : aiType;
-  aiBusy = true;
-  const myToken = aiTurnToken;
-  try {
-    let modelId = "";
-    if (effectiveType === "ppo") {
-      modelId = await ensurePpoModelLoaded(resolveTargetPpoModelId());
-      if (!modelId || myToken !== aiTurnToken) return;
-    }
-    const raw = pyodide.globals.get("ai_step_json")(
-      effectiveType,
-      modelId,
-      true,
-      0.0,
-      revealShields(),
-    );
-    if (myToken !== aiTurnToken) return;
-    const st = JSON.parse(raw);
-    if (st.ai_decision) renderAiInsight(st.ai_decision);
-    renderState(st);
-    scheduleAiTurnIfNeeded(st);
-  } catch (err) {
-    console.error("AI step error:", err);
-    setPpoStatus("AI推論エラー: " + err.message, 0, true);
-  } finally {
-    aiBusy = false;
-  }
-}
-function scheduleAiTurnIfNeeded(st) {
-  if (!st || st.error || st.phase === "GAME_OVER") return;
-  const aiType = getP2AiType();
-  if (aiType === "human") return;
-  const autoOn = document.getElementById("chk-ai-auto")?.checked;
-  if (!autoOn) return;
-  if (st.decision_player !== 1) return;
-  const token = aiTurnToken;
-  setTimeout(() => {
-    if (token !== aiTurnToken) return;
-    if (!currentState || currentState.phase === "GAME_OVER" || currentState.decision_player !== 1) return;
-    runAiStep();
-  }, 280);
-}
-function rollRandomSeed() {
-  const v = Math.floor(Math.random() * 900000) + 100000;
-  const inp = document.getElementById("seed-input");
-  if (inp) inp.value = String(v);
-  return v;
-}
-function startGame(forceRandom = false) {
-  pendingHandSlot = null;
-  pendingAttackSlot = null;
-  closeMobileDrawer();
-  syncManualManaPlayers();
-  const p0 = document.getElementById("p0-deck").value;
-  const p1 = document.getElementById("p1-deck").value;
-  const sc = document.getElementById("scenario-select").value;
-  const useRandom = forceRandom || Boolean(document.getElementById("chk-random-seed")?.checked);
-  const seed = useRandom
-    ? rollRandomSeed()
-    : parseInt(document.getElementById("seed-input").value || "42", 10);
-  const fpVal = document.getElementById("first-player-select")?.value || "random";
-  const firstPlayer = fpVal === "random" ? (Math.random() < 0.5 ? 0 : 1) : parseInt(fpVal, 10);
-  if (sc === "normal" && (p0 === "__custom_0__" || p1 === "__custom_1__")) {
-    const spec0 = p0 === "__custom_0__" ? CUSTOM_DECKS[0] : p0;
-    const spec1 = p1 === "__custom_1__" ? CUSTOM_DECKS[1] : p1;
-    const raw = pyodide.globals.get("new_custom_game_json")(
-      JSON.stringify(spec0),
-      JSON.stringify(spec1),
-      seed,
-      revealShields(),
-      firstPlayer,
-    );
-    aiTurnToken += 1;
-    const cst = JSON.parse(raw);
-    renderState(cst);
-    scheduleAiTurnIfNeeded(cst);
-    return;
-  }
-  const fallbackP0 = p0 === "__custom_0__" ? "area26_deari_redzone" : p0;
-  const fallbackP1 = p1 === "__custom_1__" ? "area26_golgy_oger" : p1;
-  aiTurnToken += 1;
-  const raw = pyodide.globals.get("new_game_json")(fallbackP0, fallbackP1, seed, sc, revealShields(), firstPlayer);
-  const st = JSON.parse(raw);
-  renderState(st);
-  scheduleAiTurnIfNeeded(st);
-}
-function runStep(actionKey) {
-  pendingHandSlot = null;
-  pendingAttackSlot = null;
-  aiTurnToken += 1;
-  document.getElementById("actionsModal").classList.remove("open");
-  const raw = pyodide.globals.get("step_action_json")(actionKey, revealShields());
-  const st = JSON.parse(raw);
-  renderState(st);
-  scheduleAiTurnIfNeeded(st);
-}
-function runUndo() {
-  pendingHandSlot = null;
-  pendingAttackSlot = null;
-  aiTurnToken += 1;
-  const raw = pyodide.globals.get("undo_step_json")(revealShields());
-  renderState(JSON.parse(raw));
-}
-function openActionsModal() {
-  if (!currentState) return;
-  const dp = currentState.decision_player;
-  const dpName = currentState.players[dp]?.name || "";
-  document.getElementById("actionsModalTitle").textContent = `📋 ${dpName} の合法手一覧 (${(currentState.legal_actions || []).length})`;
-  const box = document.getElementById("actionsModalList");
-  box.innerHTML = "";
-  const actions = currentState.legal_actions || [];
-  if (!actions.length) {
-    box.innerHTML = `<div style="color:var(--muted);">実行可能なアクションはありません。</div>`;
-  } else {
-    for (const a of actions) {
-      const b = document.createElement("button");
-      b.className = `act-list-btn kind-${a.kind}`;
-      b.textContent = a.label;
-      b.onclick = () => runStep(a.action);
-      box.appendChild(b);
-    }
-  }
-  document.getElementById("actionsModal").classList.add("open");
-}
-function runSearch() {
-  const q = document.getElementById("inject-query").value;
-  const items = JSON.parse(pyodide.globals.get("search_cards_json")(q, 40));
-  const box = document.getElementById("inject-results");
-  box.innerHTML = "";
-  if (!items.length) {
-    box.innerHTML = `<div style="color:var(--muted); font-size:11.5px;">該当するカードがありません。</div>`;
-    return;
-  }
-  for (const item of items) {
-    const row = document.createElement("div");
-    row.className = "dm-row";
-    row.innerHTML = `
-      <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;" title="${esc(item.name)}">
-        <b>${esc(item.name)}</b> <span style="color:var(--muted);">(${esc(item.civs)} / コスト${item.cost})</span>
-      </div>
-      <div class="btns"><button class="btn-primary">追加</button></div>
-    `;
-    row.querySelector("button").onclick = () => {
-      const pid = parseInt(document.getElementById("inject-player").value, 10);
-      const zone = document.getElementById("inject-zone").value;
-      const raw = pyodide.globals.get("inject_card_json")(pid, zone, item.key, revealShields());
-      renderState(JSON.parse(raw));
-    };
-    row.firstElementChild.onclick = () => showCardInViewer(item);
-    box.appendChild(row);
-  }
-}
-function renderDbDeckList() {
-  const box = document.getElementById("db-deck-list");
-  const total = deckTotal(dbDraft);
-  const pill = document.getElementById("db-count-pill");
-  pill.textContent = `${total} / 40 枚`;
-  pill.style.color = total === 40 ? "#86efac" : (total > 40 ? "#fca5a5" : "#fde047");
-  pill.style.borderColor = total === 40 ? "#22c55e" : (total > 40 ? "#ef4444" : "#eab308");
-  document.getElementById("db-btn-save").disabled = total !== 40;
-  document.getElementById("db-btn-save-start").disabled = total !== 40;
-  box.innerHTML = "";
-  if (!dbDraft.length) {
-    box.innerHTML = `<div style="color:var(--muted); font-size:11.5px;">カードがありません。検索して追加するか、プリセットを読み込んでください。</div>`;
-    return;
-  }
-  dbDraft.sort((a, b) => (a.cost - b.cost) || a.name.localeCompare(b.name));
-  for (const item of dbDraft) {
-    const row = document.createElement("div");
-    row.className = "dm-row";
-    row.innerHTML = `
-      <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-        <b>${item.count}x</b> ${esc(item.name)} <span style="color:var(--muted);">(${esc(item.civs)}/${item.cost})</span>
-      </div>
-      <div class="btns">
-        <button data-d="-1">-1</button>
-        <button data-d="1">+1</button>
-        <button data-d="-99" class="btn-danger">×</button>
-      </div>
-    `;
-    row.querySelectorAll("button").forEach(btn => {
-      btn.onclick = () => {
-        const delta = parseInt(btn.dataset.d, 10);
-        item.count = Math.max(0, Math.min(4, item.count + delta));
-        dbDraft = dbDraft.filter(x => x.count > 0);
-        renderDbDeckList();
-      };
-    });
-    box.appendChild(row);
-  }
-}
-function addCardToDraft(item, delta) {
-  const existing = dbDraft.find(x => x.key === item.key);
-  if (existing) {
-    existing.count = Math.min(4, existing.count + delta);
-  } else {
-    dbDraft.push({ key: item.key, name: item.name, count: Math.min(4, delta), cost: item.cost, civs: item.civs });
-  }
-  renderDbDeckList();
-}
-function runDbSearch() {
-  const q = document.getElementById("db-search-input").value;
-  const items = JSON.parse(pyodide.globals.get("search_cards_json")(q, 40));
-  const box = document.getElementById("db-search-results");
-  box.innerHTML = "";
-  for (const item of items) {
-    const row = document.createElement("div");
-    row.className = "dm-row";
-    row.innerHTML = `
-      <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;" title="${esc(item.name)}">
-        <b>${esc(item.name)}</b> <span style="color:var(--muted);">(${esc(item.civs)}/${item.cost})</span>
-      </div>
-      <div class="btns">
-        <button data-n="1">+1</button>
-        <button data-n="4" class="btn-primary">+4</button>
-      </div>
-    `;
-    row.querySelectorAll("button").forEach(btn => {
-      btn.onclick = () => addCardToDraft(item, parseInt(btn.dataset.n, 10));
-    });
-    row.firstElementChild.onclick = () => showCardInViewer(item);
-    box.appendChild(row);
-  }
-}
-function openDeckModal() {
-  const pid = parseInt(document.getElementById("db-target-player").value, 10);
-  dbDraft = JSON.parse(JSON.stringify(CUSTOM_DECKS[pid] || []));
-  renderDbDeckList();
-  runDbSearch();
-  document.getElementById("deckModal").classList.add("open");
-}
-function saveCustomDeck(andStart) {
-  const pid = parseInt(document.getElementById("db-target-player").value, 10);
-  if (deckTotal(dbDraft) !== 40) return;
-  CUSTOM_DECKS[pid] = JSON.parse(JSON.stringify(dbDraft));
-  localStorage.setItem(`dm_custom_deck_${pid}`, JSON.stringify(CUSTOM_DECKS[pid]));
-  const sel = document.getElementById(pid === 0 ? "p0-deck" : "p1-deck");
-  sel.value = `__custom_${pid}__`;
-  document.getElementById("deckModal").classList.remove("open");
-  if (andStart) {
-    document.getElementById("scenario-select").value = "normal";
-    startGame();
-  }
-}
-async function boot() {
-  try {
-    initDropZones();
-    setProgress(12, "Pyodide WebAssembly を読み込み中...");
-    pyodide = await loadPyodide();
-    setProgress(24, "NumPy (ブラウザ内PPO推論エンジン) を読み込み中...");
-    await pyodide.loadPackage("numpy");
-    setProgress(35, "実エンジン (src/battle) と659枚データを取得中...");
-    const mkdirRecursive = (path) => {
-      const parts = path.split("/").slice(0, -1);
-      let cur = "";
-      for (const p of parts) {
-        cur = cur ? cur + "/" + p : p;
-        try { pyodide.FS.mkdir(cur); } catch (_) {}
-      }
-    };
-    let filesToLoad = ENGINE_FILES;
+  const gateSection = document.getElementById("gateSection");
+  const gateCard = document.getElementById("gateCard");
+  const portalSection = document.getElementById("portalSection");
+  const form = document.getElementById("passphraseForm");
+  const inputEl = document.getElementById("passphraseInput");
+  const errorEl = document.getElementById("gateError");
+  const nextNoteEl = document.getElementById("gateNextNote");
+  const lockBtn = document.getElementById("btnLockPortal");
+  function getNextTarget() {
     try {
-      const mResp = await fetch("./engine_files.json?v=" + Date.now(), { cache: "no-store" });
-      if (mResp.ok) {
-        const manifest = await mResp.json();
-        if (Array.isArray(manifest) && manifest.length > 0) filesToLoad = manifest;
-      }
-    } catch (_) {}
-    for (let i = 0; i < filesToLoad.length; i++) {
-      const f = filesToLoad[i];
-      const resp = await fetch("./" + f + "?v=" + Date.now(), { cache: "no-store" });
-      if (!resp.ok) throw new Error(`Failed to fetch ${f}: ${resp.status}`);
-      const txt = await resp.text();
-      mkdirRecursive(f);
-      pyodide.FS.writeFile(f, txt, { encoding: "utf8" });
-      setProgress(35 + Math.round(((i + 1) / filesToLoad.length) * 45), `読み込み中: ${f}`);
-    }
-    setProgress(88, "BattleEngine を初期化中...");
-    await pyodide.runPythonAsync(`
-import sys
-sys.path.insert(0, ".")
-from py_bridge import (
-    list_decks_json,
-    search_cards_json,
-    new_game_json,
-    step_action_json,
-    undo_step_json,
-    inject_card_json,
-    get_hotseat_state_json,
-    get_preset_deck_cards_json,
-    parse_deck_text_json,
-    new_custom_game_json,
-    load_ppo_model_bytes_json,
-    load_ppo_model_file_json,
-    list_loaded_ppo_models_json,
-    inspect_ppo_eval_json,
-    ai_step_json,
-)
-try:
-    from py_bridge import set_manual_mana_players_json
-except ImportError:
-    pass
-`);
-    const decks = JSON.parse(pyodide.globals.get("list_decks_json")());
-    const p0Sel = document.getElementById("p0-deck");
-    const p1Sel = document.getElementById("p1-deck");
-    const dbPresetSel = document.getElementById("db-load-preset");
-    p0Sel.add(new Option("★カスタム40枚デッキ (P1)", "__custom_0__"));
-    p1Sel.add(new Option("★カスタム40枚デッキ (P2)", "__custom_1__"));
-    for (const d of decks) {
-      p0Sel.add(new Option(d.name, d.id));
-      p1Sel.add(new Option(d.name, d.id));
-      dbPresetSel.add(new Option(d.name, d.id));
-    }
-    const defaultDeckId = "area26_deari_redzone";
-    if (decks.some(d => d.id === defaultDeckId)) {
-      p0Sel.value = defaultDeckId;
-      p1Sel.value = defaultDeckId;
-    } else {
-      p0Sel.selectedIndex = 1;
-      if (decks.length > 1) p1Sel.selectedIndex = 2;
-    }
-    const loadCustomParam = new URLSearchParams(window.location.search).get("load_custom");
-    if (loadCustomParam === "0" && deckTotal(CUSTOM_DECKS[0]) === 40) p0Sel.value = "__custom_0__";
-    if (loadCustomParam === "1" && deckTotal(CUSTOM_DECKS[1]) === 40) p1Sel.value = "__custom_1__";
-    try {
-      const mResp = await fetch("./models/models_manifest.json?v=" + Date.now(), { cache: "no-store" });
-      if (mResp.ok) {
-        const mData = await mResp.json();
-        modelsManifest = Array.isArray(mData.models) ? mData.models : [];
-        const modelSel = document.getElementById("ppo-model-select");
-        for (const m of modelsManifest) {
-          const wr = typeof m.win_rate === "number" ? ` [R3 ${(m.win_rate * 100).toFixed(1)}%]` : "";
-          modelSel.add(new Option(`${m.model_id}${wr} (${m.size_kb}KB)`, m.model_id));
-        }
-      }
+      const params = new URLSearchParams(window.location.search);
+      const nextKey = (params.get("next") || "").trim();
+      const route = NEXT_ROUTES[nextKey];
+      if (!route) return null;
+      const rawQs = params.get("qs") || "";
+      const safeQs = rawQs.startsWith("?") ? rawQs : "";
+      return { url: route.path + safeQs, label: route.label };
     } catch (e) {
-      console.warn("models_manifest.json unavailable:", e);
+      return null;
     }
-    document.getElementById("p1-ai-type").onchange = async () => {
-      updateAiControlsVisibility();
-      syncManualManaPlayers();
-      if (getP2AiType() === "ppo") {
-        try { await ensurePpoModelLoaded(resolveTargetPpoModelId()); } catch (_) {}
-      }
-      if (currentState) scheduleAiTurnIfNeeded(currentState);
-    };
-    document.getElementById("ppo-model-select").onchange = async () => {
-      if (getP2AiType() === "ppo") {
-        try { await ensurePpoModelLoaded(resolveTargetPpoModelId()); } catch (_) {}
-      }
-    };
-    document.getElementById("btn-ai-step").onclick = () => runAiStep();
-    updateAiControlsVisibility();
-    syncManualManaPlayers();
-    if (getP2AiType() === "ppo") {
-      ensurePpoModelLoaded(resolveTargetPpoModelId()).catch(() => {});
-    }
-    const openDrawer = () => document.getElementById("infoPanel").classList.add("mobile-open");
-    document.getElementById("btn-mobile-drawer").onclick = openDrawer;
-    document.getElementById("btn-mobile-card").onclick = openDrawer;
-    document.getElementById("btn-close-drawer").onclick = closeMobileDrawer;
-    const openP1Grave = () => { if (currentState) openGraveModal(1); };
-    const openP0Grave = () => { if (currentState) openGraveModal(0); };
-    document.getElementById("p1GraveBtn").onclick = openP1Grave;
-    document.getElementById("p0GraveBtn").onclick = openP0Grave;
-    document.getElementById("m-p1GraveBtn").onclick = openP1Grave;
-    document.getElementById("m-p0GraveBtn").onclick = openP0Grave;
-    const bP1GraveBtn = document.getElementById("b-p1GraveBtn");
-    const bP0GraveBtn = document.getElementById("b-p0GraveBtn");
-    if (bP1GraveBtn) bP1GraveBtn.onclick = openP1Grave;
-    if (bP0GraveBtn) bP0GraveBtn.onclick = openP0Grave;
-    document.getElementById("graveTabP0").onclick = () => openGraveModal(0);
-    document.getElementById("graveTabP1").onclick = () => openGraveModal(1);
-    document.getElementById("closeGraveModal").onclick = () => {
-      document.getElementById("graveModal").classList.remove("open");
-    };
-    document.getElementById("closeStackModal").onclick = () => {
-      document.getElementById("stackModal").classList.remove("open");
-    };
-    document.getElementById("btn-open-stack-modal").onclick = () => {
-      if (lastViewedStackCard) openStackModal(lastViewedStackCard, 0);
-    };
-    document.getElementById("btn-open-actions").onclick = openActionsModal;
-    document.getElementById("closeActionsModal").onclick = () => {
-      document.getElementById("actionsModal").classList.remove("open");
-    };
-    document.getElementById("btn-open-inject").onclick = () => {
-      runSearch();
-      document.getElementById("injectModal").classList.add("open");
-    };
-    document.getElementById("closeInjectModal").onclick = () => {
-      document.getElementById("injectModal").classList.remove("open");
-    };
-    document.getElementById("btn-search").onclick = runSearch;
-    document.getElementById("inject-query").onkeydown = (e) => { if (e.key === "Enter") runSearch(); };
-    document.getElementById("btn-deck-builder").onclick = openDeckModal;
-    document.getElementById("db-btn-close").onclick = () => {
-      document.getElementById("deckModal").classList.remove("open");
-    };
-    document.getElementById("db-target-player").onchange = () => {
-      const pid = parseInt(document.getElementById("db-target-player").value, 10);
-      dbDraft = JSON.parse(JSON.stringify(CUSTOM_DECKS[pid] || []));
-      renderDbDeckList();
-    };
-    document.getElementById("db-btn-load-preset").onclick = () => {
-      const items = JSON.parse(pyodide.globals.get("get_preset_deck_cards_json")(dbPresetSel.value));
-      if (Array.isArray(items)) { dbDraft = items; renderDbDeckList(); }
-    };
-    document.getElementById("db-btn-clear").onclick = () => { dbDraft = []; renderDbDeckList(); };
-    document.getElementById("db-btn-search").onclick = runDbSearch;
-    document.getElementById("db-search-input").onkeydown = (e) => { if (e.key === "Enter") runDbSearch(); };
-    document.getElementById("db-btn-parse-text").onclick = () => {
-      const txt = document.getElementById("deck-text-area").value;
-      const res = JSON.parse(pyodide.globals.get("parse_deck_text_json")(txt));
-      dbDraft = res.items || [];
-      renderDbDeckList();
-      document.getElementById("db-msg").textContent = res.unmatched && res.unmatched.length
-        ? `未一致行(${res.unmatched.length}): ${res.unmatched.slice(0, 3).join(", ")}`
-        : `テキストから ${deckTotal(dbDraft)}枚 を読み込みました。`;
-    };
-    document.getElementById("db-btn-export-text").onclick = () => {
-      document.getElementById("deck-text-area").value = dbDraft.map(x => `${x.count} ${x.name}`).join("\n");
-    };
-    document.getElementById("db-btn-save").onclick = () => saveCustomDeck(false);
-    document.getElementById("db-btn-save-start").onclick = () => saveCustomDeck(true);
-    document.getElementById("btn-start").onclick = () => startGame(false);
-    document.getElementById("btn-rand-seed").onclick = () => startGame(true);
-    document.getElementById("seed-input").addEventListener("input", () => {
-      const chk = document.getElementById("chk-random-seed");
-      if (chk) chk.checked = false;
-    });
-    document.getElementById("btn-undo").onclick = runUndo;
-    document.getElementById("chk-shields").onchange = () => {
-      const raw = pyodide.globals.get("get_hotseat_state_json")(revealShields());
-      renderState(JSON.parse(raw));
-    };
-    document.getElementById("btn-copy-log").onclick = () => {
-      const txt = (currentState?.event_log || []).join("\n");
-      navigator.clipboard.writeText(txt);
-    };
-    ["graveModal", "stackModal", "actionsModal", "injectModal", "deckModal"].forEach(id => {
-      const el = document.getElementById(id);
-      el.addEventListener("click", (e) => { if (e.target === el) el.classList.remove("open"); });
-    });
-    setProgress(100, "完了！");
-    startGame();
-    document.getElementById("loading-overlay").style.display = "none";
-  } catch (err) {
-    document.getElementById("loading-msg").textContent = "起動エラー: " + err.message;
-    console.error(err);
   }
-}
-boot();
+  function isAuthenticated() {
+    try {
+      return sessionStorage.getItem(AUTH_KEY) === AUTH_VAL;
+    } catch (e) {
+      return false;
+    }
+  }
+  function showGate() {
+    portalSection.classList.add("hidden");
+    gateSection.classList.remove("hidden");
+    errorEl.classList.add("hidden");
+    errorEl.textContent = "";
+    inputEl.value = "";
+    const target = getNextTarget();
+    if (target) {
+      nextNoteEl.textContent = "解錠後、「" + target.label + "」へ自動的に移動します。";
+      nextNoteEl.classList.remove("hidden");
+    } else {
+      nextNoteEl.classList.add("hidden");
+      nextNoteEl.textContent = "";
+    }
+    inputEl.focus();
+  }
+  function showPortal() {
+    gateSection.classList.add("hidden");
+    portalSection.classList.remove("hidden");
+  }
+  function triggerShakeError(message) {
+    errorEl.textContent = message;
+    errorEl.classList.remove("hidden");
+    gateCard.classList.remove("shake");
+    void gateCard.offsetWidth;
+    gateCard.classList.add("shake");
+    inputEl.focus();
+    inputEl.select();
+  }
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    const entered = inputEl.value.trim();
+    if (entered === CORRECT_PASSPHRASE) {
+      try {
+        sessionStorage.setItem(AUTH_KEY, AUTH_VAL);
+      } catch (e) {
+      }
+      const target = getNextTarget();
+      if (target) {
+        window.location.replace(target.url);
+        return;
+      }
+      showPortal();
+    } else {
+      triggerShakeError("合言葉が正しくありません。もう一度入力してください。");
+    }
+  });
+  lockBtn.addEventListener("click", function () {
+    try {
+      sessionStorage.removeItem(AUTH_KEY);
+    } catch (e) {
+    }
+    if (window.location.search) {
+      try {
+        window.history.replaceState(null, "", "./index.html");
+      } catch (e) {
+      }
+    }
+    showGate();
+  });
+  if (isAuthenticated()) {
+    const target = getNextTarget();
+    if (target) {
+      window.location.replace(target.url);
+    } else {
+      showPortal();
+    }
+  } else {
+    showGate();
+  }
+})();
 </script>
 </body>
 </html>

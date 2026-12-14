@@ -87,73 +87,43 @@
         "rrr_spell": 3
       }
     },
-    "deari_ddd_v1": {
-      "name": "デアリDDD v1（標準型）",
-      "archetype": "deari_ddd",
-      "max_turns": 4,
-      "cards": {
-        "top_gija": 4,
-        "royal_bear5": 4,
-        "pp_p": 4,
-        "ja_red": 4,
-        "dias_z": 4,
-        "jado_redzone": 4,
-        "atsuki_redzone_z": 4,
-        "yamata_snake": 4,
-        "perfect_ignition": 4,
-        "gotsunma_danma": 4
-      }
-    },
-    "deari_ddd_v2": {
-      "name": "デアリDDD v2（初動厚めA/B比較用）",
-      "archetype": "deari_ddd",
-      "max_turns": 4,
-      "cards": {
-        "top_gija": 4,
-        "royal_bear5": 4,
-        "fairy_re_life": 4,
-        "pp_p": 2,
-        "ja_red": 4,
-        "dias_z": 4,
-        "jado_redzone": 4,
-        "atsuki_redzone_z": 4,
-        "yamata_snake": 4,
-        "perfect_ignition": 4,
-        "gotsunma_danma": 2
-      }
-    },
-    "golgy_oger_v1": {
-      "name": "トリーヴァ・ゴルギーオージャー v1",
-      "archetype": "golgy_oger",
+    "area26_dormer_caesar": {
+      "name": "2026北海道エリアTOP8【光水闇シーザー】（右打ち型）",
+      "archetype": "dormer_caesar",
       "max_turns": 5,
+      "source": "https://dm.takaratomy.co.jp/coverage/area26hk_deck/",
       "cards": {
-        "soul_sunlight_kohaku": 4,
-        "soul_scarlet_akane": 4,
-        "be_together": 4,
-        "hole_in_land_hercules": 4,
-        "hydro_bismarck": 4,
-        "canzone": 4,
-        "golgy_oger": 4,
-        "time_changer": 4,
-        "one_on_fairy": 4,
-        "akane_asagi_kohaku": 4
-      }
-    },
-    "golphan_zenaku_v1": {
-      "name": "4cゴルファン（ゼンアク型） v1",
-      "archetype": "golphan_zenaku",
-      "max_turns": 5,
-      "cards": {
-        "drache_der_zen": 4,
-        "genesis_golphan": 4,
-        "president_golphan": 4,
+        "dm26rp1_s002": 4,
+        "dm25rp3_018": 2,
         "saga_in_zenaku": 4,
-        "akane_asagi_kohaku": 4,
-        "svelnir": 4,
+        "dm25rp4_s06": 4,
+        "dm26rp2_035": 4,
+        "dm26rp3_015": 4,
         "uru_jewel": 4,
-        "great_blue_vision": 4,
-        "maga_warudo_barom": 4,
-        "hole_in_land_hercules": 4
+        "dm25rp1_s07": 4,
+        "dm25rp2_011": 3,
+        "dm25rp4_010": 4,
+        "dm25rp4_004": 3
+      }
+    },
+    "area26_crosis_abyss": {
+      "name": "2026北海道エリアTOP16【火水闇アビス】（えむつー型）",
+      "archetype": "crosis_abyss",
+      "max_turns": 5,
+      "source": "https://dm.takaratomy.co.jp/coverage/area26hk_deck/",
+      "cards": {
+        "shinfu_daimakuma": 4,
+        "svelnir": 4,
+        "dm25rp1_s10": 4,
+        "dm25rp4_or1": 4,
+        "dm25rp1_or1": 4,
+        "bolshack_mebius": 2,
+        "dm25rp4_018": 1,
+        "dm26rp3_s005": 1,
+        "dm26rp2_s010": 4,
+        "dm26rp3_016": 4,
+        "dm25rp2_072": 4,
+        "dm26rp2_019": 4
       }
     }
   }
