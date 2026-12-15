@@ -1177,7 +1177,7 @@
     </div>
     <nav class="portal-nav-bar" aria-label="ポータルナビゲーション">
       <a id="nav-back-top" href="./index.html" class="portal-nav-link">🏠 トップへ戻る</a>
-      <a id="nav-card-inspector" href="./card_inspector.html" class="portal-nav-link">🔎 カード監査</a>
+      <a id="nav-card-inspector" href="./card_inspector.html" class="portal-nav-link">🃏 デッキメーカー</a>
     </nav>
     <div class="card-viewer" id="cardViewer">
       <div class="cv-header" id="cvHeader">
@@ -1185,8 +1185,7 @@
         <span class="cv-name" id="cvName">カードを選択すると詳細を表示</span>
       </div>
       <div class="cv-meta" id="cvMeta">-</div>
-      <div class="cv-text" id="cvText">盤面・マナ・手札・シールド・墓地のカードにカーソルを合わせるかタップすると、コスト・パワー・能力全文・DSLタグが表示されます。</div>
-      <div class="cv-tags" id="cvTags"></div>
+      <div class="cv-text" id="cvText">盤面・マナ・手札・シールド・墓地のカードにカーソルを合わせるかタップすると、コスト・パワー・能力全文が表示されます。</div>
       <div class="cv-stack-box" id="cvStackBox" style="display:none;">
         <div class="cv-stack-head">
           <span id="cvStackTitle">📚 構成カード</span>
@@ -1396,8 +1395,8 @@
       <a id="link-portal-top" href="./index.html" class="sidebar-tool" style="text-decoration:none;color:var(--text);" title="ポータルトップへ戻る">
         <span class="icon">🏠</span><span>トップ</span>
       </a>
-      <a id="link-card-inspector" href="./card_inspector.html" class="sidebar-tool" style="text-decoration:none;color:var(--text);" title="カード監査・全2ブロックカードのDSL実装確認・40枚デッキ編成">
-        <span class="icon">🔎</span><span>カード監査</span>
+      <a id="link-card-inspector" href="./card_inspector.html" class="sidebar-tool" style="text-decoration:none;color:var(--text);" title="全2ブロックカード検索・40枚デッキ編成">
+        <span class="icon">📚</span><span>デッキメーカー</span>
       </a>
       <button id="btn-deck-builder" class="sidebar-tool" title="40枚カスタムデッキを編成">
         <span class="icon">🃏</span><span>40枚編成</span>
@@ -1581,8 +1580,6 @@ function showCardInViewer(c) {
   ].filter(Boolean);
   document.getElementById("cvMeta").textContent = parts.join(" | ");
   document.getElementById("cvText").textContent = c.text || "(能力テキストなし)";
-  const tagsEl = document.getElementById("cvTags");
-  tagsEl.innerHTML = (c.dsl_tags || []).map(t => `<span class="dsl-tag">${esc(t)}</span>`).join("");
   const stackBox = document.getElementById("cvStackBox");
   const stackTitle = document.getElementById("cvStackTitle");
   const stackPills = document.getElementById("cvStackPills");
