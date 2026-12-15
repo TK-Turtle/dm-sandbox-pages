@@ -204,7 +204,7 @@
 (function () {
   const AUTH_KEY = "dm_sandbox_auth_v1";
   const AUTH_VAL = "zetsu_ok";
-  const CORRECT_PASSPHRASE = "絶";
+  const CORRECT_PASSPHRASE = "zetsu";
   const NEXT_ROUTES = {
     battle: "./battle.html",
     inspector: "./card_inspector.html"
@@ -223,7 +223,8 @@
       if (!base) return null;
       const rawQs = params.get("qs") || "";
       const safeQs = rawQs.startsWith("?") ? rawQs : "";
-      return base + safeQs;
+      const safeHash = window.location.hash || "";
+      return base + safeQs + safeHash;
     } catch (e) {
       return null;
     }
@@ -259,8 +260,8 @@
           '<span class="card-cta">開く →</span>' +
         '</a>' +
         '<a id="portalCardInspector" href="./card_inspector.html" class="portal-card inspector">' +
-          '<h2 class="card-title">監査画面</h2>' +
-          '<p class="card-desc">実装監査・効果確認・デッキ作成</p>' +
+          '<h2 class="card-title">デッキメーカー</h2>' +
+          '<p class="card-desc">全2ブロックカード検索・40枚デッキ編成</p>' +
           '<span class="card-cta">開く →</span>' +
         '</a>' +
       '</section>';
