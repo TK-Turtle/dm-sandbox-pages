@@ -10,6 +10,10 @@ from src.engine.models import CardDef, CardInstance, CardType, Civ, ElementStack
 from src.engine.state import load_card_catalog
 _ENGINE: BattleEngine | None = None
 _HISTORY: list[Any] = []
+_ACTION_HISTORY: list[str] = []
+_REPLAY_STATES: list[Any] = []
+_REPLAY_META: list[dict[str, Any]] = []
+_REPLAY_TURN_STEPS: list[int] = []
 _MANUAL_MANA_PLAYERS: set[int] = {0}
 _NEXT_INJECT_UID = 90000
 _CATALOG_CACHE: dict[str, CardDef] | None = None
@@ -164,9 +168,10 @@ def _setup_scenario(scenario: str, p0_deck: str, p1_deck: str, seed: int, first_
     return eng
 
 def new_game_json(p0_deck: str='area26_deari_redzone', p1_deck: str='area26_golgy_oger', seed: int=42, scenario: str='normal', reveal_shields: bool=True, first_player: int=0) -> str:
-    global _ENGINE, _HISTORY
+    global _ENGINE, _HISTORY, _ACTION_HISTORY
     _ENGINE = _setup_scenario(scenario, p0_deck, p1_deck, int(seed), first_player=int(first_player))
     _HISTORY = []
+    _ACTION_HISTORY = []
     return get_hotseat_state_json(reveal_shields=reveal_shields)
 
 def step_action_json(action_key: str, reveal_shields: bool=True) -> str:
@@ -177,6 +182,7 @@ def step_action_json(action_key: str, reveal_shields: bool=True) -> str:
         _HISTORY.pop(0)
     try:
         _ENGINE.step(action_key)
+        _ACTION_HISTORY.append(str(action_key))
     except (ValueError, KeyError, IndexError, RuntimeError) as exc:
         _ENGINE.state = _HISTORY.pop()
         return json.dumps({'error': str(exc)}, ensure_ascii=False)
@@ -186,6 +192,8 @@ def undo_step_json(reveal_shields: bool=True) -> str:
     if _ENGINE is None or not _HISTORY:
         return get_hotseat_state_json(reveal_shields=reveal_shields)
     _ENGINE.state = _HISTORY.pop()
+    if _ACTION_HISTORY:
+        _ACTION_HISTORY.pop()
     return get_hotseat_state_json(reveal_shields=reveal_shields)
 
 def inject_card_json(player_id: int, zone: str, card_key: str, reveal_shields: bool=True) -> str:
@@ -526,9 +534,73 @@ def ai_step_json(ai_type: str='ppo', model_id: str='', deterministic: bool=True,
         _HISTORY.pop(0)
     try:
         _ENGINE.step(chosen_action)
+        _ACTION_HISTORY.append(str(chosen_action))
     except (ValueError, KeyError, IndexError, RuntimeError) as exc:
         _ENGINE.state = _HISTORY.pop()
         return json.dumps({'error': str(exc)}, ensure_ascii=False)
     state_payload = json.loads(get_hotseat_state_json(reveal_shields=reveal_shields))
     state_payload['ai_decision'] = ai_decision
     return json.dumps(state_payload, ensure_ascii=False)
+
+def get_action_history_json() -> str:
+    return json.dumps(list(_ACTION_HISTORY), ensure_ascii=False)
+
+def load_replay_json(p0_deck: str, p1_deck: str, seed: int, first_player: int, actions_json: str, reveal_shields: bool=True) -> str:
+    global _ENGINE, _HISTORY, _ACTION_HISTORY, _REPLAY_STATES, _REPLAY_META, _REPLAY_TURN_STEPS
+    try:
+        actions = json.loads(actions_json) if isinstance(actions_json, str) else list(actions_json or [])
+    except Exception as exc:
+        return json.dumps({'error': f'actions JSON解析エラー: {exc}'}, ensure_ascii=False)
+    eng = BattleEngine(human_deck_id=str(p0_deck), ai_deck_id=str(p1_deck), seed=int(seed), first_player=int(first_player))
+    states: list[Any] = [copy.deepcopy(eng.state)]
+    meta: list[dict[str, Any]] = [{'step': 0, 'gturn': int(eng.state.global_turn), 'phase': str(eng.state.phase), 'dp': int(eng.state.decision_player), 'action': 'START', 'label': '対戦開始', 'last_log': eng.state.event_log[-1] if eng.state.event_log else '対戦開始'}]
+    turn_steps: list[int] = [0]
+    last_gt = int(eng.state.global_turn)
+    applied_actions: list[str] = []
+    for idx, act_key in enumerate(actions, start=1):
+        if eng.state.phase == 'GAME_OVER':
+            break
+        dp_before = int(eng.state.decision_player)
+        phase_before = str(eng.state.phase)
+        label = str(act_key)
+        try:
+            for a in eng.get_legal_actions():
+                if str(a.get('action')) == str(act_key):
+                    label = str(a.get('label') or act_key)
+                    break
+        except Exception:
+            pass
+        log_len_before = len(eng.state.event_log)
+        try:
+            eng.step(str(act_key))
+        except Exception as exc:
+            return json.dumps({'error': f'リプレイ再生エラー (step {idx}, action={act_key}): {exc}'}, ensure_ascii=False)
+        applied_actions.append(str(act_key))
+        states.append(copy.deepcopy(eng.state))
+        new_logs = eng.state.event_log[log_len_before:]
+        last_log = new_logs[-1] if new_logs else label
+        gt_now = int(eng.state.global_turn)
+        if gt_now != last_gt:
+            turn_steps.append(idx)
+            last_gt = gt_now
+        meta.append({'step': idx, 'gturn': gt_now, 'phase': phase_before, 'dp': dp_before, 'action': str(act_key), 'label': label, 'last_log': last_log})
+    _REPLAY_STATES = states
+    _REPLAY_META = meta
+    _REPLAY_TURN_STEPS = turn_steps
+    _ENGINE = eng
+    _ENGINE.state = copy.deepcopy(_REPLAY_STATES[0])
+    _HISTORY = []
+    _ACTION_HISTORY = []
+    st_dict = json.loads(get_hotseat_state_json(reveal_shields=bool(reveal_shields)))
+    return json.dumps({'state': st_dict, 'current_step': 0, 'total_steps': len(_REPLAY_STATES) - 1, 'meta': _REPLAY_META, 'turn_steps': _REPLAY_TURN_STEPS}, ensure_ascii=False)
+
+def seek_replay_json(step_idx: int, reveal_shields: bool=True) -> str:
+    global _ENGINE, _HISTORY, _ACTION_HISTORY
+    if _ENGINE is None or not _REPLAY_STATES:
+        return json.dumps({'error': 'リプレイが読み込まれていません'}, ensure_ascii=False)
+    idx = max(0, min(int(step_idx), len(_REPLAY_STATES) - 1))
+    _ENGINE.state = copy.deepcopy(_REPLAY_STATES[idx])
+    _HISTORY = []
+    _ACTION_HISTORY = [m['action'] for m in _REPLAY_META[1:idx + 1]]
+    st_dict = json.loads(get_hotseat_state_json(reveal_shields=bool(reveal_shields)))
+    return json.dumps({'state': st_dict, 'current_step': idx, 'total_steps': len(_REPLAY_STATES) - 1, 'step_meta': _REPLAY_META[idx]}, ensure_ascii=False)

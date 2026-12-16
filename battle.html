@@ -994,6 +994,92 @@
     white-space: nowrap;
   }
   .portal-nav-link:hover { background: #26334c; border-color: #60a5fa; }
+.replay-bar {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 10px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.97), rgba(17, 24, 39, 0.95));
+  border-bottom: 1px solid #3b82f6;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  z-index: 25;
+  flex-shrink: 0;
+}
+.replay-bar.active { display: flex; }
+.replay-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.replay-badge {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.55);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.replay-select {
+  flex: 1;
+  min-width: 170px;
+  max-width: 360px;
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 11.5px;
+}
+.replay-btn {
+  padding: 4px 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 6px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #f1f5f9;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.replay-btn:hover { background: #334155; border-color: #60a5fa; }
+.replay-btn.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+.replay-btn.takeover { background: rgba(34, 197, 94, 0.2); border-color: rgba(34, 197, 94, 0.55); color: #86efac; }
+.replay-slider {
+  flex: 1;
+  min-width: 110px;
+  accent-color: #3b82f6;
+  cursor: pointer;
+}
+.replay-status {
+  font-size: 11px;
+  color: #cbd5e1;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.replay-action-caption {
+  font-size: 11.5px;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 6px;
+  padding: 3px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 140px;
+}
+@media (max-width: 900px) {
+  .replay-bar { padding: 6px 8px; gap: 5px; }
+  .replay-btn { padding: 4px 6px; font-size: 11px; }
+  .replay-select { max-width: 100%; }
+}
 </style>
 <meta name="referrer" content="no-referrer" />
 </head>
@@ -1258,8 +1344,9 @@
           </label>
         </div>
       </div>
-      <div class="ctrl-row">
-        <button id="btn-start" type="button" class="btn-primary" style="width:100%;white-space:nowrap;padding:5px 10px;">新規開始</button>
+      <div class="ctrl-row" style="gap:6px;">
+        <button id="btn-start" type="button" class="btn-primary" style="flex:1;white-space:nowrap;padding:5px 10px;">新規開始</button>
+        <button id="btn-enter-replay" type="button" style="white-space:nowrap;padding:5px 9px;background:rgba(59,130,246,0.18);border:1px solid #3b82f6;color:#bfdbfe;">📼 棋譜リプレイ</button>
       </div>
     </div>
     <div id="aiInsightBox" class="ai-insight-box">
@@ -1279,6 +1366,34 @@
     </div>
   </aside>
   <main class="game-board">
+    <div id="replayBar" class="replay-bar" aria-label="棋譜リプレイ操作バー">
+      <div class="replay-bar-row">
+        <span class="replay-badge">📼 棋譜リプレイ</span>
+        <select id="replayMatchSelect" class="replay-select" aria-label="リプレイ試合選択"></select>
+        <button id="btnReplayTakeover" type="button" class="replay-btn takeover" title="この盤面から自分でプレイ">🎮 この局面から操作</button>
+        <a href="./kifu_viewer.html" class="replay-btn" style="text-decoration:none;">📜 棋譜一覧</a>
+        <button id="btnReplayExit" type="button" class="replay-btn" title="リプレイ終了">✕</button>
+      </div>
+      <div class="replay-bar-row">
+        <button id="btnRpFirst" type="button" class="replay-btn" title="最初">⏮</button>
+        <button id="btnRpPrevTurn" type="button" class="replay-btn" title="前のターン">◀◀</button>
+        <button id="btnRpPrev" type="button" class="replay-btn" title="1手戻す">◀</button>
+        <button id="btnRpPlay" type="button" class="replay-btn primary" title="自動再生 / 停止">▶ 再生</button>
+        <button id="btnRpNext" type="button" class="replay-btn" title="1手進む">▶</button>
+        <button id="btnRpNextTurn" type="button" class="replay-btn" title="次のターン">▶▶</button>
+        <button id="btnRpLast" type="button" class="replay-btn" title="最後">⏭</button>
+        <select id="replaySpeedSelect" class="replay-btn" aria-label="再生速度" style="padding:3px 5px;">
+          <option value="1600">0.5x</option>
+          <option value="900" selected>1x</option>
+          <option value="450">2x</option>
+        </select>
+        <input id="replaySlider" class="replay-slider" type="range" min="0" max="0" value="0" />
+        <span id="replayStepLabel" class="replay-status">0 / 0</span>
+      </div>
+      <div class="replay-bar-row">
+        <div id="replayActionCaption" class="replay-action-caption">対戦開始</div>
+      </div>
+    </div>
     <section class="board-row opp row-opp-top">
       <div class="zone-box sep-right">
         <div class="zone-label">
@@ -2993,7 +3108,15 @@ async function runAiStep() {
     aiBusy = false;
   }
 }
+let replayMode = false;
+let replaySamples = [];
+let replayCurrentStep = 0;
+let replayTotalSteps = 0;
+let replayMeta = [];
+let replayTurnSteps = [0];
+let replayTimer = null;
 function scheduleAiTurnIfNeeded(st) {
+  if (replayMode) return;
   if (!st || st.error || st.phase === "GAME_OVER") return;
   const aiType = getP2AiType();
   if (aiType === "human") return;
@@ -3270,6 +3393,10 @@ try:
     from py_bridge import set_manual_mana_players_json
 except ImportError:
     pass
+try:
+    from py_bridge import load_replay_json, seek_replay_json, get_action_history_json
+except ImportError:
+    pass
 `);
     const decks = JSON.parse(pyodide.globals.get("list_decks_json")());
     const p0Sel = document.getElementById("p0-deck");
@@ -3418,12 +3545,19 @@ except ImportError:
       const log = currentState?.event_log || [];
       if (!log.length) return;
       try {
+        let liveActs = [];
+        try {
+          const fnActs = pyodide.globals.get("get_action_history_json");
+          if (fnActs) liveActs = JSON.parse(fnActs());
+        } catch (_) {}
         localStorage.setItem("dm_kifu_viewer_handoff_v1", JSON.stringify({
           id: "battle_live_" + Date.now(),
           p0_deck: currentState?.p1?.deck_id || "P1",
           p1_deck: currentState?.p2?.deck_id || "P2",
           seed: currentState?.seed ?? "-",
+          fp: currentState?.first_player ?? 0,
           gturn: currentState?.global_turn ?? 1,
+          actions: liveActs,
           event_log: log
         }));
       } catch (e) {}
@@ -3433,8 +3567,219 @@ except ImportError:
       const el = document.getElementById(id);
       el.addEventListener("click", (e) => { if (e.target === el) el.classList.remove("open"); });
     });
+    function stopReplayAuto() {
+      if (replayTimer !== null) {
+        clearInterval(replayTimer);
+        replayTimer = null;
+      }
+      const btn = document.getElementById("btnRpPlay");
+      if (btn) btn.textContent = "▶ 再生";
+    }
+    function updateReplayBarUI() {
+      const slider = document.getElementById("replaySlider");
+      const lbl = document.getElementById("replayStepLabel");
+      const cap = document.getElementById("replayActionCaption");
+      if (slider) {
+        slider.max = String(replayTotalSteps);
+        slider.value = String(replayCurrentStep);
+      }
+      const m = replayMeta[replayCurrentStep] || {};
+      if (lbl) {
+        lbl.textContent = `Step ${replayCurrentStep}/${replayTotalSteps} (T${m.gturn ?? 1})`;
+      }
+      if (cap) {
+        const who = m.step === 0 ? "開始" : (m.dp === 0 ? "P1" : "P2");
+        cap.textContent = m.step === 0
+          ? (m.last_log || "対戦開始")
+          : `[${who} / T${m.gturn}] ${m.label || m.action} — ${m.last_log || ""}`;
+      }
+    }
+    function seekReplay(stepIdx) {
+      if (!replayMode) return;
+      const fnSeek = pyodide.globals.get("seek_replay_json");
+      if (!fnSeek) return;
+      const clamped = Math.max(0, Math.min(Number(stepIdx) || 0, replayTotalSteps));
+      const res = JSON.parse(fnSeek(clamped, revealShields()));
+      if (res.error) {
+        alert(res.error);
+        stopReplayAuto();
+        return;
+      }
+      replayCurrentStep = res.current_step;
+      currentState = res.state;
+      pendingHandSlot = null;
+      pendingAttackSlot = null;
+      renderState(currentState);
+      updateReplayBarUI();
+      if (replayCurrentStep >= replayTotalSteps) stopReplayAuto();
+    }
+    async function ensureReplayCatalogLoaded(handoffMatch) {
+      if (!replaySamples.length) {
+        try {
+          const resp = await fetch("./data/kifu_samples_v4.json?v=" + Date.now(), { cache: "no-store" });
+          if (resp.ok) {
+            const j = await resp.json();
+            if (Array.isArray(j.samples)) replaySamples = j.samples.filter(x => Array.isArray(x.actions) && x.actions.length > 0);
+          }
+        } catch (e) {
+          console.warn("Failed to fetch kifu_samples_v4.json:", e);
+        }
+      }
+      const list = [...replaySamples];
+      if (handoffMatch && Array.isArray(handoffMatch.actions) && handoffMatch.actions.length > 0) {
+        if (!list.some(x => x.id === handoffMatch.id)) {
+          list.unshift(handoffMatch);
+        }
+      }
+      const sel = document.getElementById("replayMatchSelect");
+      if (sel) {
+        sel.innerHTML = "";
+        list.forEach((m, idx) => {
+          const p0n = m.p0_name || m.p0_deck || "P1";
+          const p1n = m.p1_name || m.p1_deck || "P2";
+          const rsn = m.reason === "DECK_OUT" ? "LO" : `${m.gturn || "?"}T`;
+          sel.add(new Option(`${idx + 1}. ${p0n} vs ${p1n} (${rsn}, Seed ${m.seed})`, m.id));
+        });
+      }
+      return list;
+    }
+    function loadReplayMatch(matchObj) {
+      if (!matchObj || !Array.isArray(matchObj.actions) || !matchObj.actions.length) {
+        alert("この棋譜には盤面リプレイ用のアクション列が含まれていません。");
+        return false;
+      }
+      stopReplayAuto();
+      const fnLoad = pyodide.globals.get("load_replay_json");
+      if (!fnLoad) {
+        alert("リプレイ機能が未初期化です。ページを再読み込みしてください。");
+        return false;
+      }
+      const chkSh = document.getElementById("chk-shields");
+      if (chkSh && !chkSh.checked) chkSh.checked = true;
+      const res = JSON.parse(fnLoad(
+        matchObj.p0_deck,
+        matchObj.p1_deck,
+        Number(matchObj.seed || 42),
+        Number(matchObj.fp || 0),
+        JSON.stringify(matchObj.actions),
+        revealShields()
+      ));
+      if (res.error) {
+        alert(res.error);
+        return false;
+      }
+      replayMode = true;
+      replayCurrentStep = 0;
+      replayTotalSteps = res.total_steps;
+      replayMeta = res.meta || [];
+      replayTurnSteps = res.turn_steps || [0];
+      document.getElementById("replayBar").classList.add("active");
+      const sel = document.getElementById("replayMatchSelect");
+      if (sel && matchObj.id) sel.value = matchObj.id;
+      currentState = res.state;
+      pendingHandSlot = null;
+      pendingAttackSlot = null;
+      renderState(currentState);
+      updateReplayBarUI();
+      return true;
+    }
+    function exitReplayMode(keepCurrentBoard) {
+      stopReplayAuto();
+      replayMode = false;
+      document.getElementById("replayBar").classList.remove("active");
+      if (!keepCurrentBoard) {
+        startGame(false);
+      } else if (currentState) {
+        renderState(currentState);
+      }
+    }
+    let replayCatalogCache = [];
+    document.getElementById("btn-enter-replay").onclick = async () => {
+      closeMobileDrawer();
+      replayCatalogCache = await ensureReplayCatalogLoaded(null);
+      if (replayCatalogCache.length) loadReplayMatch(replayCatalogCache[0]);
+    };
+    document.getElementById("replayMatchSelect").onchange = () => {
+      const id = document.getElementById("replayMatchSelect").value;
+      const found = replayCatalogCache.find(x => x.id === id);
+      if (found) loadReplayMatch(found);
+    };
+    document.getElementById("btnRpFirst").onclick = () => { stopReplayAuto(); seekReplay(0); };
+    document.getElementById("btnRpLast").onclick = () => { stopReplayAuto(); seekReplay(replayTotalSteps); };
+    document.getElementById("btnRpPrev").onclick = () => { stopReplayAuto(); seekReplay(replayCurrentStep - 1); };
+    document.getElementById("btnRpNext").onclick = () => { stopReplayAuto(); seekReplay(replayCurrentStep + 1); };
+    document.getElementById("btnRpPrevTurn").onclick = () => {
+      stopReplayAuto();
+      let target = 0;
+      for (const s of replayTurnSteps) {
+        if (s < replayCurrentStep) target = s;
+      }
+      seekReplay(target);
+    };
+    document.getElementById("btnRpNextTurn").onclick = () => {
+      stopReplayAuto();
+      const nxt = replayTurnSteps.find(s => s > replayCurrentStep);
+      seekReplay(nxt !== undefined ? nxt : replayTotalSteps);
+    };
+    document.getElementById("btnRpPlay").onclick = () => {
+      if (replayTimer !== null) {
+        stopReplayAuto();
+        return;
+      }
+      if (replayCurrentStep >= replayTotalSteps) seekReplay(0);
+      const ms = Number(document.getElementById("replaySpeedSelect")?.value || 900);
+      document.getElementById("btnRpPlay").textContent = "⏸ 停止";
+      replayTimer = setInterval(() => {
+        if (!replayMode || replayCurrentStep >= replayTotalSteps) {
+          stopReplayAuto();
+          return;
+        }
+        seekReplay(replayCurrentStep + 1);
+      }, ms);
+    };
+    document.getElementById("replaySpeedSelect").onchange = () => {
+      if (replayTimer !== null) {
+        stopReplayAuto();
+        document.getElementById("btnRpPlay").click();
+      }
+    };
+    document.getElementById("replaySlider").oninput = (e) => {
+      stopReplayAuto();
+      seekReplay(Number(e.target.value));
+    };
+    document.getElementById("btnReplayTakeover").onclick = () => {
+      exitReplayMode(true);
+    };
+    document.getElementById("btnReplayExit").onclick = () => {
+      exitReplayMode(false);
+    };
+    document.addEventListener("keydown", (e) => {
+      if (!replayMode) return;
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+      if (e.key === "ArrowRight") { e.preventDefault(); (e.shiftKey ? document.getElementById("btnRpNextTurn") : document.getElementById("btnRpNext")).click(); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); (e.shiftKey ? document.getElementById("btnRpPrevTurn") : document.getElementById("btnRpPrev")).click(); }
+      else if (e.key === " ") { e.preventDefault(); document.getElementById("btnRpPlay").click(); }
+    });
     setProgress(100, "完了！");
-    startGame();
+    const urlParams = new URLSearchParams(window.location.search);
+    const wantReplay = urlParams.get("replay") === "1" || urlParams.has("kifu_id");
+    if (wantReplay) {
+      let handoff = null;
+      try {
+        const rawH = localStorage.getItem("dm_battle_replay_handoff_v1");
+        if (rawH) handoff = JSON.parse(rawH);
+      } catch (_) {}
+      replayCatalogCache = await ensureReplayCatalogLoaded(handoff);
+      const reqId = urlParams.get("kifu_id");
+      const targetMatch = (handoff && (!reqId || handoff.id === reqId) && Array.isArray(handoff.actions) && handoff.actions.length)
+        ? handoff
+        : (replayCatalogCache.find(x => x.id === reqId) || replayCatalogCache[0]);
+      if (!targetMatch || !loadReplayMatch(targetMatch)) {
+        startGame();
+      }
+    } else {
+      startGame();
+    }
     document.getElementById("loading-overlay").style.display = "none";
   } catch (err) {
     document.getElementById("loading-msg").textContent = "起動エラー: " + err.message;

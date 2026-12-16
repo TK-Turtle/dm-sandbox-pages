@@ -20,8 +20,7 @@
   }
 })();
 </script>
-<style>
-  :root {
+<style>  :root {
     --bg: #0c0f17;
     --panel: #121722;
     --panel-alt: #181f2e;
@@ -89,15 +88,12 @@
     border-color: var(--accent);
     color: #bfdbfe;
   }
-
   .app-shell {
     display: flex;
     flex-direction: column;
     height: 100vh;
     overflow: hidden;
   }
-
-  /* Topbar */
   .topbar {
     display: flex;
     align-items: center;
@@ -154,8 +150,6 @@
     gap: 8px;
     flex-wrap: wrap;
   }
-
-  /* Main 2-column layout */
   .main-grid {
     flex: 1;
     display: grid;
@@ -163,8 +157,6 @@
     min-height: 0;
     overflow: hidden;
   }
-
-  /* Sidebar */
   .sidebar {
     display: flex;
     flex-direction: column;
@@ -233,7 +225,6 @@
     justify-content: space-between;
     align-items: center;
   }
-
   .match-list {
     flex: 1;
     overflow-y: auto;
@@ -296,8 +287,6 @@
   .chip-lo { background: var(--purple-soft); color: #d8b4fe; border-color: rgba(168,85,247,0.4); }
   .chip-st { background: var(--cyan-soft); color: #67e8f9; border-color: rgba(6,182,212,0.35); }
   .chip-ok { background: var(--ok-soft); color: #86efac; border-color: rgba(34,197,94,0.35); }
-
-  /* Main viewer pane */
   .viewer-pane {
     display: flex;
     flex-direction: column;
@@ -350,8 +339,6 @@
     flex-wrap: wrap;
     gap: 6px;
   }
-
-  /* Toolbar */
   .viewer-toolbar {
     padding: 9px 18px;
     background: var(--panel-alt);
@@ -399,8 +386,6 @@
     color: #fff;
     font-size: 12px;
   }
-
-  /* Timeline scroll */
   .timeline-scroll {
     flex: 1;
     overflow-y: auto;
@@ -463,7 +448,6 @@
     gap: 4px;
   }
   .turn-card.collapsed .turn-body { display: none; }
-
   .log-row {
     display: flex;
     align-items: flex-start;
@@ -523,7 +507,6 @@
   .ev-badge.evo { background: rgba(168,85,247,0.22); color: #d8b4fe; }
   .ev-badge.result { background: rgba(34,197,94,0.25); color: #bbf7d0; }
   .ev-badge.info { background: rgba(148,163,184,0.15); color: #cbd5e1; }
-
   .log-text {
     flex: 1;
     word-break: break-word;
@@ -552,14 +535,11 @@
     text-align: right;
     margin-top: 2px;
   }
-
   .empty-state {
     padding: 48px 20px;
     text-align: center;
     color: var(--muted);
   }
-
-  /* Modal */
   .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -639,7 +619,6 @@
     z-index: 1100;
   }
   .toast.show { opacity: 1; transform: translateY(0); }
-
   .mobile-sidebar-toggle {
     display: none;
   }
@@ -650,7 +629,6 @@
     min-height: 0;
     overflow: hidden;
   }
-
   @media (max-width: 900px) {
     html, body {
       height: auto;
@@ -774,7 +752,6 @@
       <button id="btnExportJson" type="button">JSON出力</button>
     </div>
   </header>
-
   <div class="main-grid">
     <aside id="sidebar" class="sidebar mobile-collapsed">
       <button id="btnToggleSidebar" class="mobile-sidebar-toggle" type="button" aria-expanded="false">
@@ -806,12 +783,10 @@
       <div id="matchList" class="match-list"></div>
       </div>
     </aside>
-
     <main class="viewer-pane">
       <section id="matchBanner" class="match-banner">
         <div class="empty-state" style="padding:12px;">左のリストから棋譜を選択するか、「棋譜を読込 / 貼付」からログを読み込んでください。</div>
       </section>
-
       <div class="viewer-toolbar">
         <div class="toolbar-group">
           <button id="btnPrevTurn" type="button">◀ 前ターン</button>
@@ -828,15 +803,12 @@
           <span id="cardFilterSlot"></span>
         </div>
       </div>
-
       <div id="timelineScroll" class="timeline-scroll">
         <div class="empty-state">棋譜データを読み込み中です...</div>
       </div>
     </main>
   </div>
 </div>
-
-<!-- Import Modal -->
 <div id="importModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
   <div class="modal-box">
     <div class="modal-head">
@@ -855,9 +827,7 @@
     </div>
   </div>
 </div>
-
 <div id="toast" class="toast"></div>
-
 <script>
 (function () {
   const DECK_LABELS = {
@@ -868,7 +838,6 @@
     area26_golgy_oger: "ゴルギーオージャー",
     area26_4c_golphan: "4cゴルファン"
   };
-
   let allMatches = [];
   let filteredMatches = [];
   let selectedId = null;
@@ -879,7 +848,6 @@
   let cardHighlight = "";
   let focusedTurnIdx = -1;
   let currentTurns = [];
-
   const elMatchList = document.getElementById("matchList");
   const elMatchBanner = document.getElementById("matchBanner");
   const elTimeline = document.getElementById("timelineScroll");
@@ -890,14 +858,12 @@
   const elCardFilterSlot = document.getElementById("cardFilterSlot");
   const elDatasetBadge = document.getElementById("datasetBadge");
   const elToast = document.getElementById("toast");
-
   function showToast(msg) {
     elToast.textContent = msg;
     elToast.classList.add("show");
     clearTimeout(showToast._t);
     showToast._t = setTimeout(() => elToast.classList.remove("show"), 2200);
   }
-
   function escHtml(s) {
     return String(s ?? "")
       .replace(/&/g, "&amp;")
@@ -905,11 +871,9 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
-
   function deckName(id) {
     return DECK_LABELS[id] || id || "不明デッキ";
   }
-
   function enrichMatch(raw, idx) {
     const log = Array.isArray(raw.event_log) ? raw.event_log : [];
     const dddFizzles = raw.ddd_fizzles ?? log.filter(l => l.includes("D・D・D不発")).length;
@@ -953,10 +917,10 @@
       st0, st1, gs0, gs1,
       ddd_fizzles: dddFizzles,
       tags,
+      actions: Array.isArray(raw.actions) ? raw.actions : [],
       event_log: log
     };
   }
-
   function parsePlainTextLog(text, label) {
     const lines = text.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim().length > 0);
     let p0 = "あなた", p1 = "AI", seed = "-";
@@ -982,7 +946,6 @@
       event_log: lines
     }, 0);
   }
-
   function classifyLine(line) {
     const isSub = line.startsWith("  ->") || line.startsWith("->");
     if (line.includes("D・D・D不発")) return { type: "fizzle", badge: "⚠ D・D・D不発", rowCls: "ev-fizzle", cat: "anomaly", isSub };
@@ -996,7 +959,6 @@
     if (line.includes("攻撃") || line.includes("ブレイク") || line.includes("バトル") || line.includes("ブロック")) return { type: "attack", badge: "攻撃/戦闘", rowCls: "", cat: "combat", isSub };
     return { type: "info", badge: isSub ? "効果" : "進行", rowCls: "", cat: "info", isSub };
   }
-
   function groupTurns(eventLog) {
     const turns = [];
     let current = {
@@ -1043,14 +1005,12 @@
     if (current.lines.length > 0) turns.push(current);
     return turns;
   }
-
   function formatLineHtml(text) {
     const escaped = escHtml(text);
     return escaped.replace(/《([^》]+)》/g, (_, name) => {
       return `<span class="card-pill" data-card="${name}" title="クリックでこのカードをハイライト">《${name}》</span>`;
     });
   }
-
   function populateDeckFilter() {
     const names = new Set();
     allMatches.forEach(m => {
@@ -1062,7 +1022,6 @@
       Array.from(names).sort().map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join("");
     if (names.has(prev)) elDeckFilter.value = prev;
   }
-
   function applyFilters() {
     const q = searchQuery.trim().toLowerCase();
     filteredMatches = allMatches.filter(m => {
@@ -1085,7 +1044,6 @@
     }
     renderSelectedMatch();
   }
-
   function renderMatchList() {
     if (!filteredMatches.length) {
       elMatchList.innerHTML = '<div class="empty-state" style="padding:24px 10px;">条件に一致する棋譜がありません。</div>';
@@ -1114,7 +1072,6 @@
       `;
     }).join("");
   }
-
   function renderSelectedMatch() {
     const m = filteredMatches.find(x => x.id === selectedId);
     if (!m) {
@@ -1123,7 +1080,6 @@
       elTurnIndicator.textContent = "-";
       return;
     }
-
     const winnerDeck = m.winner === 0 ? m.p0_name : (m.winner === 1 ? m.p1_name : "不明");
     const winLabel = m.winner < 0 ? "結果不明" : `${winnerDeck}（${m.winner_is_first ? "先攻" : "後攻"}）勝利`;
     const reasonLabel = m.reason === "DECK_OUT" ? "ライブラリアウト (LO)" : "ダイレクトアタック";
@@ -1133,7 +1089,6 @@
     if (m.st0 + m.st1 > 0) alerts.push(`<span class="chip chip-st">S・トリガー: 先/P0=${m.st0}・後/P1=${m.st1}</span>`);
     if (m.gs0 + m.gs1 > 0) alerts.push(`<span class="chip chip-ok">G・ストライク: ${m.gs0}/${m.gs1}</span>`);
     if (m.finisher) alerts.push(`<span class="chip chip-p1">フィニッシャー: 《${escHtml(m.finisher)}》</span>`);
-
     elMatchBanner.innerHTML = `
       <div class="banner-top">
         <div class="banner-matchup">
@@ -1141,7 +1096,12 @@
           <span class="vs-sep">VS</span>
           <span>${escHtml(m.p1_name)}</span>
         </div>
-        <span class="chip ${m.winner_is_first ? "chip-p1" : "chip-p2"}" style="font-size:12px;padding:3px 9px;">${escHtml(winLabel)}</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="chip ${m.winner_is_first ? "chip-p1" : "chip-p2"}" style="font-size:12px;padding:3px 9px;">${escHtml(winLabel)}</span>
+          ${m.actions && m.actions.length
+            ? '<button type="button" id="btnReplayInBattle" class="primary" style="padding:5px 11px;font-size:12px;">🎴 対戦盤面でリプレイ</button>'
+            : ''}
+        </div>
       </div>
       <div class="banner-stats">
         <span>勝因: <strong>${escHtml(reasonLabel)}</strong></span>
@@ -1151,7 +1111,6 @@
       </div>
       <div class="banner-alerts">${alerts.join("")}</div>
     `;
-
     elCardFilterSlot.innerHTML = cardHighlight
       ? `<span class="active-card-filter">《${escHtml(cardHighlight)}》<button type="button" id="btnClearCard" title="解除">✕</button></span>`
       : "";
@@ -1162,16 +1121,35 @@
         renderSelectedMatch();
       };
     }
-
+    const replayBtn = document.getElementById("btnReplayInBattle");
+    if (replayBtn) {
+      replayBtn.onclick = () => {
+        try {
+          localStorage.setItem("dm_battle_replay_handoff_v1", JSON.stringify({
+            id: m.id,
+            p0_deck: m.p0_deck,
+            p1_deck: m.p1_deck,
+            p0_name: m.p0_name,
+            p1_name: m.p1_name,
+            seed: m.seed,
+            fp: m.fp,
+            winner: m.winner,
+            reason: m.reason,
+            gturn: m.gturn,
+            actions: m.actions,
+            event_log: m.event_log
+          }));
+        } catch (e) {}
+        window.location.href = "./battle.html?replay=1&kifu_id=" + encodeURIComponent(m.id);
+      };
+    }
     currentTurns = groupTurns(m.event_log);
     if (focusedTurnIdx >= currentTurns.length) focusedTurnIdx = currentTurns.length - 1;
     elTurnIndicator.textContent = focusedTurnIdx < 0
       ? `全 ${currentTurns.length} ターン`
       : `Turn ${focusedTurnIdx + 1} / ${currentTurns.length}`;
-
     renderTimeline();
   }
-
   function renderTimeline() {
     if (!currentTurns.length) {
       elTimeline.innerHTML = '<div class="empty-state">ログが空です。</div>';
@@ -1186,14 +1164,12 @@
         return true;
       });
       if (evFilter !== "all" && visibleLines.length === 0) return "";
-
       const summaryParts = [];
       if (t.mana) summaryParts.push(`<span>マナ: ${escHtml(t.mana)}</span>`);
       if (t.plays > 0) summaryParts.push(`<span class="chip chip-p1">プレイ ${t.plays}</span>`);
       if (t.attacks > 0) summaryParts.push(`<span class="chip chip-p2">攻撃 ${t.attacks}</span>`);
       if (t.triggers > 0) summaryParts.push(`<span class="chip chip-st">ST/GS ${t.triggers}</span>`);
       if (t.fizzles > 0) summaryParts.push(`<span class="chip chip-warn">⚠ 不発 ${t.fizzles}</span>`);
-
       const isFocused = (tIdx === focusedTurnIdx);
       const rowsHtml = visibleLines.map(item => {
         const isCardMatch = cardHighlight && item.text.includes(cardHighlight);
@@ -1212,7 +1188,6 @@
           </div>
         `;
       }).join("");
-
       return `
         <article class="turn-card ${t.side} ${isFocused ? "focused" : ""}" data-turn-idx="${tIdx}">
           <div class="turn-header">
@@ -1226,16 +1201,12 @@
         </article>
       `;
     }).filter(Boolean).join("");
-
     elTimeline.innerHTML = html || '<div class="empty-state">現在のイベントフィルタに一致する行はありません。</div>';
-
     if (focusedTurnIdx >= 0) {
       const target = elTimeline.querySelector(`.turn-card[data-turn-idx="${focusedTurnIdx}"]`);
       if (target) target.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
   }
-
-  // Event bindings
   const elSidebar = document.getElementById("sidebar");
   const elBtnToggleSidebar = document.getElementById("btnToggleSidebar");
   const elMobileToggleText = document.getElementById("mobileToggleText");
@@ -1253,7 +1224,6 @@
       setMobileSidebarOpen(isCollapsed);
     });
   }
-
   elMatchList.addEventListener("click", (e) => {
     const btn = e.target.closest(".match-item");
     if (!btn) return;
@@ -1267,7 +1237,6 @@
       elMatchBanner.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
-
   elTimeline.addEventListener("click", (e) => {
     const pill = e.target.closest(".card-pill");
     if (pill) {
@@ -1285,7 +1254,6 @@
       if (caret) caret.textContent = card.classList.contains("collapsed") ? "▶" : "▼";
     }
   });
-
   elDeckFilter.addEventListener("change", () => {
     activeDeck = elDeckFilter.value;
     applyFilters();
@@ -1294,7 +1262,6 @@
     searchQuery = elSearchInput.value;
     applyFilters();
   });
-
   document.getElementById("tagPills").addEventListener("click", (e) => {
     const pill = e.target.closest(".tag-pill");
     if (!pill) return;
@@ -1303,7 +1270,6 @@
     activeTag = pill.dataset.tag || "";
     applyFilters();
   });
-
   document.querySelectorAll(".ev-filter").forEach(btn => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".ev-filter").forEach(b => b.classList.remove("active"));
@@ -1312,7 +1278,6 @@
       renderTimeline();
     });
   });
-
   document.getElementById("btnPrevTurn").addEventListener("click", () => {
     if (!currentTurns.length) return;
     focusedTurnIdx = focusedTurnIdx <= 0 ? 0 : focusedTurnIdx - 1;
@@ -1339,7 +1304,6 @@
       if (caret) caret.textContent = "▶";
     });
   });
-
   document.getElementById("btnCopyText").addEventListener("click", () => {
     const m = filteredMatches.find(x => x.id === selectedId);
     if (!m) return;
@@ -1347,7 +1311,6 @@
       .then(() => showToast("棋譜ログをクリップボードにコピーしました"))
       .catch(() => showToast("コピーに失敗しました"));
   });
-
   document.getElementById("btnExportJson").addEventListener("click", () => {
     const m = filteredMatches.find(x => x.id === selectedId);
     if (!m) return;
@@ -1360,8 +1323,6 @@
     URL.revokeObjectURL(url);
     showToast("棋譜JSONをダウンロードしました");
   });
-
-  // Keyboard shortcuts
   document.addEventListener("keydown", (e) => {
     if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
     if (e.key === "ArrowRight") {
@@ -1381,17 +1342,13 @@
       renderSelectedMatch();
     }
   });
-
-  // Import modal
   const modal = document.getElementById("importModal");
   const pasteArea = document.getElementById("pasteArea");
   const dropZone = document.getElementById("dropZone");
   const fileInput = document.getElementById("fileInput");
-
   document.getElementById("btnOpenImport").onclick = () => modal.classList.add("open");
   document.getElementById("btnCloseImport").onclick = () => modal.classList.remove("open");
   modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("open"); });
-
   function ingestRawText(rawText, sourceLabel) {
     const trimmed = (rawText || "").trim();
     if (!trimmed) {
@@ -1428,13 +1385,11 @@
     modal.classList.remove("open");
     showToast(`${loaded.length}件の棋譜を読み込みました`);
   }
-
   document.getElementById("btnApplyPaste").onclick = () => ingestRawText(pasteArea.value, "貼付データ");
   document.getElementById("btnResetPreset").onclick = () => {
     modal.classList.remove("open");
     loadPresetBundle();
   };
-
   dropZone.onclick = () => fileInput.click();
   dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
   dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
@@ -1451,7 +1406,6 @@
     file.text().then(txt => ingestRawText(txt, file.name));
     fileInput.value = "";
   });
-
   async function loadPresetBundle() {
     try {
       const res = await fetch("./data/kifu_samples_v4.json", { cache: "no-cache" });
@@ -1466,8 +1420,6 @@
       elTimeline.innerHTML = `<div class="empty-state">代表棋譜の読み込みに失敗しました（${escHtml(err.message)}）。「棋譜を読込 / 貼付」から任意のログを読み込めます。</div>`;
     }
   }
-
-  // Check handoff from battle.html
   const params = new URLSearchParams(window.location.search);
   if (params.get("source") === "battle") {
     try {
@@ -1485,7 +1437,6 @@
       }
     } catch (e) {}
   }
-
   loadPresetBundle();
 })();
 </script>
