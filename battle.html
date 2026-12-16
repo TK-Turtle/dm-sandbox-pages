@@ -2928,7 +2928,7 @@ function renderAiInsight(decision) {
   if (!box || !decision) return;
   box.classList.add("visible");
   const tag = decision.ai_type === "ppo"
-    ? `🤖 PPO [${decision.model_id}] (${decision.obs_version || "v2"})`
+    ? `🤖 PPO [${decision.model_id}] (${decision.obs_version || "v4"})`
     : `🤖 ${decision.ai_type === "weighted" ? "重みAI" : "ルールベースAI"}`;
   titleEl.textContent = tag;
   if (typeof decision.win_prob === "number") {
@@ -3300,7 +3300,12 @@ except ImportError:
         modelsManifest = Array.isArray(mData.models) ? mData.models : [];
         const modelSel = document.getElementById("ppo-model-select");
         for (const m of modelsManifest) {
-          const wr = typeof m.win_rate === "number" ? ` [R3 ${(m.win_rate * 100).toFixed(1)}%]` : "";
+          const roundNum = typeof m.round === "number" ? m.round : (typeof mData.round === "number" ? mData.round : null);
+          const tagParts = [];
+          if (m.obs_version) tagParts.push(m.obs_version);
+          if (roundNum !== null) tagParts.push(`R${roundNum}`);
+          const prefix = tagParts.length ? `${tagParts.join(" ")} ` : "";
+          const wr = typeof m.win_rate === "number" ? ` [${prefix}${(m.win_rate * 100).toFixed(1)}%]` : "";
           modelSel.add(new Option(`${m.model_id}${wr} (${m.size_kb}KB)`, m.model_id));
         }
       }

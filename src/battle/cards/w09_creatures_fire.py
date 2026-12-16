@@ -89,9 +89,7 @@ def _open_choice(engine: 'BattleEngine', decision_player_id: int, effect_id: str
     pc_meta = dict(meta or {})
     if c.get('resume_attack_ctx'):
         pc_meta.setdefault('resume_attack_ctx', c['resume_attack_ctx'])
-    st.pending_choice = PendingChoice(effect_id=effect_id, choice_kind=choice_kind, owner_id=decision_player_id, source_card_name=source_card_name, prompt=prompt, candidates=cand_list, target_instance_ids=list(target_instance_ids or []), candidate_labels=labels_list, allow_pass=allow_pass, pass_label=pass_label, return_phase=ret_phase, return_decision_player=ret_dp, meta=pc_meta)
-    st.phase = 'EFFECT_CHOICE'
-    st.decision_player = decision_player_id
+    engine._open_effect_choice(PendingChoice(effect_id=effect_id, choice_kind=choice_kind, owner_id=decision_player_id, source_card_name=source_card_name, prompt=prompt, candidates=cand_list, target_instance_ids=list(target_instance_ids or []), candidate_labels=labels_list, allow_pass=allow_pass, pass_label=pass_label, return_phase=ret_phase, return_decision_player=ret_dp, meta=pc_meta))
     return True
 
 def _discard_hand_card(engine: 'BattleEngine', owner: 'PlayerZoneState', card: CardInstance) -> bool:

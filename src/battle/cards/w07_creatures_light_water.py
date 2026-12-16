@@ -265,9 +265,7 @@ def _open_choice(engine: 'BattleEngine', decision_player_id: int, effect_id: str
     labels_list = list(candidate_labels or [])
     if not cand_list and labels_list:
         cand_list = [CardInstance(uid=-(idx + 1), card_def=CardDef(card_id=f'w07_opt_{idx}', numeric_id=idx + 1, name=lbl, cost=0, civs=Civ.NONE, card_type=CardType.SPELL)) for idx, lbl in enumerate(labels_list)]
-    st.pending_choice = PendingChoice(effect_id=effect_id, choice_kind=choice_kind, owner_id=decision_player_id, source_card_name=source_card_name, prompt=prompt, candidates=cand_list, target_instance_ids=list(target_instance_ids or []), candidate_labels=labels_list, allow_pass=allow_pass, pass_label=pass_label, return_phase=ret_phase, return_decision_player=ret_dp, pool=list(pool or []), meta=dict(meta or {}))
-    st.phase = 'EFFECT_CHOICE'
-    st.decision_player = decision_player_id
+    engine._open_effect_choice(PendingChoice(effect_id=effect_id, choice_kind=choice_kind, owner_id=decision_player_id, source_card_name=source_card_name, prompt=prompt, candidates=cand_list, target_instance_ids=list(target_instance_ids or []), candidate_labels=labels_list, allow_pass=allow_pass, pass_label=pass_label, return_phase=ret_phase, return_decision_player=ret_dp, pool=list(pool or []), meta=dict(meta or {})))
     return True
 
 def _ctx_from_pc(pc: PendingChoice) -> dict[str, Any]:

@@ -63,7 +63,7 @@ def _register_ssx_attack_bridge(card_id: str, handler: Any) -> None:
         if not _mark_ssx_attack_once(engine, source_stack, source_card, card_id):
             return False
         handler(engine, owner, source_card, source_stack, ctx)
-        return engine.state.phase in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER')
+        return engine._has_active_choice_or_game_over()
     register_trigger_handler(card_id, 'ON_ATTACK', _on_attack_wrapped, workstream=WS)
     register_trigger_handler(card_id, 'ON_TAP', _on_tap_bridge, workstream=WS)
 
@@ -81,8 +81,8 @@ def _enqueue_under_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', sourc
             engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_UNDER_LEAVE', source_card=ally.top_card, source_stack_id=ally.instance_id, payload={'count': count})
 
 def _run_under_ssx(engine: 'BattleEngine', owner: 'PlayerZoneState', source_stack: ElementStack | None, source_card: CardInstance | None, trigger: str, ctx: dict[str, Any]) -> bool:
-    if engine.state.phase in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER') or source_stack is None or (not source_stack.under_cards):
-        return engine.state.phase == 'EFFECT_CHOICE'
+    if engine._has_active_choice_or_game_over() or source_stack is None or (not source_stack.under_cards):
+        return engine.state.phase == 'EFFECT_CHOICE' and engine.state.pending_choice is not None
     allow_fr = bool(ctx.get('allow_final_revolution', False))
     allow_ddd = bool(ctx.get('allow_ddd_only', False))
     ssx_acts: list[EffectAction] = []
@@ -90,7 +90,7 @@ def _run_under_ssx(engine: 'BattleEngine', owner: 'PlayerZoneState', source_stac
         uc_fn = get_trigger_handler(uc.card_id, trigger)
         if uc_fn is not None:
             uc_fn(engine, owner, uc, source_stack, ctx)
-            if engine.state.phase in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
+            if engine._has_active_choice_or_game_over():
                 return True
             continue
         uc_spec = get_compiled_spec(uc.card_def)

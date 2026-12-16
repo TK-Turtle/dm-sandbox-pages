@@ -547,6 +547,11 @@ def _jclimb_swap_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Player
         src = me.find_stack(int(pc.meta['source_stack_id']))
         chosen = pc.candidates[int(act['index'])]
         if src is not None and src in me.battle_zone and (chosen in me.graveyard) and engine._can_player_play_creature(me):
+            can_swap, block_reason = engine._can_execute_swap(me, src, chosen, from_zone='GRAVE', leave_dest='GRAVE', is_summon=False, paid_mana=False)
+            if not can_swap:
+                engine.state.event_log.append(f'[{me.name}] Jクライム8不発(CR 701.26b): 《{chosen.name}》（{block_reason}により入れ替え失敗）')
+                engine._finish_effect_choice(pc)
+                return True
             was_attacker = engine.state.pending_attacker_id == src.instance_id
             src_name = src.top_card.name
             if _leave_stack_to_zone(engine, me, src, dest='GRAVE', reason='J_CLIMB'):
@@ -705,6 +710,11 @@ def _jchange_swap_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Playe
         src = me.find_stack(int(pc.meta['source_stack_id']))
         chosen = pc.candidates[int(act['index'])]
         if src is not None and src in me.battle_zone and (chosen in me.mana_zone) and engine._can_player_play_creature(me):
+            can_swap, block_reason = engine._can_execute_swap(me, src, chosen, from_zone='MANA', leave_dest='MANA', is_summon=False, paid_mana=False)
+            if not can_swap:
+                engine.state.event_log.append(f'[{me.name}] Jチェンジ8不発(CR 701.26b): 《{chosen.name}》（{block_reason}により入れ替え失敗）')
+                engine._finish_effect_choice(pc)
+                return True
             was_attacker = engine.state.pending_attacker_id == src.instance_id
             src_name = src.top_card.name
             if _leave_stack_to_zone(engine, me, src, dest='MANA', reason='J_CHANGE'):
