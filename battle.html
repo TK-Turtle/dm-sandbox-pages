@@ -994,23 +994,30 @@
     white-space: nowrap;
   }
   .portal-nav-link:hover { background: #26334c; border-color: #60a5fa; }
+.game-board.replay-active {
+  grid-template-rows: auto 102px 90px 1fr 36px 1fr 90px 104px;
+}
 .replay-bar {
   display: none;
   flex-direction: column;
-  gap: 6px;
-  padding: 7px 10px;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.97), rgba(17, 24, 39, 0.95));
+  gap: 5px;
+  padding: 6px 10px;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #0f172a, #111827);
   border-bottom: 1px solid #3b82f6;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
   z-index: 25;
-  flex-shrink: 0;
 }
 .replay-bar.active { display: flex; }
 .replay-bar-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
 }
 .replay-badge {
   background: rgba(59, 130, 246, 0.22);
@@ -1021,17 +1028,19 @@
   font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .replay-select {
-  flex: 1;
-  min-width: 170px;
-  max-width: 360px;
+  flex: 1 1 auto;
+  min-width: 0;
   background: #0f172a;
   color: #e2e8f0;
   border: 1px solid #334155;
   border-radius: 6px;
-  padding: 4px 7px;
+  padding: 4px 6px;
   font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .replay-btn {
   padding: 4px 8px;
@@ -1043,42 +1052,100 @@
   color: #f1f5f9;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .replay-btn:hover { background: #334155; border-color: #60a5fa; }
 .replay-btn.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
 .replay-btn.takeover { background: rgba(34, 197, 94, 0.2); border-color: rgba(34, 197, 94, 0.55); color: #86efac; }
 .replay-slider {
-  flex: 1;
-  min-width: 110px;
+  flex: 1 1 auto;
+  min-width: 60px;
   accent-color: #3b82f6;
   cursor: pointer;
+  margin: 0;
 }
 .replay-status {
   font-size: 11px;
   color: #cbd5e1;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
+  flex-shrink: 0;
 }
 .replay-action-caption {
-  font-size: 11.5px;
+  font-size: 11px;
   color: #fde68a;
   background: rgba(245, 158, 11, 0.12);
   border: 1px solid rgba(245, 158, 11, 0.35);
-  border-radius: 6px;
-  padding: 3px 8px;
+  border-radius: 5px;
+  padding: 2px 7px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  flex: 1;
-  min-width: 140px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
+.replay-controls-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.replay-scrub-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.replay-short-lbl { display: none; }
+.replay-full-lbl { display: inline; }
 @media (max-width: 900px) {
-  .replay-bar { padding: 6px 8px; gap: 5px; }
-  .replay-btn { padding: 4px 6px; font-size: 11px; }
-  .replay-select { max-width: 100%; }
+  .game-board.replay-active {
+    grid-template-rows: auto 72px 58px minmax(62px, 1fr) 30px minmax(62px, 1fr) 58px 74px;
+    overflow-y: auto;
+  }
+  .replay-bar {
+    padding: 5px 6px;
+    gap: 4px;
+  }
+  .replay-badge { display: none; }
+  .replay-full-lbl { display: none; }
+  .replay-short-lbl { display: inline; }
+  .replay-bar-row.replay-controls-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .replay-controls-group {
+    width: 100%;
+    justify-content: space-between;
+    gap: 3px;
+  }
+  .replay-controls-group .replay-btn {
+    flex: 1 1 0;
+    padding: 4px 2px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .replay-controls-group select.replay-btn {
+    flex: 0 0 auto;
+    padding: 3px 4px;
+  }
+  .replay-btn {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .replay-select {
+    font-size: 11px;
+    padding: 3px 5px;
+  }
+  .replay-status {
+    font-size: 10.5px;
+  }
+  .replay-action-caption {
+    font-size: 10.5px;
+    padding: 2px 6px;
+  }
 }
 </style>
 <meta name="referrer" content="no-referrer" />
@@ -1370,25 +1437,29 @@
       <div class="replay-bar-row">
         <span class="replay-badge">📼 棋譜リプレイ</span>
         <select id="replayMatchSelect" class="replay-select" aria-label="リプレイ試合選択"></select>
-        <button id="btnReplayTakeover" type="button" class="replay-btn takeover" title="この盤面から自分でプレイ">🎮 この局面から操作</button>
-        <a href="./kifu_viewer.html" class="replay-btn" style="text-decoration:none;">📜 棋譜一覧</a>
+        <button id="btnReplayTakeover" type="button" class="replay-btn takeover" title="この盤面から自分でプレイ"><span class="replay-full-lbl">🎮 この局面から操作</span><span class="replay-short-lbl">🎮操作</span></button>
+        <a href="./kifu_viewer.html" class="replay-btn" style="text-decoration:none;"><span class="replay-full-lbl">📜 棋譜一覧</span><span class="replay-short-lbl">📜一覧</span></a>
         <button id="btnReplayExit" type="button" class="replay-btn" title="リプレイ終了">✕</button>
       </div>
-      <div class="replay-bar-row">
-        <button id="btnRpFirst" type="button" class="replay-btn" title="最初">⏮</button>
-        <button id="btnRpPrevTurn" type="button" class="replay-btn" title="前のターン">◀◀</button>
-        <button id="btnRpPrev" type="button" class="replay-btn" title="1手戻す">◀</button>
-        <button id="btnRpPlay" type="button" class="replay-btn primary" title="自動再生 / 停止">▶ 再生</button>
-        <button id="btnRpNext" type="button" class="replay-btn" title="1手進む">▶</button>
-        <button id="btnRpNextTurn" type="button" class="replay-btn" title="次のターン">▶▶</button>
-        <button id="btnRpLast" type="button" class="replay-btn" title="最後">⏭</button>
-        <select id="replaySpeedSelect" class="replay-btn" aria-label="再生速度" style="padding:3px 5px;">
-          <option value="1600">0.5x</option>
-          <option value="900" selected>1x</option>
-          <option value="450">2x</option>
-        </select>
-        <input id="replaySlider" class="replay-slider" type="range" min="0" max="0" value="0" />
-        <span id="replayStepLabel" class="replay-status">0 / 0</span>
+      <div class="replay-bar-row replay-controls-row">
+        <div class="replay-controls-group">
+          <button id="btnRpFirst" type="button" class="replay-btn" title="最初">⏮</button>
+          <button id="btnRpPrevTurn" type="button" class="replay-btn" title="前のターン">◀◀</button>
+          <button id="btnRpPrev" type="button" class="replay-btn" title="1手戻す">◀</button>
+          <button id="btnRpPlay" type="button" class="replay-btn primary" title="自動再生 / 停止">▶</button>
+          <button id="btnRpNext" type="button" class="replay-btn" title="1手進む">▶</button>
+          <button id="btnRpNextTurn" type="button" class="replay-btn" title="次のターン">▶▶</button>
+          <button id="btnRpLast" type="button" class="replay-btn" title="最後">⏭</button>
+          <select id="replaySpeedSelect" class="replay-btn" aria-label="再生速度">
+            <option value="1600">0.5x</option>
+            <option value="900" selected>1x</option>
+            <option value="450">2x</option>
+          </select>
+        </div>
+        <div class="replay-scrub-group">
+          <input id="replaySlider" class="replay-slider" type="range" min="0" max="0" value="0" />
+          <span id="replayStepLabel" class="replay-status">0/0</span>
+        </div>
       </div>
       <div class="replay-bar-row">
         <div id="replayActionCaption" class="replay-action-caption">対戦開始</div>
@@ -3573,7 +3644,7 @@ except ImportError:
         replayTimer = null;
       }
       const btn = document.getElementById("btnRpPlay");
-      if (btn) btn.textContent = "▶ 再生";
+      if (btn) btn.textContent = "▶";
     }
     function updateReplayBarUI() {
       const slider = document.getElementById("replaySlider");
@@ -3585,7 +3656,7 @@ except ImportError:
       }
       const m = replayMeta[replayCurrentStep] || {};
       if (lbl) {
-        lbl.textContent = `Step ${replayCurrentStep}/${replayTotalSteps} (T${m.gturn ?? 1})`;
+        lbl.textContent = `${replayCurrentStep}/${replayTotalSteps} T${m.gturn ?? 1}`;
       }
       if (cap) {
         const who = m.step === 0 ? "開始" : (m.dp === 0 ? "P1" : "P2");
@@ -3674,6 +3745,7 @@ except ImportError:
       replayMeta = res.meta || [];
       replayTurnSteps = res.turn_steps || [0];
       document.getElementById("replayBar").classList.add("active");
+      document.querySelector(".game-board")?.classList.add("replay-active");
       const sel = document.getElementById("replayMatchSelect");
       if (sel && matchObj.id) sel.value = matchObj.id;
       currentState = res.state;
@@ -3687,6 +3759,7 @@ except ImportError:
       stopReplayAuto();
       replayMode = false;
       document.getElementById("replayBar").classList.remove("active");
+      document.querySelector(".game-board")?.classList.remove("replay-active");
       if (!keepCurrentBoard) {
         startGame(false);
       } else if (currentState) {
@@ -3728,7 +3801,7 @@ except ImportError:
       }
       if (replayCurrentStep >= replayTotalSteps) seekReplay(0);
       const ms = Number(document.getElementById("replaySpeedSelect")?.value || 900);
-      document.getElementById("btnRpPlay").textContent = "⏸ 停止";
+      document.getElementById("btnRpPlay").textContent = "⏸";
       replayTimer = setInterval(() => {
         if (!replayMode || replayCurrentStep >= replayTotalSteps) {
           stopReplayAuto();
