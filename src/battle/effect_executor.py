@@ -1799,7 +1799,7 @@ def execute_triggered_effects(engine: BattleEngine, player_id: int, card_def: Ca
     if reg_handler is not None:
         handled = bool(reg_handler(engine, me, source_card, source_stack, {'trigger': trigger, 'return_phase': eff_return_phase, 'return_decision_player': eff_return_dp, 'resume_attack_ctx': resume_attack_ctx, 'allow_interactive': eff_interactive, 'allow_final_revolution': allow_final_revolution, 'allow_ddd_only': allow_ddd_only, 'force_hyper': force_hyper}))
         if handled:
-            return st.phase == 'EFFECT_CHOICE'
+            return st.phase == 'EFFECT_CHOICE' and st.pending_choice is not None
     _expected_mode_trig = spec.mode_trigger or ('SPELL_RESOLVE' if card_def.card_type == CardType.SPELL else 'ON_PLAY')
     if trigger == _expected_mode_trig and spec.mode_count > 0 and spec.modes and (source_card is not None):
         mode_ctx = {'modes': spec.modes, 'allow_repeat': spec.mode_allow_repeat, 'selected_indices': [], 'modes_remaining': spec.mode_count}

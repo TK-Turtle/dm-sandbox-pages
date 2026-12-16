@@ -87,9 +87,7 @@ def _open_choice(engine: 'BattleEngine', decision_player_id: int, effect_id: str
     labels_list = list(candidate_labels or [])
     if not cand_list and labels_list:
         cand_list = [CardInstance(uid=-(idx + 1), card_def=CardDef(card_id=f'w08_mode_opt_{idx}', numeric_id=idx + 1, name=lbl, cost=0, civs=Civ.NONE, card_type=CardType.SPELL)) for idx, lbl in enumerate(labels_list)]
-    st.pending_choice = PendingChoice(effect_id=effect_id, choice_kind=choice_kind, owner_id=decision_player_id, source_card_name=source_card_name, prompt=prompt, candidates=cand_list, target_instance_ids=list(target_instance_ids or []), candidate_labels=labels_list, allow_pass=allow_pass, pass_label=pass_label, return_phase=ret_phase, return_decision_player=ret_dp, pool=list(pool or []), meta=dict(meta or {}))
-    st.phase = 'EFFECT_CHOICE'
-    st.decision_player = decision_player_id
+    engine._open_effect_choice(PendingChoice(effect_id=effect_id, choice_kind=choice_kind, owner_id=decision_player_id, source_card_name=source_card_name, prompt=prompt, candidates=cand_list, target_instance_ids=list(target_instance_ids or []), candidate_labels=labels_list, allow_pass=allow_pass, pass_label=pass_label, return_phase=ret_phase, return_decision_player=ret_dp, pool=list(pool or []), meta=dict(meta or {})))
     return True
 
 def _enqueue_self_discarded_card_triggers(engine: 'BattleEngine', player: 'PlayerZoneState', cards: list[CardInstance]) -> None:
@@ -218,6 +216,11 @@ def _on_j_climb_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Play
         return True
     gcard = pc.candidates[idx]
     if gcard not in owner.graveyard:
+        engine._finish_effect_choice(pc)
+        return True
+    can_swap, block_reason = engine._can_execute_swap(owner, src_stack, gcard, from_zone='GRAVE', leave_dest='GRAVE', is_summon=False, paid_mana=False)
+    if not can_swap:
+        engine.state.event_log.append(f'  -> Jクライム不発(CR 701.26b): 《{gcard.name}》（{block_reason}により入れ替え失敗）')
         engine._finish_effect_choice(pc)
         return True
     was_tapped = src_stack.tapped

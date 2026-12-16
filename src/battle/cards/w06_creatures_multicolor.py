@@ -99,9 +99,7 @@ def _open_choice(engine: 'BattleEngine', decision_player_id: int, effect_id: str
     labels_list = list(candidate_labels or [])
     if not cand_list and labels_list:
         cand_list = [CardInstance(uid=-(idx + 1), card_def=CardDef(card_id=f'w06_mode_{idx}', numeric_id=idx + 1, name=lbl, cost=0, civs=Civ.NONE, card_type=CardType.SPELL)) for idx, lbl in enumerate(labels_list)]
-    st.pending_choice = PendingChoice(effect_id=effect_id, choice_kind=choice_kind, owner_id=decision_player_id, source_card_name=source_card_name, prompt=prompt, candidates=cand_list, target_instance_ids=list(target_instance_ids or []), candidate_labels=labels_list, allow_pass=allow_pass, pass_label=pass_label, return_phase=ret_phase, return_decision_player=ret_dp, pool=list(pool or []), meta=dict(meta or {}))
-    st.phase = 'EFFECT_CHOICE'
-    st.decision_player = decision_player_id
+    engine._open_effect_choice(PendingChoice(effect_id=effect_id, choice_kind=choice_kind, owner_id=decision_player_id, source_card_name=source_card_name, prompt=prompt, candidates=cand_list, target_instance_ids=list(target_instance_ids or []), candidate_labels=labels_list, allow_pass=allow_pass, pass_label=pass_label, return_phase=ret_phase, return_decision_player=ret_dp, pool=list(pool or []), meta=dict(meta or {})))
     return True
 
 def _discard_card(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, *, by_opp_of: 'PlayerZoneState | None'=None) -> bool:
@@ -1567,6 +1565,10 @@ def _052_do_swap(engine: 'BattleEngine', owner: 'PlayerZoneState', src: ElementS
     if src not in owner.battle_zone:
         return
     if not engine._can_player_play_creature(owner):
+        return
+    can_swap, block_reason = engine._can_execute_swap(owner, src, chosen, from_zone=zone, leave_dest=zone, is_summon=False, paid_mana=False)
+    if not can_swap:
+        engine.state.event_log.append(f'[{owner.name}] J入れ替え不発(CR 701.26b): 《{chosen.name}》（{block_reason}により入れ替え失敗）')
         return
     was_tapped = src.tapped
     if zone == 'MANA' and chosen in owner.mana_zone:

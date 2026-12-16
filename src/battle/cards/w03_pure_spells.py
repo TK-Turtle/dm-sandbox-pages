@@ -1383,7 +1383,7 @@ def _step_break_opp_shield(engine: BattleEngine, me: PlayerZoneState, sc: CardIn
         engine._execute_break_shields_by_uids(me, opp, [opp.shields[0].uid], reason=sc.name if sc else '呪文')
     else:
         engine._break_shields(me, opp, cnt, sc.name if sc else '呪文', allow_choose=ctx.get('allow_interactive', True))
-    return engine.state.phase == 'EFFECT_CHOICE'
+    return engine.state.phase == 'EFFECT_CHOICE' and engine.state.pending_choice is not None
 
 @_choice_resolver('BREAK_SHIELD_PICK')
 def _res_break_shield_pick(engine, caster, me, opp, sc, pc, act, hdata, q, ctx) -> bool:

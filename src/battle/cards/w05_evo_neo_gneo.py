@@ -136,9 +136,7 @@ def _open_choice(engine: 'BattleEngine', decision_player_id: int, effect_id: str
     labels_list = list(candidate_labels or [])
     if not cand_list and labels_list:
         cand_list = [CardInstance(uid=-(idx + 1), card_def=CardDef(card_id=f'mode_opt_{idx}', numeric_id=idx + 1, name=lbl, cost=0, civs=Civ.NONE, card_type=CardType.SPELL)) for idx, lbl in enumerate(labels_list)]
-    st.pending_choice = PendingChoice(effect_id=effect_id, choice_kind=choice_kind, owner_id=decision_player_id, source_card_name=source_card_name, prompt=prompt, candidates=cand_list, target_instance_ids=list(target_instance_ids or []), candidate_labels=list(candidate_labels or []), allow_pass=allow_pass, pass_label=pass_label, return_phase=ret_phase, return_decision_player=ret_dp, pool=list(pool or []), meta=dict(meta or {}))
-    st.phase = 'EFFECT_CHOICE'
-    st.decision_player = decision_player_id
+    engine._open_effect_choice(PendingChoice(effect_id=effect_id, choice_kind=choice_kind, owner_id=decision_player_id, source_card_name=source_card_name, prompt=prompt, candidates=cand_list, target_instance_ids=list(target_instance_ids or []), candidate_labels=list(candidate_labels or []), allow_pass=allow_pass, pass_label=pass_label, return_phase=ret_phase, return_decision_player=ret_dp, pool=list(pool or []), meta=dict(meta or {})))
     return True
 
 def _pc_ctx(pc: PendingChoice) -> dict[str, Any]:
@@ -304,6 +302,18 @@ def _can_deploy_card(engine: 'BattleEngine', owner: 'PlayerZoneState', card: Car
         if cd.is_pure_evolution():
             return any((not s.is_sealed and s.can_be_evolved_on(cd, is_creature_override=engine._is_stack_creature(owner, s)) for s in owner.battle_zone))
     return True
+
+def _card_exists_in_player_zones(owner: 'PlayerZoneState', uid: int) -> bool:
+    for zone in (owner.deck, owner.hand, owner.mana_zone, owner.graveyard, owner.shields, owner.abyss_zone, getattr(owner, 'resolving_zone', ())):
+        if any((c.uid == uid for c in zone)):
+            return True
+    for s in owner.battle_zone:
+        if s.top_card.uid == uid or any((u.uid == uid for u in s.under_cards)):
+            return True
+    for under_list in owner.shield_under_cards.values():
+        if any((u.uid == uid for u in under_list)):
+            return True
+    return False
 
 def _deploy_from_zone(engine: 'BattleEngine', owner: 'PlayerZoneState', card: CardInstance, *, from_zone: str='HAND', tapped: bool=False, allow_neo_choice: bool=True, enqueue_on_play: bool=True, ctx: dict[str, Any] | None=None) -> ElementStack | None:
     cd = card.card_def
@@ -529,7 +539,7 @@ def _w05_pick_grave_handler(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 
                     res = _deploy_from_zone(engine, me, card, from_zone='GRAVE', ctx=_pc_ctx(pc))
                     if engine.state.pending_choice is not None:
                         return True
-                    if res is None and card not in me.graveyard and (not any((s.top_card.uid == card.uid for s in me.battle_zone))):
+                    if res is None and (not _card_exists_in_player_zones(me, card.uid)):
                         me.graveyard.append(card)
     return _run_w05_cont(engine, me, opp, pc, {'picked_card': picked_card})
 
@@ -550,7 +560,7 @@ def _w05_pick_mana_handler(engine: 'BattleEngine', me: 'PlayerZoneState', opp: '
                     res = _deploy_from_zone(engine, me, card, from_zone='MANA', ctx=_pc_ctx(pc))
                     if engine.state.pending_choice is not None:
                         return True
-                    if res is None and card not in me.mana_zone and (not any((s.top_card.uid == card.uid for s in me.battle_zone))):
+                    if res is None and (not _card_exists_in_player_zones(me, card.uid)):
                         me.mana_zone.append(card)
                 elif op == 'to_hand':
                     me.hand.append(card)
@@ -632,7 +642,7 @@ def _w05_pick_pool_handler(engine: 'BattleEngine', me: 'PlayerZoneState', opp: '
                 me.hand.append(picked)
             elif op == 'deploy':
                 res = _deploy_from_zone(engine, me, picked, from_zone='DECK', ctx=_pc_ctx(pc))
-                if res is None and engine.state.pending_choice is None and (not any((s.top_card.uid == picked.uid for s in me.battle_zone))):
+                if res is None and engine.state.pending_choice is None and (not _card_exists_in_player_zones(me, picked.uid)):
                     pool.append(picked)
             elif op == 'to_mana':
                 engine._put_to_mana(me, picked)
