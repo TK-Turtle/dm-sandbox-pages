@@ -1273,7 +1273,7 @@
     <div class="info-log-area">
       <div class="info-log-title">
         <span>ゲームログ（最新が上）</span>
-        <button id="btn-copy-log" style="padding:1px 6px; font-size:10px;">コピー</button>
+        <span style="display:inline-flex; gap:4px;"><button id="btn-open-kifu" style="padding:1px 6px; font-size:10px;">棋譜ビューア</button><button id="btn-copy-log" style="padding:1px 6px; font-size:10px;">コピー</button></span>
       </div>
       <div id="eventLog" class="info-log"></div>
     </div>
@@ -3413,6 +3413,21 @@ except ImportError:
     document.getElementById("btn-copy-log").onclick = () => {
       const txt = (currentState?.event_log || []).join("\n");
       navigator.clipboard.writeText(txt);
+    };
+    document.getElementById("btn-open-kifu").onclick = () => {
+      const log = currentState?.event_log || [];
+      if (!log.length) return;
+      try {
+        localStorage.setItem("dm_kifu_viewer_handoff_v1", JSON.stringify({
+          id: "battle_live_" + Date.now(),
+          p0_deck: currentState?.p1?.deck_id || "P1",
+          p1_deck: currentState?.p2?.deck_id || "P2",
+          seed: currentState?.seed ?? "-",
+          gturn: currentState?.global_turn ?? 1,
+          event_log: log
+        }));
+      } catch (e) {}
+      window.open("./kifu_viewer.html?source=battle", "_blank");
     };
     ["graveModal", "stackModal", "actionsModal", "injectModal", "deckModal"].forEach(id => {
       const el = document.getElementById(id);

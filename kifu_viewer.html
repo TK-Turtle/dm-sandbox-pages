@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
+<meta name="googlebot" content="noindex, nofollow" />
+<title>棋譜ビューア</title>
+<script>
+(function () {
+  try {
+    if (sessionStorage.getItem("dm_sandbox_auth_v1") !== "zetsu_ok") {
+      const qs = window.location.search || "";
+      const hash = window.location.hash || "";
+      const nextParam = qs ? "&qs=" + encodeURIComponent(qs) : "";
+      window.location.replace("./index.html?next=kifu" + nextParam + hash);
+    }
+  } catch (e) {
+    window.location.replace("./index.html?next=kifu" + (window.location.hash || ""));
+  }
+})();
+</script>
+<style>  :root {
+    --bg: #0c0f17;
+    --panel: #121722;
+    --panel-alt: #181f2e;
+    --panel-hover: #1f293d;
+    --border: #2a3449;
+    --border-strong: #3b4b6b;
+    --text: #eef2ff;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+    --ok: #22c55e;
+    --ok-soft: rgba(34, 197, 94, 0.15);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.16);
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.18);
+    --purple: #a855f7;
+    --purple-soft: rgba(168, 85, 247, 0.16);
+    --cyan: #06b6d4;
+    --cyan-soft: rgba(6, 182, 212, 0.16);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.48;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: #93c5fd; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button, select, input, textarea {
+    font-family: inherit;
+    font-size: 12.5px;
+    color: var(--text);
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--panel-alt);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-weight: 600;
+    transition: background 0.12s, border-color 0.12s, filter 0.12s;
+  }
+  button:hover { background: var(--panel-hover); border-color: var(--accent); }
+  button.primary {
+    background: linear-gradient(135deg, #2563eb, #3b82f6);
+    border-color: #3b82f6;
+    color: #fff;
+  }
+  button.primary:hover { filter: brightness(1.08); }
+  button.ok-btn {
+    background: rgba(34, 197, 94, 0.16);
+    border-color: rgba(34, 197, 94, 0.5);
+    color: #86efac;
+  }
+  button.ok-btn:hover { background: rgba(34, 197, 94, 0.25); }
+  button.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: #bfdbfe;
+  }
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .topbar-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .badge-ver {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--ok-soft);
+    color: #86efac;
+    border: 1px solid rgba(34, 197, 94, 0.4);
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .nav-link {
+    padding: 5px 10px;
+    border-radius: 7px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .nav-link:hover { border-color: var(--accent); text-decoration: none; }
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .main-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 330px minmax(0, 1fr);
+    min-height: 0;
+    overflow: hidden;
+  }
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    min-height: 0;
+    overflow: hidden;
+  }
+  .sidebar-filters {
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .filter-row {
+    display: flex;
+    gap: 6px;
+  }
+  .filter-input, .filter-select {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--panel-alt);
+    color: var(--text);
+    outline: none;
+  }
+  .filter-input:focus, .filter-select:focus {
+    border-color: var(--accent);
+  }
+  .tag-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .tag-pill {
+    padding: 3px 8px;
+    font-size: 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--panel-alt);
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .tag-pill.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: #dbeafe;
+  }
+  .tag-pill.warn.active {
+    background: var(--warn-soft);
+    border-color: var(--warn);
+    color: #fde68a;
+  }
+  .tag-pill.danger.active {
+    background: var(--danger-soft);
+    border-color: var(--danger);
+    color: #fecaca;
+  }
+  .list-count {
+    font-size: 11.5px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .match-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .match-item {
+    text-align: left;
+    padding: 10px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel-alt);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 100%;
+  }
+  .match-item:hover {
+    background: var(--panel-hover);
+    border-color: var(--border-strong);
+  }
+  .match-item.selected {
+    background: rgba(59, 130, 246, 0.14);
+    border-color: var(--accent);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .match-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.35;
+  }
+  .match-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .match-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 10.5px;
+    font-weight: 700;
+    border: 1px solid transparent;
+  }
+  .chip-p1 { background: var(--accent-soft); color: #93c5fd; border-color: rgba(59,130,246,0.35); }
+  .chip-p2 { background: var(--danger-soft); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
+  .chip-warn { background: var(--warn-soft); color: #fcd34d; border-color: rgba(245,158,11,0.4); }
+  .chip-lo { background: var(--purple-soft); color: #d8b4fe; border-color: rgba(168,85,247,0.4); }
+  .chip-st { background: var(--cyan-soft); color: #67e8f9; border-color: rgba(6,182,212,0.35); }
+  .chip-ok { background: var(--ok-soft); color: #86efac; border-color: rgba(34,197,94,0.35); }
+  .viewer-pane {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .match-banner {
+    padding: 14px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .banner-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .banner-matchup {
+    font-size: 16px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .vs-sep {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--panel-alt);
+  }
+  .banner-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .banner-stats strong { color: var(--text); }
+  .banner-alerts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .viewer-toolbar {
+    padding: 9px 18px;
+    background: var(--panel-alt);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .turn-indicator {
+    font-size: 12px;
+    font-weight: 700;
+    color: #bfdbfe;
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    min-width: 96px;
+    text-align: center;
+  }
+  .active-card-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--purple-soft);
+    border: 1px solid rgba(168,85,247,0.5);
+    color: #e9d5ff;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .active-card-filter button {
+    padding: 0 4px;
+    border: none;
+    background: transparent;
+    color: #fff;
+    font-size: 12px;
+  }
+  .timeline-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 18px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .turn-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    overflow: hidden;
+    transition: border-color 0.14s, box-shadow 0.14s;
+  }
+  .turn-card.p1 { border-left: 4px solid var(--accent); }
+  .turn-card.p2 { border-left: 4px solid var(--danger); }
+  .turn-card.sys { border-left: 4px solid var(--warn); }
+  .turn-card.focused {
+    border-color: #60a5fa;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+  }
+  .turn-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 13px;
+    background: var(--panel-alt);
+    cursor: pointer;
+    user-select: none;
+    flex-wrap: wrap;
+  }
+  .turn-header:hover { background: var(--panel-hover); }
+  .turn-header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 800;
+    font-size: 13px;
+  }
+  .turn-caret {
+    font-size: 11px;
+    color: var(--muted);
+    width: 14px;
+    display: inline-block;
+  }
+  .turn-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .turn-body {
+    padding: 6px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .turn-card.collapsed .turn-body { display: none; }
+  .log-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    border: 1px solid transparent;
+  }
+  .log-row:hover { background: rgba(255, 255, 255, 0.03); }
+  .log-row.sub {
+    margin-left: 20px;
+    font-size: 12px;
+    color: #cbd5e1;
+    border-left: 2px solid var(--border-strong);
+    border-radius: 0 7px 7px 0;
+  }
+  .log-row.ev-fizzle {
+    background: rgba(245, 158, 11, 0.11);
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+  .log-row.ev-st {
+    background: rgba(6, 182, 212, 0.11);
+    border-color: rgba(6, 182, 212, 0.32);
+  }
+  .log-row.ev-win {
+    background: rgba(34, 197, 94, 0.13);
+    border-color: rgba(34, 197, 94, 0.42);
+    font-weight: 700;
+  }
+  .log-row.ev-lo {
+    background: rgba(168, 85, 247, 0.14);
+    border-color: rgba(168, 85, 247, 0.42);
+    font-weight: 700;
+  }
+  .log-row.card-match {
+    background: rgba(168, 85, 247, 0.16);
+    border-color: rgba(168, 85, 247, 0.5);
+  }
+  .ev-badge {
+    flex-shrink: 0;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 5px;
+    min-width: 66px;
+    text-align: center;
+    margin-top: 1px;
+  }
+  .ev-badge.mana { background: rgba(34,197,94,0.16); color: #86efac; }
+  .ev-badge.play { background: rgba(59,130,246,0.18); color: #93c5fd; }
+  .ev-badge.ddd { background: rgba(249,115,22,0.2); color: #fdba74; }
+  .ev-badge.fizzle { background: rgba(245,158,11,0.28); color: #fde68a; }
+  .ev-badge.attack { background: rgba(239,68,68,0.2); color: #fca5a5; }
+  .ev-badge.trigger { background: rgba(6,182,212,0.22); color: #67e8f9; }
+  .ev-badge.evo { background: rgba(168,85,247,0.22); color: #d8b4fe; }
+  .ev-badge.result { background: rgba(34,197,94,0.25); color: #bbf7d0; }
+  .ev-badge.info { background: rgba(148,163,184,0.15); color: #cbd5e1; }
+  .log-text {
+    flex: 1;
+    word-break: break-word;
+  }
+  .card-pill {
+    display: inline-block;
+    padding: 0 5px;
+    margin: 0 1px;
+    border-radius: 4px;
+    background: rgba(59, 130, 246, 0.16);
+    border: 1px solid rgba(96, 165, 250, 0.35);
+    color: #dbeafe;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .card-pill:hover {
+    background: rgba(168, 85, 247, 0.25);
+    border-color: var(--purple);
+  }
+  .line-num {
+    flex-shrink: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+    color: #64748b;
+    min-width: 28px;
+    text-align: right;
+    margin-top: 2px;
+  }
+  .empty-state {
+    padding: 48px 20px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-box {
+    width: 100%;
+    max-width: 640px;
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .modal-head h2 { margin: 0; font-size: 15px; font-weight: 800; }
+  .drop-zone {
+    border: 2px dashed var(--border-strong);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+    color: var(--muted);
+    background: var(--panel-alt);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .drop-zone.dragover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  .paste-area {
+    width: 100%;
+    min-height: 170px;
+    padding: 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    resize: vertical;
+  }
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .toast {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    padding: 9px 14px;
+    border-radius: 9px;
+    background: #1e293b;
+    border: 1px solid var(--accent);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 600;
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity 0.18s, transform 0.18s;
+    z-index: 1100;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  @media (max-width: 900px) {
+    .main-grid {
+      grid-template-columns: 1fr;
+      grid-template-rows: 260px 1fr;
+    }
+    .sidebar {
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1 class="topbar-title">
+        棋譜ビューア
+        <span id="datasetBadge" class="badge-ver">v4 Round 4 代表55戦</span>
+      </h1>
+      <nav class="nav-links" aria-label="ページ移動">
+        <a class="nav-link" href="./index.html">← メニュー</a>
+        <a class="nav-link" href="./battle.html">対戦画面</a>
+        <a class="nav-link" href="./card_inspector.html">デッキメーカー</a>
+      </nav>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnOpenImport" class="primary" type="button">棋譜を読込 / 貼付</button>
+      <button id="btnCopyText" type="button">ログコピー</button>
+      <button id="btnExportJson" type="button">JSON出力</button>
+    </div>
+  </header>
+  <div class="main-grid">
+    <aside class="sidebar">
+      <div class="sidebar-filters">
+        <input id="searchInput" class="filter-input" type="search" placeholder="カード名・イベント・デッキ名で検索..." />
+        <div class="filter-row">
+          <select id="deckFilter" class="filter-select" aria-label="デッキ絞り込み">
+            <option value="">すべてのデッキ</option>
+          </select>
+        </div>
+        <div class="tag-pills" id="tagPills">
+          <button type="button" class="tag-pill active" data-tag="">すべて</button>
+          <button type="button" class="tag-pill warn" data-tag="ddd_fizzle">⚠ D・D・D不発</button>
+          <button type="button" class="tag-pill danger" data-tag="deck_out">LO決着</button>
+          <button type="button" class="tag-pill" data-tag="high_st">ST 3回+</button>
+          <button type="button" class="tag-pill" data-tag="fast_kill">4T速攻</button>
+          <button type="button" class="tag-pill" data-tag="second_win">後攻勝利</button>
+          <button type="button" class="tag-pill" data-tag="golgy_play">ゴルギー</button>
+        </div>
+        <div class="list-count">
+          <span id="matchCountLabel">読み込み中...</span>
+          <span style="font-size:10.5px;">↑↓ 試合 / ←→ ターン</span>
+        </div>
+      </div>
+      <div id="matchList" class="match-list"></div>
+    </aside>
+    <main class="viewer-pane">
+      <section id="matchBanner" class="match-banner">
+        <div class="empty-state" style="padding:12px;">左のリストから棋譜を選択するか、「棋譜を読込 / 貼付」からログを読み込んでください。</div>
+      </section>
+      <div class="viewer-toolbar">
+        <div class="toolbar-group">
+          <button id="btnPrevTurn" type="button">◀ 前ターン</button>
+          <span id="turnIndicator" class="turn-indicator">全ターン</span>
+          <button id="btnNextTurn" type="button">次ターン ▶</button>
+          <button id="btnExpandAll" type="button">全展開</button>
+          <button id="btnCollapseAll" type="button">全折畳</button>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" class="ev-filter active" data-ev="all">すべて</button>
+          <button type="button" class="ev-filter" data-ev="play">召喚・D・D・D</button>
+          <button type="button" class="ev-filter" data-ev="combat">攻撃・ST</button>
+          <button type="button" class="ev-filter" data-ev="anomaly">⚠ 不発・LOのみ</button>
+          <span id="cardFilterSlot"></span>
+        </div>
+      </div>
+      <div id="timelineScroll" class="timeline-scroll">
+        <div class="empty-state">棋譜データを読み込み中です...</div>
+      </div>
+    </main>
+  </div>
+</div>
+<div id="importModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 id="importModalTitle">棋譜データの読込 / 貼り付け</h2>
+      <button id="btnCloseImport" type="button">✕ 閉じる</button>
+    </div>
+    <div id="dropZone" class="drop-zone">
+      ここに <strong>.json</strong> または <strong>.txt</strong> ファイルをドロップ（またはクリックして選択）<br />
+      <span style="font-size:11.5px;">対応形式: 対戦画面のコピーログ / 単体棋譜JSON / 評価バッチJSON（samples配列）</span>
+      <input id="fileInput" type="file" accept=".json,.txt,.log" style="display:none;" />
+    </div>
+    <textarea id="pasteArea" class="paste-area" placeholder="対戦画面の「コピー」ボタンでコピーしたログや、JSON文字列をそのまま貼り付けて「読み込む」を押してください..."></textarea>
+    <div class="modal-actions">
+      <button id="btnResetPreset" type="button">v4代表55戦に戻す</button>
+      <button id="btnApplyPaste" class="primary" type="button">読み込む</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+(function () {
+  const DECK_LABELS = {
+    area26_deari_redzone: "デアリレッドゾーン",
+    area26_4c_jagantei: "4c邪眼帝",
+    area26_crosis_abyss: "クローシスアビス",
+    area26_dormer_caesar: "ドロマーシーザー",
+    area26_golgy_oger: "ゴルギーオージャー",
+    area26_4c_golphan: "4cゴルファン"
+  };
+  let allMatches = [];
+  let filteredMatches = [];
+  let selectedId = null;
+  let activeTag = "";
+  let activeDeck = "";
+  let searchQuery = "";
+  let evFilter = "all";
+  let cardHighlight = "";
+  let focusedTurnIdx = -1;
+  let currentTurns = [];
+  const elMatchList = document.getElementById("matchList");
+  const elMatchBanner = document.getElementById("matchBanner");
+  const elTimeline = document.getElementById("timelineScroll");
+  const elDeckFilter = document.getElementById("deckFilter");
+  const elSearchInput = document.getElementById("searchInput");
+  const elMatchCount = document.getElementById("matchCountLabel");
+  const elTurnIndicator = document.getElementById("turnIndicator");
+  const elCardFilterSlot = document.getElementById("cardFilterSlot");
+  const elDatasetBadge = document.getElementById("datasetBadge");
+  const elToast = document.getElementById("toast");
+  function showToast(msg) {
+    elToast.textContent = msg;
+    elToast.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => elToast.classList.remove("show"), 2200);
+  }
+  function escHtml(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+  function deckName(id) {
+    return DECK_LABELS[id] || id || "不明デッキ";
+  }
+  function enrichMatch(raw, idx) {
+    const log = Array.isArray(raw.event_log) ? raw.event_log : [];
+    const dddFizzles = raw.ddd_fizzles ?? log.filter(l => l.includes("D・D・D不発")).length;
+    const st0 = Number(raw.st0 ?? 0);
+    const st1 = Number(raw.st1 ?? 0);
+    const gs0 = Number(raw.gs0 ?? 0);
+    const gs1 = Number(raw.gs1 ?? 0);
+    const p0Deck = raw.p0_deck || raw.dk0 || "P1";
+    const p1Deck = raw.p1_deck || raw.dk1 || "P2";
+    const p0Name = raw.p0_name || deckName(p0Deck);
+    const p1Name = raw.p1_name || deckName(p1Deck);
+    const fp = Number(raw.fp ?? 0);
+    const winner = raw.winner !== undefined ? Number(raw.winner) : -1;
+    const winnerIsFirst = raw.winner_is_first !== undefined ? Boolean(raw.winner_is_first) : (winner === fp);
+    const reason = raw.reason || (log.some(l => l.includes("ライブラリアウト") || l.includes("山札が0")) ? "DECK_OUT" : "DIRECT_ATTACK");
+    const gturn = Number(raw.gturn ?? (log.filter(l => l.startsWith("--- [Global Turn")).length + 1));
+    const tags = Array.isArray(raw.tags) ? [...raw.tags] : [];
+    if (!tags.length) {
+      if (dddFizzles > 0) tags.push("ddd_fizzle");
+      if (reason === "DECK_OUT") tags.push("deck_out");
+      if (st0 + st1 >= 3) tags.push("high_st");
+      if (winner >= 0 && !winnerIsFirst) tags.push("second_win");
+      if (gturn <= 8 && reason === "DIRECT_ATTACK") tags.push("fast_kill");
+      if (log.some(l => l.includes("ゴルギーオージャー"))) tags.push("golgy_play");
+    }
+    return {
+      id: raw.id || ("custom_" + (idx + 1)),
+      p0_deck: p0Deck,
+      p1_deck: p1Deck,
+      p0_name: p0Name,
+      p1_name: p1Name,
+      seed: raw.seed ?? "-",
+      fp,
+      winner,
+      winner_is_first: winnerIsFirst,
+      reason,
+      gturn,
+      p0_turns: raw.p0_turns ?? "-",
+      p1_turns: raw.p1_turns ?? "-",
+      finisher: raw.finisher || "",
+      st0, st1, gs0, gs1,
+      ddd_fizzles: dddFizzles,
+      tags,
+      event_log: log
+    };
+  }
+  function parsePlainTextLog(text, label) {
+    const lines = text.split(/\r?\n/).map(l => l.trimEnd()).filter(l => l.trim().length > 0);
+    let p0 = "あなた", p1 = "AI", seed = "-";
+    const mStart = lines[0] && lines[0].match(/あなた:\s*([^\s/]+)\s+vs\s+AI:\s*([^\s/]+).*Seed=(\d+)/);
+    if (mStart) {
+      p0 = mStart[1];
+      p1 = mStart[2];
+      seed = mStart[3];
+    }
+    const lastLine = lines[lines.length - 1] || "";
+    let winner = -1;
+    if (lastLine.includes("あなた") && lastLine.includes("勝利")) winner = 0;
+    else if (lastLine.includes("AI") && lastLine.includes("勝利")) winner = 1;
+    return enrichMatch({
+      id: "import_" + Date.now(),
+      p0_deck: p0,
+      p1_deck: p1,
+      p0_name: deckName(p0),
+      p1_name: deckName(p1),
+      seed,
+      winner,
+      fp: lines[0] && lines[0].includes("AI先攻") ? 1 : 0,
+      event_log: lines
+    }, 0);
+  }
+  function classifyLine(line) {
+    const isSub = line.startsWith("  ->") || line.startsWith("->");
+    if (line.includes("D・D・D不発")) return { type: "fizzle", badge: "⚠ D・D・D不発", rowCls: "ev-fizzle", cat: "anomaly", isSub };
+    if (line.includes("ライブラリアウト") || line.includes("山札が0") || line.includes("DECK_OUT")) return { type: "result", badge: "⚠ LO決着", rowCls: "ev-lo", cat: "anomaly", isSub };
+    if (line.includes("の勝利") || line.includes("ダイレクトアタック") || line.includes("決着")) return { type: "result", badge: "勝敗", rowCls: "ev-win", cat: "combat", isSub };
+    if (line.includes("S・トリガー") || line.includes("G・ストライク") || line.includes("シールド・トリガー")) return { type: "trigger", badge: "トリガー", rowCls: "ev-st", cat: "combat", isSub };
+    if (line.includes("D・D・D")) return { type: "ddd", badge: "D・D・D", rowCls: "", cat: "play", isSub };
+    if (line.includes("マナチャージ")) return { type: "mana", badge: "マナ", rowCls: "", cat: "play", isSub };
+    if (line.includes("進化") || line.includes("ハイパー") || line.includes("超魂")) return { type: "evo", badge: "進化/強化", rowCls: "", cat: "play", isSub };
+    if (line.includes("召喚") || line.includes("詠唱") || line.includes("プレイ") || line.includes("出した")) return { type: "play", badge: "プレイ", rowCls: "", cat: "play", isSub };
+    if (line.includes("攻撃") || line.includes("ブレイク") || line.includes("バトル") || line.includes("ブロック")) return { type: "attack", badge: "攻撃/戦闘", rowCls: "", cat: "combat", isSub };
+    return { type: "info", badge: isSub ? "効果" : "進行", rowCls: "", cat: "info", isSub };
+  }
+  function groupTurns(eventLog) {
+    const turns = [];
+    let current = {
+      title: "開始・準備",
+      side: "sys",
+      gturn: 0,
+      lines: [],
+      mana: "",
+      plays: 0,
+      attacks: 0,
+      triggers: 0,
+      fizzles: 0
+    };
+    const turnRe = /^---\s*\[Global Turn (\d+)\]\s*(.+?)\s*のターン\s*---$/;
+    eventLog.forEach((rawLine, idx) => {
+      const m = rawLine.match(turnRe);
+      if (m) {
+        if (current.lines.length > 0 || turns.length > 0) turns.push(current);
+        const actor = m[2];
+        const isFirst = actor.includes("先攻");
+        current = {
+          title: `Turn ${m[1]} — ${actor}`,
+          side: isFirst ? "p1" : "p2",
+          gturn: Number(m[1]),
+          lines: [],
+          mana: "",
+          plays: 0,
+          attacks: 0,
+          triggers: 0,
+          fizzles: 0
+        };
+        return;
+      }
+      const meta = classifyLine(rawLine);
+      if (rawLine.includes("マナチャージ:")) {
+        current.mana = rawLine.split("マナチャージ:")[1].trim();
+      }
+      if (meta.cat === "play" && !meta.isSub && meta.type !== "mana") current.plays++;
+      if (meta.type === "attack" && !meta.isSub) current.attacks++;
+      if (meta.type === "trigger") current.triggers++;
+      if (meta.type === "fizzle") current.fizzles++;
+      current.lines.push({ idx: idx + 1, text: rawLine, meta });
+    });
+    if (current.lines.length > 0) turns.push(current);
+    return turns;
+  }
+  function formatLineHtml(text) {
+    const escaped = escHtml(text);
+    return escaped.replace(/《([^》]+)》/g, (_, name) => {
+      return `<span class="card-pill" data-card="${name}" title="クリックでこのカードをハイライト">《${name}》</span>`;
+    });
+  }
+  function populateDeckFilter() {
+    const names = new Set();
+    allMatches.forEach(m => {
+      names.add(m.p0_name);
+      names.add(m.p1_name);
+    });
+    const prev = elDeckFilter.value;
+    elDeckFilter.innerHTML = '<option value="">すべてのデッキ</option>' +
+      Array.from(names).sort().map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join("");
+    if (names.has(prev)) elDeckFilter.value = prev;
+  }
+  function applyFilters() {
+    const q = searchQuery.trim().toLowerCase();
+    filteredMatches = allMatches.filter(m => {
+      if (activeDeck && m.p0_name !== activeDeck && m.p1_name !== activeDeck) return false;
+      if (activeTag && !m.tags.includes(activeTag)) return false;
+      if (q) {
+        const hay = (m.p0_name + " " + m.p1_name + " " + m.finisher + " " + m.event_log.join(" ")).toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    elMatchCount.textContent = `${filteredMatches.length} / ${allMatches.length} 試合`;
+    renderMatchList();
+    if (!filteredMatches.some(m => m.id === selectedId)) {
+      selectedId = filteredMatches.length ? filteredMatches[0].id : null;
+      focusedTurnIdx = -1;
+      cardHighlight = "";
+    }
+    renderSelectedMatch();
+  }
+  function renderMatchList() {
+    if (!filteredMatches.length) {
+      elMatchList.innerHTML = '<div class="empty-state" style="padding:24px 10px;">条件に一致する棋譜がありません。</div>';
+      return;
+    }
+    elMatchList.innerHTML = filteredMatches.map(m => {
+      const sel = m.id === selectedId ? "selected" : "";
+      const winChip = m.winner < 0
+        ? ""
+        : (m.winner_is_first
+            ? '<span class="chip chip-p1">先攻勝</span>'
+            : '<span class="chip chip-p2">後攻勝</span>');
+      const chips = [winChip];
+      if (m.reason === "DECK_OUT") chips.push('<span class="chip chip-lo">LO</span>');
+      if (m.ddd_fizzles > 0) chips.push(`<span class="chip chip-warn">不発×${m.ddd_fizzles}</span>`);
+      const stSum = m.st0 + m.st1;
+      if (stSum >= 3) chips.push(`<span class="chip chip-st">ST ${stSum}</span>`);
+      return `
+        <button type="button" class="match-item ${sel}" data-id="${escHtml(m.id)}">
+          <div class="match-title">${escHtml(m.p0_name)} vs ${escHtml(m.p1_name)}</div>
+          <div class="match-meta">
+            <span>${m.gturn}Gターン / Seed ${escHtml(m.seed)}</span>
+          </div>
+          <div class="match-chips">${chips.join("")}</div>
+        </button>
+      `;
+    }).join("");
+  }
+  function renderSelectedMatch() {
+    const m = filteredMatches.find(x => x.id === selectedId);
+    if (!m) {
+      elMatchBanner.innerHTML = '<div class="empty-state" style="padding:12px;">棋譜を選択してください。</div>';
+      elTimeline.innerHTML = '<div class="empty-state">表示できる棋譜がありません。</div>';
+      elTurnIndicator.textContent = "-";
+      return;
+    }
+    const winnerDeck = m.winner === 0 ? m.p0_name : (m.winner === 1 ? m.p1_name : "不明");
+    const winLabel = m.winner < 0 ? "結果不明" : `${winnerDeck}（${m.winner_is_first ? "先攻" : "後攻"}）勝利`;
+    const reasonLabel = m.reason === "DECK_OUT" ? "ライブラリアウト (LO)" : "ダイレクトアタック";
+    const alerts = [];
+    if (m.ddd_fizzles > 0) alerts.push(`<span class="chip chip-warn">⚠ D・D・D不発 ${m.ddd_fizzles}件</span>`);
+    if (m.reason === "DECK_OUT") alerts.push(`<span class="chip chip-lo">⚠ 山札切れ決着 (LO)</span>`);
+    if (m.st0 + m.st1 > 0) alerts.push(`<span class="chip chip-st">S・トリガー: 先/P0=${m.st0}・後/P1=${m.st1}</span>`);
+    if (m.gs0 + m.gs1 > 0) alerts.push(`<span class="chip chip-ok">G・ストライク: ${m.gs0}/${m.gs1}</span>`);
+    if (m.finisher) alerts.push(`<span class="chip chip-p1">フィニッシャー: 《${escHtml(m.finisher)}》</span>`);
+    elMatchBanner.innerHTML = `
+      <div class="banner-top">
+        <div class="banner-matchup">
+          <span>${escHtml(m.p0_name)}</span>
+          <span class="vs-sep">VS</span>
+          <span>${escHtml(m.p1_name)}</span>
+        </div>
+        <span class="chip ${m.winner_is_first ? "chip-p1" : "chip-p2"}" style="font-size:12px;padding:3px 9px;">${escHtml(winLabel)}</span>
+      </div>
+      <div class="banner-stats">
+        <span>勝因: <strong>${escHtml(reasonLabel)}</strong></span>
+        <span>総ターン: <strong>${m.gturn}G</strong>（${m.p0_turns}T / ${m.p1_turns}T）</span>
+        <span>総ログ: <strong>${m.event_log.length}行</strong></span>
+        <span>Seed: <strong>${escHtml(m.seed)}</strong></span>
+      </div>
+      <div class="banner-alerts">${alerts.join("")}</div>
+    `;
+    elCardFilterSlot.innerHTML = cardHighlight
+      ? `<span class="active-card-filter">《${escHtml(cardHighlight)}》<button type="button" id="btnClearCard" title="解除">✕</button></span>`
+      : "";
+    const clearBtn = document.getElementById("btnClearCard");
+    if (clearBtn) {
+      clearBtn.onclick = () => {
+        cardHighlight = "";
+        renderSelectedMatch();
+      };
+    }
+    currentTurns = groupTurns(m.event_log);
+    if (focusedTurnIdx >= currentTurns.length) focusedTurnIdx = currentTurns.length - 1;
+    elTurnIndicator.textContent = focusedTurnIdx < 0
+      ? `全 ${currentTurns.length} ターン`
+      : `Turn ${focusedTurnIdx + 1} / ${currentTurns.length}`;
+    renderTimeline();
+  }
+  function renderTimeline() {
+    if (!currentTurns.length) {
+      elTimeline.innerHTML = '<div class="empty-state">ログが空です。</div>';
+      return;
+    }
+    const q = searchQuery.trim().toLowerCase();
+    const html = currentTurns.map((t, tIdx) => {
+      const visibleLines = t.lines.filter(item => {
+        if (evFilter === "play" && item.meta.cat !== "play" && item.meta.type !== "fizzle") return false;
+        if (evFilter === "combat" && item.meta.cat !== "combat" && item.meta.type !== "trigger") return false;
+        if (evFilter === "anomaly" && item.meta.cat !== "anomaly") return false;
+        return true;
+      });
+      if (evFilter !== "all" && visibleLines.length === 0) return "";
+      const summaryParts = [];
+      if (t.mana) summaryParts.push(`<span>マナ: ${escHtml(t.mana)}</span>`);
+      if (t.plays > 0) summaryParts.push(`<span class="chip chip-p1">プレイ ${t.plays}</span>`);
+      if (t.attacks > 0) summaryParts.push(`<span class="chip chip-p2">攻撃 ${t.attacks}</span>`);
+      if (t.triggers > 0) summaryParts.push(`<span class="chip chip-st">ST/GS ${t.triggers}</span>`);
+      if (t.fizzles > 0) summaryParts.push(`<span class="chip chip-warn">⚠ 不発 ${t.fizzles}</span>`);
+      const isFocused = (tIdx === focusedTurnIdx);
+      const rowsHtml = visibleLines.map(item => {
+        const isCardMatch = cardHighlight && item.text.includes(cardHighlight);
+        const isSearchMatch = q && item.text.toLowerCase().includes(q);
+        const cls = [
+          "log-row",
+          item.meta.isSub ? "sub" : "",
+          item.meta.rowCls,
+          (isCardMatch || isSearchMatch) ? "card-match" : ""
+        ].filter(Boolean).join(" ");
+        return `
+          <div class="${cls}">
+            <span class="line-num">#${item.idx}</span>
+            <span class="ev-badge ${item.meta.type}">${escHtml(item.meta.badge)}</span>
+            <span class="log-text">${formatLineHtml(item.text)}</span>
+          </div>
+        `;
+      }).join("");
+      return `
+        <article class="turn-card ${t.side} ${isFocused ? "focused" : ""}" data-turn-idx="${tIdx}">
+          <div class="turn-header">
+            <div class="turn-header-left">
+              <span class="turn-caret">▼</span>
+              <span>${escHtml(t.title)}</span>
+            </div>
+            <div class="turn-summary">${summaryParts.join("")}</div>
+          </div>
+          <div class="turn-body">${rowsHtml}</div>
+        </article>
+      `;
+    }).filter(Boolean).join("");
+    elTimeline.innerHTML = html || '<div class="empty-state">現在のイベントフィルタに一致する行はありません。</div>';
+    if (focusedTurnIdx >= 0) {
+      const target = elTimeline.querySelector(`.turn-card[data-turn-idx="${focusedTurnIdx}"]`);
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+  elMatchList.addEventListener("click", (e) => {
+    const btn = e.target.closest(".match-item");
+    if (!btn) return;
+    selectedId = btn.dataset.id;
+    focusedTurnIdx = -1;
+    cardHighlight = "";
+    renderMatchList();
+    renderSelectedMatch();
+  });
+  elTimeline.addEventListener("click", (e) => {
+    const pill = e.target.closest(".card-pill");
+    if (pill) {
+      e.stopPropagation();
+      const name = pill.dataset.card;
+      cardHighlight = (cardHighlight === name) ? "" : name;
+      renderSelectedMatch();
+      return;
+    }
+    const header = e.target.closest(".turn-header");
+    if (header) {
+      const card = header.closest(".turn-card");
+      card.classList.toggle("collapsed");
+      const caret = header.querySelector(".turn-caret");
+      if (caret) caret.textContent = card.classList.contains("collapsed") ? "▶" : "▼";
+    }
+  });
+  elDeckFilter.addEventListener("change", () => {
+    activeDeck = elDeckFilter.value;
+    applyFilters();
+  });
+  elSearchInput.addEventListener("input", () => {
+    searchQuery = elSearchInput.value;
+    applyFilters();
+  });
+  document.getElementById("tagPills").addEventListener("click", (e) => {
+    const pill = e.target.closest(".tag-pill");
+    if (!pill) return;
+    document.querySelectorAll(".tag-pill").forEach(p => p.classList.remove("active"));
+    pill.classList.add("active");
+    activeTag = pill.dataset.tag || "";
+    applyFilters();
+  });
+  document.querySelectorAll(".ev-filter").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".ev-filter").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      evFilter = btn.dataset.ev || "all";
+      renderTimeline();
+    });
+  });
+  document.getElementById("btnPrevTurn").addEventListener("click", () => {
+    if (!currentTurns.length) return;
+    focusedTurnIdx = focusedTurnIdx <= 0 ? 0 : focusedTurnIdx - 1;
+    elTurnIndicator.textContent = `Turn ${focusedTurnIdx + 1} / ${currentTurns.length}`;
+    renderTimeline();
+  });
+  document.getElementById("btnNextTurn").addEventListener("click", () => {
+    if (!currentTurns.length) return;
+    focusedTurnIdx = focusedTurnIdx < 0 ? 0 : Math.min(currentTurns.length - 1, focusedTurnIdx + 1);
+    elTurnIndicator.textContent = `Turn ${focusedTurnIdx + 1} / ${currentTurns.length}`;
+    renderTimeline();
+  });
+  document.getElementById("btnExpandAll").addEventListener("click", () => {
+    elTimeline.querySelectorAll(".turn-card").forEach(c => {
+      c.classList.remove("collapsed");
+      const caret = c.querySelector(".turn-caret");
+      if (caret) caret.textContent = "▼";
+    });
+  });
+  document.getElementById("btnCollapseAll").addEventListener("click", () => {
+    elTimeline.querySelectorAll(".turn-card").forEach(c => {
+      c.classList.add("collapsed");
+      const caret = c.querySelector(".turn-caret");
+      if (caret) caret.textContent = "▶";
+    });
+  });
+  document.getElementById("btnCopyText").addEventListener("click", () => {
+    const m = filteredMatches.find(x => x.id === selectedId);
+    if (!m) return;
+    navigator.clipboard.writeText(m.event_log.join("\n"))
+      .then(() => showToast("棋譜ログをクリップボードにコピーしました"))
+      .catch(() => showToast("コピーに失敗しました"));
+  });
+  document.getElementById("btnExportJson").addEventListener("click", () => {
+    const m = filteredMatches.find(x => x.id === selectedId);
+    if (!m) return;
+    const blob = new Blob([JSON.stringify(m, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `kifu_${m.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("棋譜JSONをダウンロードしました");
+  });
+  document.addEventListener("keydown", (e) => {
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+    if (e.key === "ArrowRight") {
+      document.getElementById("btnNextTurn").click();
+    } else if (e.key === "ArrowLeft") {
+      document.getElementById("btnPrevTurn").click();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!filteredMatches.length) return;
+      e.preventDefault();
+      const idx = filteredMatches.findIndex(m => m.id === selectedId);
+      const next = e.key === "ArrowDown"
+        ? Math.min(filteredMatches.length - 1, idx + 1)
+        : Math.max(0, idx - 1);
+      selectedId = filteredMatches[next].id;
+      focusedTurnIdx = -1;
+      renderMatchList();
+      renderSelectedMatch();
+    }
+  });
+  const modal = document.getElementById("importModal");
+  const pasteArea = document.getElementById("pasteArea");
+  const dropZone = document.getElementById("dropZone");
+  const fileInput = document.getElementById("fileInput");
+  document.getElementById("btnOpenImport").onclick = () => modal.classList.add("open");
+  document.getElementById("btnCloseImport").onclick = () => modal.classList.remove("open");
+  modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("open"); });
+  function ingestRawText(rawText, sourceLabel) {
+    const trimmed = (rawText || "").trim();
+    if (!trimmed) {
+      showToast("読み込むデータが空です");
+      return;
+    }
+    let loaded = [];
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          loaded = parsed.map((item, i) => enrichMatch(item, i));
+        } else if (Array.isArray(parsed.samples)) {
+          loaded = parsed.samples.map((item, i) => enrichMatch(item, i));
+        } else if (Array.isArray(parsed.event_log)) {
+          loaded = [enrichMatch(parsed, 0)];
+        } else {
+          throw new Error("未対応のJSON構造");
+        }
+      } catch (err) {
+        showToast("JSONの解析に失敗しました: " + err.message);
+        return;
+      }
+    } else {
+      loaded = [parsePlainTextLog(trimmed, sourceLabel)];
+    }
+    allMatches = loaded;
+    selectedId = loaded[0]?.id || null;
+    focusedTurnIdx = -1;
+    cardHighlight = "";
+    elDatasetBadge.textContent = `${sourceLabel} (${loaded.length}戦)`;
+    populateDeckFilter();
+    applyFilters();
+    modal.classList.remove("open");
+    showToast(`${loaded.length}件の棋譜を読み込みました`);
+  }
+  document.getElementById("btnApplyPaste").onclick = () => ingestRawText(pasteArea.value, "貼付データ");
+  document.getElementById("btnResetPreset").onclick = () => {
+    modal.classList.remove("open");
+    loadPresetBundle();
+  };
+  dropZone.onclick = () => fileInput.click();
+  dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+  dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    file.text().then(txt => ingestRawText(txt, file.name));
+  });
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    file.text().then(txt => ingestRawText(txt, file.name));
+    fileInput.value = "";
+  });
+  async function loadPresetBundle() {
+    try {
+      const res = await fetch("./data/kifu_samples_v4.json", { cache: "no-cache" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      allMatches = (data.samples || []).map((s, i) => enrichMatch(s, i));
+      elDatasetBadge.textContent = `v4 Round 4 代表${allMatches.length}戦`;
+      populateDeckFilter();
+      selectedId = allMatches[0]?.id || null;
+      applyFilters();
+    } catch (err) {
+      elTimeline.innerHTML = `<div class="empty-state">代表棋譜の読み込みに失敗しました（${escHtml(err.message)}）。「棋譜を読込 / 貼付」から任意のログを読み込めます。</div>`;
+    }
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("source") === "battle") {
+    try {
+      const raw = localStorage.getItem("dm_kifu_viewer_handoff_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const match = enrichMatch(parsed, 0);
+        allMatches = [match];
+        elDatasetBadge.textContent = "対戦画面から転送";
+        populateDeckFilter();
+        selectedId = match.id;
+        applyFilters();
+        showToast("対戦画面の最新棋譜を読み込みました");
+        return;
+      }
+    } catch (e) {}
+  }
+  loadPresetBundle();
+})();
+</script>
+</body>
+</html>
