@@ -99,6 +99,31 @@ class PlayerZoneState:
     shield_under_cards: dict[int, list[CardInstance]] = field(default_factory=dict)
     used_once_per_turn: dict[str, int] = field(default_factory=dict)
     extra_turns_queued: int = 0
+    known_deck_uids: set[int] = field(default_factory=set)
+    mana_charge_history: list[tuple[int, int]] = field(default_factory=list)
+    public_card_slots: list[int] = field(default_factory=list)
+    prev_turn_plays: int = 0
+    prev_turn_charged_mana: bool = False
+    prev_turn_attacked: bool = False
+    this_turn_charged_mana: bool = False
+    this_turn_attacked: bool = False
+
+    def mark_card_public(self, card: CardInstance) -> None:
+        card.known_to_owner = True
+        card.known_to_opponent = True
+        if card.uid not in self.public_card_slots and len(self.public_card_slots) < 40:
+            self.public_card_slots.append(card.uid)
+
+    def mark_card_known_to_owner(self, card: CardInstance, *, in_deck: bool=False) -> None:
+        card.known_to_owner = True
+        if in_deck:
+            self.known_deck_uids.add(card.uid)
+
+    def clear_deck_knowledge(self) -> None:
+        self.known_deck_uids.clear()
+        for c in self.deck:
+            c.known_to_owner = False
+            c.known_to_opponent = False
 
     def __post_init__(self) -> None:
         if self.next_instance_id == 1 and self.player_id != 0:
@@ -186,20 +211,26 @@ class BattleState:
     action_history: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
-    def create(cls, human_deck_id: str='area26_deari_redzone', ai_deck_id: str='area26_golgy_oger', seed: int=42, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH, first_player: int=0) -> BattleState:
+    def create(cls, human_deck_id: str='area26_deari_redzone', ai_deck_id: str='area26_golgy_oger', seed: int=42, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH, first_player: int=0, human_deck_cards: list[str] | None=None, ai_deck_cards: list[str] | None=None) -> BattleState:
         catalog = load_battle_card_catalog(cards_path)
         decks = load_deck_configs(decks_path)
         fp = 1 if int(first_player) == 1 else 0
         p0_label = 'あなた (先攻)' if fp == 0 else 'あなた (後攻)'
         p1_label = 'AI (後攻)' if fp == 0 else 'AI (先攻)'
         players: list[PlayerZoneState] = []
-        for pid, (label, deck_id) in enumerate([(p0_label, human_deck_id), (p1_label, ai_deck_id)]):
-            if deck_id not in decks:
-                raise ValueError(f'Unknown deck_id: {deck_id}')
+        for pid, (label, deck_id, custom_cards) in enumerate([(p0_label, human_deck_id, human_deck_cards), (p1_label, ai_deck_id, ai_deck_cards)]):
             deck_defs: list[CardDef] = []
-            for cid, cnt in decks[deck_id]['cards'].items():
-                for _ in range(int(cnt)):
+            if custom_cards is not None:
+                for cid in custom_cards:
+                    if cid not in catalog:
+                        raise ValueError(f'Unknown card_id in custom deck: {cid}')
                     deck_defs.append(catalog[cid])
+            else:
+                if deck_id not in decks:
+                    raise ValueError(f'Unknown deck_id: {deck_id}')
+                for cid, cnt in decks[deck_id]['cards'].items():
+                    for _ in range(int(cnt)):
+                        deck_defs.append(catalog[cid])
             rng = random.Random(seed + pid * 10007)
             instances = [CardInstance(uid=pid * 100 + i, card_def=cd) for i, cd in enumerate(deck_defs)]
             rng.shuffle(instances)

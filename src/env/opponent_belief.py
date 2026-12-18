@@ -451,3 +451,20 @@ def encode_opponent_belief_extension_v3(engine: BattleEngine, *, catalog: Oppone
 
 def describe_v2_observation_layout() -> list[dict[str, Any]]:
     return [{'name': 'v1_base_observation', 'start': 0, 'end': OBS_DIM, 'dims': OBS_DIM}, {'name': 'opp_public_zone_civ_and_summary', 'start': OBS_DIM, 'end': OBS_DIM + OPP_PUBLIC_SUMMARY_DIM, 'dims': OPP_PUBLIC_SUMMARY_DIM}, {'name': 'opp_public_bag_of_cards', 'start': OBS_DIM + OPP_PUBLIC_SUMMARY_DIM, 'end': OBS_DIM + OPP_PUBLIC_SUMMARY_DIM + OPP_PUBLIC_BAG_DIM, 'dims': OPP_PUBLIC_BAG_DIM}, {'name': 'opp_battle_zone_persistent_slots', 'start': OBS_DIM + OPP_PUBLIC_SUMMARY_DIM + OPP_PUBLIC_BAG_DIM, 'end': OBS_DIM + OPP_PUBLIC_SUMMARY_DIM + OPP_PUBLIC_BAG_DIM + OPP_BZ_PERSISTENT_DIM, 'dims': OPP_BZ_PERSISTENT_DIM}, {'name': 'bayesian_deck_and_archetype_posterior', 'start': OBS_DIM + OPP_PUBLIC_SUMMARY_DIM + OPP_PUBLIC_BAG_DIM + OPP_BZ_PERSISTENT_DIM, 'end': OBS_DIM + OPP_PUBLIC_SUMMARY_DIM + OPP_PUBLIC_BAG_DIM + OPP_BZ_PERSISTENT_DIM + BAYESIAN_POSTERIOR_DIM, 'dims': BAYESIAN_POSTERIOR_DIM}, {'name': 'remaining_hidden_key_card_probabilities', 'start': BATTLE_OBS_V2_DIM - REMAINING_PROB_DIM, 'end': BATTLE_OBS_V2_DIM, 'dims': REMAINING_PROB_DIM}]
+OPP_BELIEF_V5_COMPACT_DIM = OPP_PUBLIC_SUMMARY_DIM + BAYESIAN_POSTERIOR_DIM + REMAINING_PROB_DIM
+
+def encode_opponent_belief_v5_compact(engine: BattleEngine, *, catalog: OpponentDeckCatalog | None=None) -> np.ndarray:
+    ext = np.zeros(OPP_BELIEF_V5_COMPACT_DIM, dtype=np.float32)
+    st = engine.state
+    opp = st.players[1 - st.decision_player]
+    public_cards = collect_opponent_public_cards(opp)
+    public_counts = count_public_cards_by_id(public_cards)
+    face_up_sh_count = sum((1 for sh in opp.shields if sh.uid in opp.face_up_shield_uids))
+    hidden_sh_count = max(0, len(opp.shields) - face_up_sh_count)
+    hidden_total = hidden_sh_count + len(opp.deck) + len(opp.hand)
+    belief = compute_opponent_belief(public_counts, hidden_shield_count=hidden_sh_count, hidden_total_count=hidden_total, catalog=catalog)
+    idx = _encode_public_summary(ext, 0, opp, public_cards, face_up_sh_count, hidden_total)
+    idx = _encode_posterior_and_remaining(ext, idx, belief)
+    assert idx == OPP_BELIEF_V5_COMPACT_DIM
+    np.clip(ext, 0.0, 1.0, out=ext)
+    return ext

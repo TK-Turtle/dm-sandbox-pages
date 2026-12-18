@@ -20,7 +20,8 @@ CIV_LABEL_JP: dict[Civ, str] = {Civ.LIGHT: '光', Civ.WATER: '水', Civ.DARKNESS
 CIV_LABEL_SHORT: dict[Civ, str] = {Civ.LIGHT: 'L', Civ.WATER: 'W', Civ.DARKNESS: 'D', Civ.FIRE: 'F', Civ.NATURE: 'N'}
 _JP_CIV_MAP: dict[str, Civ] = {'光': Civ.LIGHT, '水': Civ.WATER, '闇': Civ.DARKNESS, '火': Civ.FIRE, '自然': Civ.NATURE}
 _FULLWIDTH_DIGITS = str.maketrans('０１２３４５６７８９', '0123456789')
-_EVO_CLAUSE_RE = re.compile('(?:^|\\n|■)\\s*(超無限|超|究極|G-NEO|S-NEO|NEO|スター|マナ|墓地|手札|S-MAX)?進化(?:\\([^)]*\\)|（[^）]*）)?：([^\\n。]+)')
+_EVO_CLAUSE_RE = re.compile('(?:^|\\n|■)\\s*(超無限|超|究極|G-NEO|S-NEO|NEO|スター|マナ|墓地|手札|デッキ|S-MAX)?進化(?:GV)?(?:\\([^)]*\\)|（[^）]*）)?[：:]([^\\n。]+)')
+_EVO_ZONE_LOC_RE = re.compile('(?:自分の?)?(?:バトルゾーン|マナゾーン|墓地|手札|山札の上)にある')
 
 def civs_from_codes(codes: list[str] | tuple[str, ...]) -> Civ:
     result = Civ.NONE
@@ -132,6 +133,8 @@ class CardInstance:
     uid: int
     card_def: CardDef
     tapped: bool = False
+    known_to_owner: bool = False
+    known_to_opponent: bool = False
 
     @property
     def card_id(self) -> str:
@@ -270,6 +273,7 @@ class ElementStack:
         cond_prefix = clause
         if cond_prefix:
             cond_prefix = re.split('の上に|1体|１体|1つ|１つ', cond_prefix, maxsplit=1)[0].strip()
+            cond_prefix = _EVO_ZONE_LOC_RE.sub('、', cond_prefix).strip(' 、')
         if 'エレメント' in cond_prefix:
             pass
         elif 'タマシード' in cond_prefix and 'クリーチャー' in cond_prefix:
@@ -308,7 +312,7 @@ class ElementStack:
             if m_cost_eq and base_cost != int(m_cost_eq.group(1)):
                 return False
         race_text = norm_prefix
-        boilerplate_patterns = ('バトルゾーンまたは墓地の?', '自分の?バトルゾーンの?', '自分の?墓地の?', '自分の?手札の?', '自分の?マナゾーンの?', 'バトルゾーンにある', '墓地にある', '手札にある', 'マナゾーンにある', 'バトルゾーンの?', '墓地の?', '手札の?', 'マナゾーンの?', '自分の?', '相手の?', 'コスト\\d+(?:以上|以下)?の?', '多色の?', '単色の?', '無色の?', '進化の?', 'クリーチャー', 'タマシード', 'エレメント')
+        boilerplate_patterns = ('バトルゾーンまたは墓地の?', '(?:自分の?)?(?:バトルゾーン|マナゾーン|墓地|手札|山札の上)にある', '自分の?バトルゾーンの?', '自分の?墓地の?', '自分の?手札の?', '自分の?マナゾーンの?', 'バトルゾーンの?', '墓地の?', '手札の?', 'マナゾーンの?', '自分の?', '相手の?', 'コスト\\d+(?:以上|以下)?の?', '多色の?', '単色の?', '無色の?', '進化の?', 'クリーチャー', 'タマシード', 'エレメント')
         for pat in boilerplate_patterns:
             race_text = re.sub(pat, '、', race_text)
         raw_parts = [p.strip(' 、・の') for p in re.split('または|、', race_text)]

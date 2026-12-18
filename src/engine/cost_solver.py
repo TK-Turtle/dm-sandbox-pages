@@ -137,14 +137,14 @@ def get_valid_next_taps(mana_zone: list[CardInstance], table: ManaProfileTable, 
             valid.append(p_idx)
     return valid
 
-def should_auto_skip_mana_pay(mana_zone: list[CardInstance], table: ManaProfileTable, tapped_civ_masks: list[int], remaining_cost: int, required_civs: Civ) -> bool:
+def should_auto_skip_mana_pay(mana_zone: list[CardInstance], table: ManaProfileTable, tapped_civ_masks: list[int], remaining_cost: int, required_civs: Civ, *, all_mana_all_civs: bool=False) -> bool:
     if remaining_cost <= 0:
         return True
     untapped_counts = count_mana_profiles(mana_zone, table, tapped=False)
     total_untapped = sum(untapped_counts.values())
     if total_untapped == remaining_cost:
         return True
-    valid = get_valid_next_taps(mana_zone, table, tapped_civ_masks, remaining_cost, required_civs)
+    valid = get_valid_next_taps(mana_zone, table, tapped_civ_masks, remaining_cost, required_civs, all_mana_all_civs=all_mana_all_civs)
     return len(valid) <= 1
 
 def get_valid_next_untaps(mana_zone: list[CardInstance], table: ManaProfileTable, remaining_untap: int) -> list[int]:

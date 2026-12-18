@@ -19,6 +19,15 @@ def load_card_catalog(cards_path: Path=DEFAULT_CARDS_PATH) -> dict[str, CardDef]
     with cards_path.open('r', encoding='utf-8') as f:
         raw = json.load(f)
     return {entry['card_id']: CardDef.from_dict(entry) for entry in raw['cards']}
+LEGACY_DECK_ID_ALIASES: dict[str, str] = {'deari_ddd_v1': 'area26_deari_redzone', 'golgy_oger_v1': 'area26_golgy_oger', 'golphan_zenaku_v1': 'area26_4c_golphan'}
+
+def resolve_deck_id(deck_id: str, decks: dict[str, dict[str, Any]]) -> str:
+    if deck_id in decks:
+        return deck_id
+    alias = LEGACY_DECK_ID_ALIASES.get(deck_id)
+    if alias and alias in decks:
+        return alias
+    raise ValueError(f'Unknown deck_id: {deck_id}')
 
 def load_deck_configs(decks_path: Path=DEFAULT_DECKS_PATH) -> dict[str, dict[str, Any]]:
     with decks_path.open('r', encoding='utf-8') as f:
@@ -90,11 +99,10 @@ class GameState:
     under_snapshots: dict[int, int] = field(default_factory=dict)
 
     @classmethod
-    def create(cls, deck_id: str='deari_ddd_v1', seed: int=0, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH) -> GameState:
+    def create(cls, deck_id: str='area26_deari_redzone', seed: int=0, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH) -> GameState:
         catalog = load_card_catalog(cards_path)
         decks = load_deck_configs(decks_path)
-        if deck_id not in decks:
-            raise ValueError(f'Unknown deck_id: {deck_id}')
+        deck_id = resolve_deck_id(deck_id, decks)
         deck_cfg = decks[deck_id]
         deck_defs: list[CardDef] = []
         for card_id, count in deck_cfg['cards'].items():
@@ -129,6 +137,8 @@ class GameState:
                 uids.append(c.uid)
         for stack in self.battle_zone:
             for c in stack.all_cards():
+                uids.append(c.uid)
+            for c in stack.seals:
                 uids.append(c.uid)
         return uids
 

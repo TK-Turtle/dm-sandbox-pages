@@ -14,6 +14,8 @@ from src.battle.battle_engine import BattleEngine
 from src.engine.engine import ACTION_ATTACK_START, ACTION_CHOICE_START, ACTION_MANA_CHARGE_START, ACTION_PASS, ACTION_PLAY_HAND_START, ACTION_PLAY_MANA_START, ACTION_TRIGGER_START, NUM_ACTIONS
 from src.engine.models import CIV_ORDER
 from src.engine.state import MAX_BZ_SLOTS, MAX_HAND_SLOTS
+from src.env.kifu_feedback_features import KIFU_FEEDBACK_OBS_DIM, encode_kifu_feedback_features
+from src.env.observation_v5 import ACTION_DIM_COMBINE_V5, ACTION_PASS_V5, BATTLE_OBS_V5_DIM, NUM_ACTIONS_V5, V5_CHOICE_SLOTS, encode_battle_observation_v5
 from src.env.observation import BZ_FEAT_DIM, CARD_ID_BITS, HAND_FEAT_DIM, OBS_DIM
 from src.env.opponent_belief import BATTLE_OBS_V2_DIM, encode_opponent_belief_extension
 logger = logging.getLogger(__name__)
@@ -60,12 +62,16 @@ V4_HIST_SLOTS = 12
 V4_HIST_FEAT_DIM = 24
 BATTLE_OBS_V4_EXT_DIM = V4_HIST_SLOTS * V4_HIST_FEAT_DIM
 BATTLE_OBS_V4_DIM = BATTLE_OBS_V3_DIM + BATTLE_OBS_V4_EXT_DIM
+BATTLE_OBS_V4B_EXT_DIM = KIFU_FEEDBACK_OBS_DIM
+BATTLE_OBS_V4B_DIM = BATTLE_OBS_V4_DIM + BATTLE_OBS_V4B_EXT_DIM
 OBS_VERSION_V1 = 'v1'
 OBS_VERSION_V2 = 'v2'
 OBS_VERSION_V3 = 'v3'
 OBS_VERSION_V4 = 'v4'
+OBS_VERSION_V4B = 'v4b'
+OBS_VERSION_V5 = 'v5'
 OBS_VERSION_LEGACY_288 = 'legacy_288'
-VALID_OBS_VERSIONS = (OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_V3, OBS_VERSION_V4, OBS_VERSION_LEGACY_288)
+VALID_OBS_VERSIONS = (OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_V3, OBS_VERSION_V4, OBS_VERSION_V4B, OBS_VERSION_V5, OBS_VERSION_LEGACY_288)
 LEGACY_288_OBS_DIM = 288
 
 def get_battle_obs_dim(obs_version: str=OBS_VERSION_V1) -> int:
@@ -75,8 +81,12 @@ def get_battle_obs_dim(obs_version: str=OBS_VERSION_V1) -> int:
         return BATTLE_OBS_V2_DIM
     if obs_version == OBS_VERSION_V3:
         return BATTLE_OBS_V3_DIM
+    if obs_version == OBS_VERSION_V5:
+        return BATTLE_OBS_V5_DIM
     if obs_version == OBS_VERSION_V4:
         return BATTLE_OBS_V4_DIM
+    if obs_version == OBS_VERSION_V4B:
+        return BATTLE_OBS_V4B_DIM
     if obs_version == OBS_VERSION_LEGACY_288:
         return LEGACY_288_OBS_DIM
     raise ValueError(f'Unsupported obs_version: {obs_version!r}. Expected one of {VALID_OBS_VERSIONS}.')
@@ -98,6 +108,10 @@ def infer_model_obs_version(model: Any) -> str:
     dim = infer_model_obs_dim(model)
     if dim == LEGACY_288_OBS_DIM:
         return OBS_VERSION_LEGACY_288
+    if dim == BATTLE_OBS_V5_DIM:
+        return OBS_VERSION_V5
+    if dim == BATTLE_OBS_V4B_DIM:
+        return OBS_VERSION_V4B
     if dim == BATTLE_OBS_V4_DIM:
         return OBS_VERSION_V4
     if dim == BATTLE_OBS_V3_DIM:
@@ -444,7 +458,27 @@ def encode_battle_observation_v4(engine: BattleEngine) -> np.ndarray:
     np.clip(out, 0.0, 1.0, out=out)
     return out
 
-def encode_battle_observation(engine: BattleEngine, *, obs_version: str=OBS_VERSION_V1) -> np.ndarray:
+def get_battle_action_dim(obs_version: str=OBS_VERSION_V1) -> int:
+    return NUM_ACTIONS_V5 if obs_version == OBS_VERSION_V5 else NUM_ACTIONS
+
+def infer_model_action_dim(model: Any) -> int:
+    act_space = getattr(model, 'action_space', None)
+    n = getattr(act_space, 'n', None)
+    if isinstance(n, (int, np.integer)) and int(n) > 0:
+        return int(n)
+    if infer_model_obs_version(model) == OBS_VERSION_V5:
+        return NUM_ACTIONS_V5
+    return NUM_ACTIONS
+
+def encode_battle_observation_v4b(engine: BattleEngine) -> np.ndarray:
+    base_v4 = encode_battle_observation_v4(engine)
+    ext = encode_kifu_feedback_features(engine)
+    out = np.empty(BATTLE_OBS_V4B_DIM, dtype=np.float32)
+    out[:BATTLE_OBS_V4_DIM] = base_v4
+    out[BATTLE_OBS_V4_DIM:] = ext
+    return out
+
+def encode_battle_observation(engine: BattleEngine, *, obs_version: str=OBS_VERSION_V1, pool_card_ids: list[str] | tuple[str, ...] | None=None) -> np.ndarray:
     if obs_version == OBS_VERSION_V1:
         return _encode_battle_observation_v1(engine)
     if obs_version == OBS_VERSION_V2:
@@ -453,12 +487,17 @@ def encode_battle_observation(engine: BattleEngine, *, obs_version: str=OBS_VERS
         return encode_battle_observation_v3(engine)
     if obs_version == OBS_VERSION_V4:
         return encode_battle_observation_v4(engine)
+    if obs_version == OBS_VERSION_V5:
+        return encode_battle_observation_v5(engine, pool_card_ids=pool_card_ids)
+    if obs_version == OBS_VERSION_V4B:
+        return encode_battle_observation_v4b(engine)
     if obs_version == OBS_VERSION_LEGACY_288:
         return encode_battle_observation_legacy_288(engine)
     raise ValueError(f'Unsupported obs_version: {obs_version!r}. Expected one of {VALID_OBS_VERSIONS}.')
 
-def encode_battle_observation_for_model(engine: BattleEngine, model: Any) -> np.ndarray:
-    return encode_battle_observation(engine, obs_version=infer_model_obs_version(model))
+def encode_battle_observation_for_model(engine: BattleEngine, model: Any, *, pool_card_ids: list[str] | tuple[str, ...] | None=None) -> np.ndarray:
+    pids = pool_card_ids if pool_card_ids is not None else getattr(model, 'pool_card_ids', None)
+    return encode_battle_observation(engine, obs_version=infer_model_obs_version(model), pool_card_ids=pids)
 
 def encode_battle_observation_legacy_288(engine: BattleEngine) -> np.ndarray:
     obs = np.zeros(288, dtype=np.float32)
@@ -533,16 +572,20 @@ def build_battle_action_mask_legacy_64(legal_actions: list[dict[str, Any]]) -> t
             action_map.setdefault(aid, []).append(act)
     return (mask, action_map)
 
-def build_battle_action_mask(legal_actions: list[dict[str, Any]]) -> tuple[np.ndarray, dict[int, list[dict[str, Any]]]]:
-    mask = np.zeros(NUM_ACTIONS, dtype=bool)
+def build_battle_action_mask(legal_actions: list[dict[str, Any]], *, num_actions: int=NUM_ACTIONS) -> tuple[np.ndarray, dict[int, list[dict[str, Any]]]]:
+    is_v5 = int(num_actions) == NUM_ACTIONS_V5
+    n_act = NUM_ACTIONS_V5 if is_v5 else NUM_ACTIONS
+    pass_aid = ACTION_PASS_V5 if is_v5 else ACTION_PASS
+    dim_combine_aid = ACTION_DIM_COMBINE_V5 if is_v5 else ACTION_PASS - 1
+    max_choice_idx = V5_CHOICE_SLOTS if is_v5 else ACTION_PASS - ACTION_CHOICE_START - 1
+    mask = np.zeros(n_act, dtype=bool)
     action_map: dict[int, list[dict[str, Any]]] = {}
-    max_choice_slots = ACTION_PASS - ACTION_CHOICE_START
     for act in legal_actions:
         kind = act['kind']
         idx = act.get('index')
         aid: int | None = None
         if kind == 'PASS':
-            aid = ACTION_PASS
+            aid = pass_aid
         elif kind == 'MANA_CHARGE' and isinstance(idx, int) and (0 <= idx < MAX_HAND_SLOTS):
             aid = ACTION_MANA_CHARGE_START + idx
         elif kind == 'PLAY_CARD' and isinstance(idx, int) and (0 <= idx < MAX_HAND_SLOTS):
@@ -553,17 +596,17 @@ def build_battle_action_mask(legal_actions: list[dict[str, Any]]) -> tuple[np.nd
             aid = ACTION_ATTACK_START + idx
         elif kind == 'PLAY_SPELL' and isinstance(idx, int) and (0 <= idx < MAX_HAND_SLOTS):
             aid = ACTION_TRIGGER_START + idx
-        elif kind == 'GUARDMAN' and isinstance(idx, int) and (0 <= idx < max_choice_slots - MAX_BZ_SLOTS - 1):
+        elif kind == 'GUARDMAN' and isinstance(idx, int) and (0 <= idx < MAX_BZ_SLOTS):
             aid = ACTION_CHOICE_START + MAX_BZ_SLOTS + idx
         elif kind == 'DIMENSION_COMBINE':
-            aid = ACTION_CHOICE_START + max_choice_slots - 1
+            aid = dim_combine_aid
         elif kind == 'PLAY_MANA' and isinstance(idx, int) and (0 <= idx < MAX_BZ_SLOTS):
             aid = ACTION_CHOICE_START + idx
-        elif kind in ('PLAY_GRAVE', 'NIGHT_RUSH') and isinstance(idx, int) and (0 <= idx < max_choice_slots - MAX_BZ_SLOTS - 1):
+        elif kind in ('PLAY_GRAVE', 'NIGHT_RUSH') and isinstance(idx, int) and (0 <= idx < MAX_BZ_SLOTS):
             aid = ACTION_CHOICE_START + MAX_BZ_SLOTS + idx
-        elif kind in ('BLOCK', 'CHOOSE_CARD', 'TARGET_EFFECT', 'RESOLVE_CHOICE') and isinstance(idx, int) and (0 <= idx < max_choice_slots - 1):
+        elif kind in ('BLOCK', 'CHOOSE_CARD', 'TARGET_EFFECT', 'RESOLVE_CHOICE') and isinstance(idx, int) and (0 <= idx < max_choice_idx):
             aid = ACTION_CHOICE_START + idx
-        if aid is not None and 0 <= aid < NUM_ACTIONS:
+        if aid is not None and 0 <= aid < n_act:
             mask[aid] = True
             action_map.setdefault(aid, []).append(act)
     return (mask, action_map)

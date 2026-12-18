@@ -1780,10 +1780,17 @@ def _open_next_mode_choice(engine: BattleEngine, me: PlayerZoneState, *, source_
     avail_indices = [i for i in range(len(modes)) if allow_repeat or i not in selected_indices]
     if not avail_indices:
         return False
-    meta: dict[str, Any] = {'interrupt_type': 'MODE_SELECT', 'mode_ctx': {'modes': modes, 'allow_repeat': allow_repeat, 'selected_indices': selected_indices, 'modes_remaining': modes_remaining}, 'avail_mode_indices': avail_indices, 'source_stack_id': source_stack.instance_id if source_stack is not None else None, 'source_card': source_card, 'return_phase': return_phase}
+    disabled_indices = [i for i in range(len(modes)) if i not in avail_indices]
+    mode_effect_cats: list[list[float]] = []
+    for m_label, m_actions in modes:
+        ops = ' '.join((str(getattr(a, 'op', '')) for a in m_actions or ())).upper()
+        lbl = str(m_label or '')
+        cats = [1.0 if 'DESTROY' in ops or 'POWER_MINUS' in ops or '破壊' in lbl else 0.0, 1.0 if 'BOUNCE' in ops or ('HAND' in ops and 'OPP' in ops) or '手札に戻' in lbl else 0.0, 1.0 if 'MANA' in ops or 'BOOST' in ops or 'マナ' in lbl else 0.0, 1.0 if 'TAP' in ops or 'FREEZE' in ops or 'タップ' in lbl or ('フリーズ' in lbl) else 0.0, 1.0 if 'DRAW' in ops or 'LOOK_TOP' in ops or 'SEARCH' in ops or ('引' in lbl) or ('手札に加' in lbl) else 0.0, 1.0 if 'SHIELD' in ops or 'シールド' in lbl else 0.0, 1.0 if 'PLAY' in ops or 'SUMMON' in ops or 'EVO' in ops or ('出' in lbl) else 0.0, 1.0]
+        mode_effect_cats.append(cats)
+    meta: dict[str, Any] = {'interrupt_type': 'MODE_SELECT', 'fixed_mode_slots': True, 'disabled_choice_indices': disabled_indices, 'mode_effect_cats': mode_effect_cats, 'mode_ctx': {'modes': modes, 'allow_repeat': allow_repeat, 'selected_indices': selected_indices, 'modes_remaining': modes_remaining}, 'avail_mode_indices': avail_indices, 'source_stack_id': source_stack.instance_id if source_stack is not None else None, 'source_card': source_card, 'return_phase': return_phase}
     if resume_attack_ctx:
         meta.update(resume_attack_ctx)
-    engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_MODE_SELECT', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'{source_name}: モードを選択してください（残り{modes_remaining}回）', candidates=[source_card for _ in avail_indices], target_instance_ids=[None] * len(avail_indices), candidate_labels=[f'[モード{i + 1}] {modes[i][0]}' for i in avail_indices], allow_pass=False, return_phase=return_phase, meta=meta, owner_id=me.player_id, return_decision_player=return_decision_player))
+    engine._open_effect_choice(PendingChoice(effect_id='AUTO_DSL_MODE_SELECT', choice_kind='SELECT_CARD', source_card_name=source_name, prompt=f'{source_name}: モードを選択してください（残り{modes_remaining}回）', candidates=[source_card for _ in range(len(modes))], target_instance_ids=[None] * len(modes), candidate_labels=[f'[モード{i + 1}] {modes[i][0]}' for i in range(len(modes))], allow_pass=False, return_phase=return_phase, meta=meta, owner_id=me.player_id, return_decision_player=return_decision_player))
     return True
 
 def execute_triggered_effects(engine: BattleEngine, player_id: int, card_def: CardDef, trigger: str, source_stack: ElementStack | None=None, *, source_card: CardInstance | None=None, resume_attack_ctx: dict[str, Any] | None=None, return_phase: str | None=None, return_decision_player: int | None=None, allow_interactive: bool | None=None, allow_final_revolution: bool=False, allow_ddd_only: bool=False, force_hyper: bool=False) -> bool:
@@ -1855,7 +1862,10 @@ def resolve_dsl_effect_choice(engine: BattleEngine, me: PlayerZoneState, pc: Pen
             engine._finish_effect_choice(pc)
             return
         avail_indices: list[int] = list(pc.meta.get('avail_mode_indices') or [])
-        chosen_mode_idx = avail_indices[act['index']]
+        if pc.meta.get('fixed_mode_slots'):
+            chosen_mode_idx = int(act['index'])
+        else:
+            chosen_mode_idx = avail_indices[act['index']]
         assert mode_ctx is not None
         modes = mode_ctx['modes']
         label, _ = modes[chosen_mode_idx]

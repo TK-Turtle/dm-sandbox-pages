@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 import numpy as np
-from src.ai.ppo_agent import BATTLE_OBS_V3_DIM, BATTLE_OBS_V4_DIM, LEGACY_288_OBS_DIM, OBS_VERSION_LEGACY_288, OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_V3, OBS_VERSION_V4, build_battle_action_mask, build_battle_action_mask_legacy_64, encode_battle_observation, encode_battle_observation_legacy_288, encode_battle_observation_v2, encode_battle_observation_v3, encode_battle_observation_v4
+from src.ai.ppo_agent import BATTLE_OBS_V3_DIM, BATTLE_OBS_V4B_DIM, BATTLE_OBS_V4_DIM, BATTLE_OBS_V5_DIM, LEGACY_288_OBS_DIM, OBS_VERSION_LEGACY_288, OBS_VERSION_V1, OBS_VERSION_V2, OBS_VERSION_V3, OBS_VERSION_V4, OBS_VERSION_V4B, OBS_VERSION_V5, build_battle_action_mask, build_battle_action_mask_legacy_64, encode_battle_observation, encode_battle_observation_legacy_288, encode_battle_observation_v2, encode_battle_observation_v3, encode_battle_observation_v4, encode_battle_observation_v4b, encode_battle_observation_v5
 from src.env.observation import OBS_DIM
 from src.env.opponent_belief import BATTLE_OBS_V2_DIM, BATTLE_OBS_V3_EXT_DIM, encode_opponent_belief_extension_v3
 if TYPE_CHECKING:
@@ -132,6 +132,10 @@ class NumpyMaskablePPOAgent:
 
     @staticmethod
     def _infer_obs_version(obs_dim: int) -> str:
+        if obs_dim == BATTLE_OBS_V5_DIM:
+            return OBS_VERSION_V5
+        if obs_dim == BATTLE_OBS_V4B_DIM:
+            return OBS_VERSION_V4B
         if obs_dim == BATTLE_OBS_V4_DIM:
             return OBS_VERSION_V4
         if obs_dim == BATTLE_OBS_V3_DIM:
@@ -280,6 +284,11 @@ class NumpyMaskablePPOAgent:
         return (action_id, probs)
 
     def encode_engine_obs(self, engine: BattleEngine) -> np.ndarray:
+        if self.obs_version == OBS_VERSION_V5:
+            pool_ids = self.meta.get('pool_card_ids') if isinstance(self.meta, dict) else None
+            return encode_battle_observation_v5(engine, pool_card_ids=pool_ids)
+        if self.obs_version == OBS_VERSION_V4B:
+            return encode_battle_observation_v4b(engine)
         if self.obs_version == OBS_VERSION_V4:
             return encode_battle_observation_v4(engine)
         if self.obs_version == OBS_VERSION_V3:
@@ -297,7 +306,7 @@ class NumpyMaskablePPOAgent:
     def build_engine_mask(self, legal_actions: list[dict[str, Any]]) -> tuple[np.ndarray, dict[int, list[dict[str, Any]]]]:
         if self.n_actions == 64:
             return build_battle_action_mask_legacy_64(legal_actions)
-        return build_battle_action_mask(legal_actions)
+        return build_battle_action_mask(legal_actions, num_actions=self.n_actions)
 
     def evaluate_state(self, engine: BattleEngine, player_idx: int | None=None, *, deterministic: bool=True, temperature: float=1.0, top_k: int=5) -> dict[str, Any]:
         dp = int(engine.state.decision_player)

@@ -149,9 +149,7 @@
       "power": 10000,
       "breakers": 2,
       "races": [
-        "デーモン・コマンド",
-        "侵略者",
-        "ナイトメア"
+        "デーモン・コマンド"
       ],
       "is_neo": false,
       "is_g_neo": true,
@@ -1123,11 +1121,11 @@
       "civs": [
         "L"
       ],
-      "cost": 2,
-      "power": 2500,
+      "cost": 3,
+      "power": 4500,
       "breakers": 1,
       "races": [
-        "メカ・デル・ソル",
+        "メカ・デル・ディネロ",
         "フュージョナー"
       ],
       "is_neo": false,
@@ -1156,13 +1154,14 @@
       "name": "暗雲タル漆黒ノ魔剣",
       "card_type": "TAMASEED",
       "civs": [
-        "D"
+        "F"
       ],
       "cost": 3,
       "power": 0,
       "breakers": 0,
       "races": [
         "デーモン・コマンド",
+        "マスターズ・レガシー",
         "フュージョナー"
       ],
       "is_neo": false,
@@ -1227,28 +1226,29 @@
       "name": "究極の虚 ジャシン＝ヴリドガルド",
       "card_type": "CREATURE",
       "civs": [
-        "D"
+        "D",
+        "F",
+        "N"
       ],
-      "cost": 6,
-      "power": 11000,
+      "cost": 5,
+      "power": 7000,
       "breakers": 2,
       "races": [
+        "デーモン・コマンド",
         "アビスロイヤル"
       ],
-      "is_neo": true,
-      "is_g_neo": false,
+      "is_neo": false,
+      "is_g_neo": true,
       "is_s_neo_grave": false,
       "is_dream": false,
       "has_sinkarize": false,
       "has_sa": false,
-      "has_mf": false,
+      "has_mf": true,
       "is_blocker": false,
       "evo_civs": [
         "D",
-        "N",
-        "W",
-        "L",
-        "F"
+        "F",
+        "N"
       ],
       "ddd_cost": null,
       "ddd_civs": [],
@@ -1269,18 +1269,20 @@
         "F",
         "N"
       ],
-      "cost": 7,
+      "cost": 8,
       "power": 13000,
       "breakers": 3,
       "races": [
-        "メガ・コマンド・ドラゴン"
+        "メガ・コマンド・ドラゴン",
+        "革命軍",
+        "ハムカツ団"
       ],
       "is_neo": false,
       "is_g_neo": true,
       "is_s_neo_grave": false,
       "is_dream": true,
       "has_sinkarize": false,
-      "has_sa": true,
+      "has_sa": false,
       "has_mf": false,
       "is_blocker": false,
       "evo_civs": [
@@ -1288,7 +1290,7 @@
         "F",
         "N"
       ],
-      "ddd_cost": 4,
+      "ddd_cost": 8,
       "ddd_civs": [
         "L",
         "F",
