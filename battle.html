@@ -1639,12 +1639,16 @@ const ENGINE_FILES = [
   "src/env/card_features.py",
   "src/env/god_observation.py",
   "src/env/opponent_belief.py",
+  "src/env/observation_v5.py",
+  "src/env/deck_pool.py",
+  "src/env/kifu_feedback_features.py",
   "src/ai/__init__.py",
   "src/ai/weights.py",
   "src/ai/weighted_agent.py",
   "src/ai/search_agent.py",
   "src/ai/ppo_agent.py",
   "src/ai/numpy_ppo_inference.py",
+  "src/ai/move_evaluator.py",
   "data/cards.json",
   "data/decks.json",
   "data/cards_2block.json",
@@ -2995,11 +2999,19 @@ function closeMobileDrawer() {
 function getP2AiType() {
   return document.getElementById("p1-ai-type")?.value || "human";
 }
+function _obsVerRank(v) {
+  const m = /^v(\d+)/i.exec(String(v || ""));
+  return m ? parseInt(m[1], 10) : 0;
+}
 function resolveTargetPpoModelId() {
   const sel = document.getElementById("ppo-model-select")?.value || "auto";
   if (sel && sel !== "auto") return sel;
   const p1Deck = currentState?.players?.[1]?.deck_id || document.getElementById("p1-deck")?.value || "";
-  if (modelsManifest.some(m => m.model_id === p1Deck)) return p1Deck;
+  const matched = modelsManifest.filter(m => m.deck_id === p1Deck || m.model_id === p1Deck);
+  if (matched.length) {
+    matched.sort((a, b) => _obsVerRank(b.obs_version) - _obsVerRank(a.obs_version) || (Number(b.round || 0) - Number(a.round || 0)));
+    return matched[0].model_id;
+  }
   return modelsManifest.length ? modelsManifest[0].model_id : "";
 }
 function setPpoStatus(text, pct = null, visible = true) {
@@ -3686,15 +3698,41 @@ except ImportError:
     }
     async function ensureReplayCatalogLoaded(handoffMatch) {
       if (!replaySamples.length) {
+        const merged = [];
         try {
-          const resp = await fetch("./data/kifu_samples_v4.json?v=" + Date.now(), { cache: "no-store" });
-          if (resp.ok) {
-            const j = await resp.json();
-            if (Array.isArray(j.samples)) replaySamples = j.samples.filter(x => Array.isArray(x.actions) && x.actions.length > 0);
+          const catResp = await fetch("./data/kifu_catalog.json?v=" + Date.now(), { cache: "no-store" });
+          if (catResp.ok) {
+            const cat = await catResp.json();
+            for (const b of (cat.batches || [])) {
+              try {
+                const resp = await fetch("./data/" + b.file + "?v=" + Date.now(), { cache: "no-store" });
+                if (!resp.ok) continue;
+                const j = await resp.json();
+                if (Array.isArray(j.samples)) {
+                  j.samples.filter(x => Array.isArray(x.actions) && x.actions.length > 0).forEach(x => {
+                    merged.push({ ...x, recorded_date: x.recorded_date || b.recorded_date });
+                  });
+                }
+              } catch (e) {
+                console.warn("Failed to fetch kifu batch:", b.file, e);
+              }
+            }
           }
         } catch (e) {
-          console.warn("Failed to fetch kifu_samples_v4.json:", e);
+          console.warn("kifu_catalog.json unavailable:", e);
         }
+        if (!merged.length) {
+          try {
+            const resp = await fetch("./data/kifu_samples_v4.json?v=" + Date.now(), { cache: "no-store" });
+            if (resp.ok) {
+              const j = await resp.json();
+              if (Array.isArray(j.samples)) merged.push(...j.samples.filter(x => Array.isArray(x.actions) && x.actions.length > 0));
+            }
+          } catch (e) {
+            console.warn("Failed to fetch kifu_samples_v4.json:", e);
+          }
+        }
+        replaySamples = merged;
       }
       const list = [...replaySamples];
       if (handoffMatch && Array.isArray(handoffMatch.actions) && handoffMatch.actions.length > 0) {
@@ -3708,8 +3746,9 @@ except ImportError:
         list.forEach((m, idx) => {
           const p0n = m.p0_name || m.p0_deck || "P1";
           const p1n = m.p1_name || m.p1_deck || "P2";
-          const rsn = m.reason === "DECK_OUT" ? "LO" : `${m.gturn || "?"}T`;
-          sel.add(new Option(`${idx + 1}. ${p0n} vs ${p1n} (${rsn}, Seed ${m.seed})`, m.id));
+          const rsn = m.reason === "EX_WIN" ? "EXWIN" : (m.reason === "DECK_OUT" ? "LO" : `${m.gturn || "?"}T`);
+          const dtTag = m.recorded_date ? `[${m.recorded_date}] ` : "";
+          sel.add(new Option(`${idx + 1}. ${dtTag}${p0n} vs ${p1n} (${rsn}, Seed ${m.seed})`, m.id));
         });
       }
       return list;

@@ -416,31 +416,6 @@ def _w09_opt_discount_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp:
     return True
 register_choice_handler('W09_OPT_DISCOUNT_CHOICE', _w09_opt_discount_choice)
 
-def _sync_w09_sasageru(engine: 'BattleEngine', owner: 'PlayerZoneState') -> None:
-    pending: dict[tuple[int, int], tuple[int, int]] = getattr(engine.state, '_w09_pending_sasageru', None) or {}
-    if not pending:
-        return
-    gturn = engine.state.global_turn
-    hand_uids = {c.uid for c in owner.hand}
-    mana_uids = {c.uid for c in owner.mana_zone}
-    bz_this_turn_uids = {s.top_card.uid for s in owner.battle_zone if s.entered_global_turn == gturn}
-    to_del: list[tuple[int, int]] = []
-    for k, (rec_turn, h_stack_id) in list(pending.items()):
-        pid, cuid = k
-        if rec_turn != gturn:
-            to_del.append(k)
-            continue
-        if pid != owner.player_id:
-            continue
-        if cuid not in hand_uids and cuid not in mana_uids and (cuid in bz_this_turn_uids):
-            hs = owner.find_stack(h_stack_id)
-            if hs is not None and hs in owner.battle_zone:
-                engine.state.event_log.append(f'  -> ササゲール2({hs.top_card.name}): ディスペクター召喚のコスト軽減に伴い自壊')
-                engine._destroy_stack(owner, hs)
-            to_del.append(k)
-    for k in to_del:
-        pending.pop(k, None)
-
 def _ukon_buffed_ids(engine: 'BattleEngine') -> set[int]:
     s = getattr(engine.state, '_w09_ukon_buffed_ids', None)
     if s is None:

@@ -5,6 +5,26 @@
   "round": 4,
   "models": [
     {
+      "model_id": "area26_golgy_oger_v5",
+      "deck_id": "area26_golgy_oger",
+      "name": "2026北海道エリア母数1位/TOP8【光水自然ゴルギーオージャー】（北のあーさん型）",
+      "archetype": "golgy_oger",
+      "file": "area26_golgy_oger_v5.npz",
+      "size_bytes": 2174444,
+      "size_kb": 2123.5,
+      "obs_dim": 4190,
+      "obs_version": "v5",
+      "n_actions": 80,
+      "policy_type": "asymmetric",
+      "dtype": "float16",
+      "use_layer_norm": true,
+      "has_belief_head": true,
+      "has_obs_value_head": false,
+      "round": 4,
+      "win_rate": 0.6083,
+      "source_path": "outputs/v5_single_8h/area26_golgy_oger/area26_golgy_oger_latest.npz"
+    },
+    {
       "model_id": "area26_4c_golphan",
       "deck_id": "area26_4c_golphan",
       "name": "2026北海道エリア母数2位/TOP16【4cゴルファウンデーション】（ゆわ型）",

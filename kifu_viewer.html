@@ -285,6 +285,13 @@
   .chip-p2 { background: var(--danger-soft); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
   .chip-warn { background: var(--warn-soft); color: #fcd34d; border-color: rgba(245,158,11,0.4); }
   .chip-lo { background: var(--purple-soft); color: #d8b4fe; border-color: rgba(168,85,247,0.4); }
+  .chip-v5 { background: rgba(6, 182, 212, 0.22); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.45); }
+  .chip-v5win { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
+  .chip-v5loss { background: rgba(244, 63, 94, 0.2); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.4); }
+  .chip-date { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+  .chip-ex { background: rgba(245, 158, 11, 0.25); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.5); }
+  .chip-long { background: rgba(139, 92, 246, 0.2); color: #ddd6fe; border: 1px solid rgba(139, 92, 246, 0.4); }
+  .tag-pill.v5.active { background: rgba(6, 182, 212, 0.24); border-color: #22d3ee; color: #cffafe; }
   .chip-st { background: var(--cyan-soft); color: #67e8f9; border-color: rgba(6,182,212,0.35); }
   .chip-ok { background: var(--ok-soft); color: #86efac; border-color: rgba(34,197,94,0.35); }
   .viewer-pane {
@@ -760,7 +767,12 @@
       </button>
       <div class="sidebar-body">
       <div class="sidebar-filters">
-        <input id="searchInput" class="filter-input" type="search" placeholder="カード名・イベント・デッキ名で検索..." />
+        <input id="searchInput" class="filter-input" type="search" placeholder="カード名・タグ・日付・デッキ名で検索..." />
+        <div class="filter-row">
+          <select id="batchFilter" class="filter-select" aria-label="実施日・バッチ絞り込み">
+            <option value="">すべての時期・バッチ</option>
+          </select>
+        </div>
         <div class="filter-row">
           <select id="deckFilter" class="filter-select" aria-label="デッキ絞り込み">
             <option value="">すべてのデッキ</option>
@@ -768,10 +780,15 @@
         </div>
         <div class="tag-pills" id="tagPills">
           <button type="button" class="tag-pill active" data-tag="">すべて</button>
+          <button type="button" class="tag-pill v5" data-tag="v5_match">v5参戦</button>
+          <button type="button" class="tag-pill v5" data-tag="v5_win">v5勝利</button>
+          <button type="button" class="tag-pill v5" data-tag="v5_loss">v5敗北</button>
+          <button type="button" class="tag-pill" data-tag="v5_mirror">v5ミラー</button>
           <button type="button" class="tag-pill warn" data-tag="ddd_fizzle">⚠ D・D・D不発</button>
           <button type="button" class="tag-pill danger" data-tag="deck_out">LO決着</button>
           <button type="button" class="tag-pill" data-tag="high_st">ST 3回+</button>
           <button type="button" class="tag-pill" data-tag="fast_kill">4T速攻</button>
+          <button type="button" class="tag-pill" data-tag="long_game">長期戦</button>
           <button type="button" class="tag-pill" data-tag="second_win">後攻勝利</button>
           <button type="button" class="tag-pill" data-tag="golgy_play">ゴルギー</button>
         </div>
@@ -822,7 +839,7 @@
     </div>
     <textarea id="pasteArea" class="paste-area" placeholder="対戦画面の「コピー」ボタンでコピーしたログや、JSON文字列をそのまま貼り付けて「読み込む」を押してください..."></textarea>
     <div class="modal-actions">
-      <button id="btnResetPreset" type="button">v4代表55戦に戻す</button>
+      <button id="btnResetPreset" type="button">プリセット棋譜に戻す</button>
       <button id="btnApplyPaste" class="primary" type="button">読み込む</button>
     </div>
   </div>
@@ -841,8 +858,24 @@
   let allMatches = [];
   let filteredMatches = [];
   let selectedId = null;
+  const TAG_META = {
+    v5_match: { label: "v5参戦", cls: "chip-v5" },
+    v5_win: { label: "v5勝利", cls: "chip-v5win" },
+    v5_loss: { label: "v5敗北", cls: "chip-v5loss" },
+    v5_mirror: { label: "v5ミラー", cls: "chip-v5" },
+    v4_only: { label: "v4リーグ", cls: "chip-date" },
+    ex_win: { label: "EXWIN", cls: "chip-ex" },
+    deck_out: { label: "LO決着", cls: "chip-lo" },
+    ddd_fizzle: { label: "D・D・D不発", cls: "chip-warn" },
+    high_st: { label: "ST 3回+", cls: "chip-st" },
+    fast_kill: { label: "4T速攻", cls: "chip-ok" },
+    long_game: { label: "長期戦", cls: "chip-long" },
+    second_win: { label: "後攻勝利", cls: "chip-p2" },
+    golgy_play: { label: "ゴルギー", cls: "chip-p1" }
+  };
   let activeTag = "";
   let activeDeck = "";
+  let activeBatch = "";
   let searchQuery = "";
   let evFilter = "all";
   let cardHighlight = "";
@@ -851,6 +884,7 @@
   const elMatchList = document.getElementById("matchList");
   const elMatchBanner = document.getElementById("matchBanner");
   const elTimeline = document.getElementById("timelineScroll");
+  const elBatchFilter = document.getElementById("batchFilter");
   const elDeckFilter = document.getElementById("deckFilter");
   const elSearchInput = document.getElementById("searchInput");
   const elMatchCount = document.getElementById("matchCountLabel");
@@ -899,12 +933,25 @@
       if (gturn <= 8 && reason === "DIRECT_ATTACK") tags.push("fast_kill");
       if (log.some(l => l.includes("ゴルギーオージャー"))) tags.push("golgy_play");
     }
+    if (gturn >= 12 && !tags.includes("long_game")) tags.push("long_game");
+    const p0Ver = raw.p0_model_ver || "";
+    const p1Ver = raw.p1_model_ver || "";
+    const recordedDate = raw.recorded_date || raw.generated_at || "";
+    const recordedAt = raw.recorded_at || recordedDate || "";
+    const batchId = raw.batch_id || (recordedDate ? ("batch_" + recordedDate) : "custom");
+    const batchLabel = raw.batch_label || (recordedDate ? `${recordedDate} 記録` : "インポート棋譜");
     return {
       id: raw.id || ("custom_" + (idx + 1)),
+      recorded_at: recordedAt,
+      recorded_date: recordedDate,
+      batch_id: batchId,
+      batch_label: batchLabel,
       p0_deck: p0Deck,
       p1_deck: p1Deck,
       p0_name: p0Name,
       p1_name: p1Name,
+      p0_model_ver: p0Ver,
+      p1_model_ver: p1Ver,
       seed: raw.seed ?? "-",
       fp,
       winner,
@@ -1011,7 +1058,28 @@
       return `<span class="card-pill" data-card="${name}" title="クリックでこのカードをハイライト">《${name}》</span>`;
     });
   }
+  function populateBatchFilter() {
+    if (!elBatchFilter) return;
+    const batches = new Map();
+    allMatches.forEach(m => {
+      const bid = m.batch_id || "unknown";
+      if (!batches.has(bid)) {
+        batches.set(bid, { id: bid, label: m.batch_label || bid, date: m.recorded_date || "", count: 0 });
+      }
+      batches.get(bid).count += 1;
+    });
+    const sorted = Array.from(batches.values()).sort((a, b) => b.date.localeCompare(a.date));
+    const prev = elBatchFilter.value;
+    elBatchFilter.innerHTML = `<option value="">すべての時期・バッチ (${allMatches.length}試合)</option>` +
+      sorted.map(b => `<option value="${escHtml(b.id)}">${escHtml(b.label)} (${b.count}試合)</option>`).join("");
+    if (batches.has(prev)) {
+      elBatchFilter.value = prev;
+    } else {
+      activeBatch = "";
+    }
+  }
   function populateDeckFilter() {
+    populateBatchFilter();
     const names = new Set();
     allMatches.forEach(m => {
       names.add(m.p0_name);
@@ -1025,10 +1093,16 @@
   function applyFilters() {
     const q = searchQuery.trim().toLowerCase();
     filteredMatches = allMatches.filter(m => {
+      if (activeBatch && m.batch_id !== activeBatch) return false;
       if (activeDeck && m.p0_name !== activeDeck && m.p1_name !== activeDeck) return false;
       if (activeTag && !m.tags.includes(activeTag)) return false;
       if (q) {
-        const hay = (m.p0_name + " " + m.p1_name + " " + m.finisher + " " + m.event_log.join(" ")).toLowerCase();
+        const tagLabels = m.tags.map(t => (TAG_META[t] ? TAG_META[t].label : t)).join(" ");
+        const hay = (
+          m.p0_name + " " + m.p1_name + " " + m.p0_model_ver + " " + m.p1_model_ver + " " +
+          m.recorded_date + " " + m.batch_label + " " + tagLabels + " " +
+          m.finisher + " " + m.event_log.join(" ")
+        ).toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1056,14 +1130,20 @@
         : (m.winner_is_first
             ? '<span class="chip chip-p1">先攻勝</span>'
             : '<span class="chip chip-p2">後攻勝</span>');
-      const chips = [winChip];
-      if (m.reason === "DECK_OUT") chips.push('<span class="chip chip-lo">LO</span>');
-      if (m.ddd_fizzles > 0) chips.push(`<span class="chip chip-warn">不発×${m.ddd_fizzles}</span>`);
-      const stSum = m.st0 + m.st1;
-      if (stSum >= 3) chips.push(`<span class="chip chip-st">ST ${stSum}</span>`);
+      const chips = [];
+      if (m.recorded_date) chips.push(`<span class="chip chip-date">${escHtml(m.recorded_date)}</span>`);
+      if (winChip) chips.push(winChip);
+      for (const tg of m.tags) {
+        if (tg === "second_win" || tg === "golgy_play" || tg === "v4_only") continue;
+        if (tg === "v5_match" && (m.tags.includes("v5_win") || m.tags.includes("v5_loss") || m.tags.includes("v5_mirror"))) continue;
+        const meta = TAG_META[tg];
+        if (meta) chips.push(`<span class="chip ${meta.cls}">${escHtml(meta.label)}</span>`);
+      }
+      const p0Tag = m.p0_model_ver ? `[${m.p0_model_ver}]` : "";
+      const p1Tag = m.p1_model_ver ? `[${m.p1_model_ver}]` : "";
       return `
         <button type="button" class="match-item ${sel}" data-id="${escHtml(m.id)}">
-          <div class="match-title">${escHtml(m.p0_name)} vs ${escHtml(m.p1_name)}</div>
+          <div class="match-title">${escHtml(m.p0_name)}${escHtml(p0Tag)} vs ${escHtml(m.p1_name)}${escHtml(p1Tag)}</div>
           <div class="match-meta">
             <span>${m.gturn}Gターン / Seed ${escHtml(m.seed)}</span>
           </div>
@@ -1082,19 +1162,25 @@
     }
     const winnerDeck = m.winner === 0 ? m.p0_name : (m.winner === 1 ? m.p1_name : "不明");
     const winLabel = m.winner < 0 ? "結果不明" : `${winnerDeck}（${m.winner_is_first ? "先攻" : "後攻"}）勝利`;
-    const reasonLabel = m.reason === "DECK_OUT" ? "ライブラリアウト (LO)" : "ダイレクトアタック";
+    const reasonLabel = m.reason === "EX_WIN" ? "特殊勝利 (EXWIN)" : (m.reason === "DECK_OUT" ? "ライブラリアウト (LO)" : "ダイレクトアタック");
     const alerts = [];
+    if (m.batch_label) alerts.push(`<span class="chip chip-date">📅 ${escHtml(m.batch_label)}</span>`);
+    for (const tg of m.tags) {
+      const meta = TAG_META[tg];
+      if (meta) alerts.push(`<span class="chip ${meta.cls}">#${escHtml(meta.label)}</span>`);
+    }
     if (m.ddd_fizzles > 0) alerts.push(`<span class="chip chip-warn">⚠ D・D・D不発 ${m.ddd_fizzles}件</span>`);
-    if (m.reason === "DECK_OUT") alerts.push(`<span class="chip chip-lo">⚠ 山札切れ決着 (LO)</span>`);
-    if (m.st0 + m.st1 > 0) alerts.push(`<span class="chip chip-st">S・トリガー: 先/P0=${m.st0}・後/P1=${m.st1}</span>`);
+    if (m.st0 + m.st1 > 0) alerts.push(`<span class="chip chip-st">S・トリガー: P0=${m.st0}・P1=${m.st1}</span>`);
     if (m.gs0 + m.gs1 > 0) alerts.push(`<span class="chip chip-ok">G・ストライク: ${m.gs0}/${m.gs1}</span>`);
     if (m.finisher) alerts.push(`<span class="chip chip-p1">フィニッシャー: 《${escHtml(m.finisher)}》</span>`);
+    const p0VerBadge = m.p0_model_ver ? ` [${m.p0_model_ver}]` : "";
+    const p1VerBadge = m.p1_model_ver ? ` [${m.p1_model_ver}]` : "";
     elMatchBanner.innerHTML = `
       <div class="banner-top">
         <div class="banner-matchup">
-          <span>${escHtml(m.p0_name)}</span>
+          <span>${escHtml(m.p0_name)}${escHtml(p0VerBadge)}</span>
           <span class="vs-sep">VS</span>
-          <span>${escHtml(m.p1_name)}</span>
+          <span>${escHtml(m.p1_name)}${escHtml(p1VerBadge)}</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span class="chip ${m.winner_is_first ? "chip-p1" : "chip-p2"}" style="font-size:12px;padding:3px 9px;">${escHtml(winLabel)}</span>
@@ -1254,6 +1340,12 @@
       if (caret) caret.textContent = card.classList.contains("collapsed") ? "▶" : "▼";
     }
   });
+  if (elBatchFilter) {
+    elBatchFilter.addEventListener("change", () => {
+      activeBatch = elBatchFilter.value;
+      applyFilters();
+    });
+  }
   elDeckFilter.addEventListener("change", () => {
     activeDeck = elDeckFilter.value;
     applyFilters();
@@ -1408,11 +1500,56 @@
   });
   async function loadPresetBundle() {
     try {
-      const res = await fetch("./data/kifu_samples_v4.json", { cache: "no-cache" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const data = await res.json();
-      allMatches = (data.samples || []).map((s, i) => enrichMatch(s, i));
-      elDatasetBadge.textContent = `v4 Round 4 代表${allMatches.length}戦`;
+      const merged = [];
+      let loadedBatches = 0;
+      const catRes = await fetch("./data/kifu_catalog.json?v=" + Date.now(), { cache: "no-store" });
+      if (catRes.ok) {
+        const cat = await catRes.json();
+        const batches = Array.isArray(cat.batches) ? cat.batches : [];
+        for (const b of batches) {
+          try {
+            const bRes = await fetch("./data/" + b.file + "?v=" + Date.now(), { cache: "no-store" });
+            if (!bRes.ok) continue;
+            const bData = await bRes.json();
+            const isV4Only = b.batch_id.startsWith("v4_");
+            const samples = Array.isArray(bData.samples) ? bData.samples : [];
+            samples.forEach((s, i) => {
+              const patched = {
+                ...s,
+                batch_id: s.batch_id || b.batch_id,
+                batch_label: s.batch_label || b.label,
+                recorded_date: s.recorded_date || b.recorded_date,
+                recorded_at: s.recorded_at || b.recorded_at,
+                p0_model_ver: s.p0_model_ver || (isV4Only ? "v4" : ""),
+                p1_model_ver: s.p1_model_ver || (isV4Only ? "v4" : ""),
+                tags: Array.isArray(s.tags)
+                  ? (isV4Only && !s.tags.includes("v4_only") ? [...s.tags, "v4_only"] : [...s.tags])
+                  : (isV4Only ? ["v4_only"] : []),
+              };
+              merged.push(enrichMatch(patched, merged.length + i));
+            });
+            loadedBatches += 1;
+          } catch (e) {
+            console.warn("Failed loading kifu batch:", b.file, e);
+          }
+        }
+      }
+      if (!merged.length) {
+        const res = await fetch("./data/kifu_samples_v4.json", { cache: "no-cache" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        (data.samples || []).forEach((s, i) => merged.push(enrichMatch({
+          ...s,
+          batch_id: "v4_round_04_20261216",
+          batch_label: "2026-12-16 v4 Round 4 リーグ",
+          recorded_date: data.generated_at || "2026-12-16",
+          p0_model_ver: "v4",
+          p1_model_ver: "v4",
+        }, i)));
+        loadedBatches = 1;
+      }
+      allMatches = merged;
+      elDatasetBadge.textContent = `全${allMatches.length}戦 (${loadedBatches}バッチ)`;
       populateDeckFilter();
       selectedId = allMatches[0]?.id || null;
       applyFilters();

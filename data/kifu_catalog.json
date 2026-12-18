@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "batches": [
+    {
+      "batch_id": "v5_league_500_20261218",
+      "label": "2026-12-18 v5ゴルギー参戦リーグ (500戦/組)",
+      "recorded_date": "2026-12-18",
+      "recorded_at": "2026-12-18 10:45",
+      "file": "kifu_samples_v5_league_20261218.json",
+      "total_eval_games": 10500,
+      "sample_count": 48,
+      "models_summary": "ゴルギーオージャー v5 + 他5デッキ v4 R4"
+    },
+    {
+      "batch_id": "v4_round_04_20261216",
+      "label": "2026-12-16 v4 Round 4 リーグ (100戦/組)",
+      "recorded_date": "2026-12-16",
+      "recorded_at": "2026-12-16",
+      "file": "kifu_samples_v4.json",
+      "total_eval_games": 2100,
+      "sample_count": 55,
+      "models_summary": "全6デッキ v4 R4"
+    }
+  ]
+}

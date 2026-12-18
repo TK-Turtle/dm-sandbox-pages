@@ -26,8 +26,8 @@ def _civ_codes(civs: Civ) -> list[str]:
 
 class BattleEngine:
 
-    def __init__(self, human_deck_id: str='area26_deari_redzone', ai_deck_id: str='area26_golgy_oger', seed: int=42, *, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH, first_player: int=0, manual_mana_players: set[int] | list[int] | tuple[int, ...] | None=None) -> None:
-        self.state = BattleState.create(human_deck_id=human_deck_id, ai_deck_id=ai_deck_id, seed=seed, cards_path=cards_path, decks_path=decks_path, first_player=first_player)
+    def __init__(self, human_deck_id: str='area26_deari_redzone', ai_deck_id: str='area26_golgy_oger', seed: int=42, *, cards_path: Path=DEFAULT_CARDS_PATH, decks_path: Path=DEFAULT_DECKS_PATH, first_player: int=0, manual_mana_players: set[int] | list[int] | tuple[int, ...] | None=None, human_deck_cards: list[str] | None=None, ai_deck_cards: list[str] | None=None) -> None:
+        self.state = BattleState.create(human_deck_id=human_deck_id, ai_deck_id=ai_deck_id, seed=seed, cards_path=cards_path, decks_path=decks_path, first_player=first_player, human_deck_cards=human_deck_cards, ai_deck_cards=ai_deck_cards)
         self.manual_mana_players: set[int] = {int(p) for p in manual_mana_players} if manual_mana_players is not None else set()
 
     def set_manual_mana_players(self, players: set[int] | list[int] | tuple[int, ...] | None) -> None:
@@ -949,27 +949,37 @@ class BattleEngine:
             pool.append(c)
         return pool
 
+    def _has_all_mana_all_civs(self, player: PlayerZoneState) -> bool:
+        for ally_s in player.battle_zone:
+            if ally_s.is_sealed:
+                continue
+            if get_compiled_spec(ally_s.top_card.card_def).all_mana_all_civs:
+                return True
+        return False
+
     def _can_pay_mana(self, player: PlayerZoneState, cost: int, req_civs: Civ, *, crystal_soul: int=0, exclude_uid: int | None=None) -> bool:
-        if cost <= 0 and req_civs == Civ.NONE:
+        all_civs = self._has_all_mana_all_civs(player)
+        eff_req_civs = Civ.NONE if all_civs else req_civs
+        if cost <= 0 and eff_req_civs == Civ.NONE:
             return True
         mana_pool = self._unique_mana_pool(player, exclude_uid=exclude_uid)
         fu_untapped = [c for c in mana_pool if not c.tapped and c.uid not in player.face_down_mana_uids]
         has_dbl = any((self._card_mana_value(player, c) >= 2 for c in fu_untapped))
         if not player.face_down_mana_uids and crystal_soul <= 1:
             if has_dbl:
-                return self._find_double_mana_tap_plan(player, fu_untapped, cost, req_civs) is not None
-            return can_pay_cost(mana_pool, player.mana_table, cost, req_civs)
+                return self._find_double_mana_tap_plan(player, fu_untapped, cost, eff_req_civs) is not None
+            return can_pay_cost(mana_pool, player.mana_table, cost, req_civs, all_mana_all_civs=all_civs)
         fd_untapped = [c for c in mana_pool if not c.tapped and c.uid in player.face_down_mana_uids]
         val_fd = max(1, crystal_soul)
         max_fd = min(len(fd_untapped), (cost + val_fd - 1) // val_fd) if cost > 0 else 0
-        req_min = civ_count(req_civs)
+        req_min = civ_count(eff_req_civs)
         for n_fd in range(max_fd, -1, -1):
             rem = max(0, cost - n_fd * val_fd)
             n_fu = max(rem, req_min)
             if has_dbl:
-                if self._find_double_mana_tap_plan(player, fu_untapped, rem, req_civs) is not None:
+                if self._find_double_mana_tap_plan(player, fu_untapped, rem, eff_req_civs) is not None:
                     return True
-            elif n_fu <= len(fu_untapped) and (n_fu == 0 or can_pay_cost(fu_untapped, player.mana_table, n_fu, req_civs)):
+            elif n_fu <= len(fu_untapped) and (n_fu == 0 or can_pay_cost(fu_untapped, player.mana_table, n_fu, req_civs, all_mana_all_civs=all_civs)):
                 return True
         return False
 
@@ -977,14 +987,16 @@ class BattleEngine:
         return self._auto_pay_mana(player, cost, req_civs, crystal_soul=crystal_soul)
 
     def _auto_pay_mana(self, player: PlayerZoneState, cost: int, req_civs: Civ, *, crystal_soul: int=0, exclude_uid: int | None=None) -> None:
-        if cost <= 0 and req_civs == Civ.NONE:
+        all_civs = self._has_all_mana_all_civs(player)
+        eff_req_civs = Civ.NONE if all_civs else req_civs
+        if cost <= 0 and eff_req_civs == Civ.NONE:
             return
         mana_pool = self._unique_mana_pool(player, exclude_uid=exclude_uid)
         fu_untapped = [c for c in mana_pool if not c.tapped and c.uid not in player.face_down_mana_uids]
         has_dbl = any((self._card_mana_value(player, c) >= 2 for c in fu_untapped))
         if not player.face_down_mana_uids and crystal_soul <= 1:
             if has_dbl:
-                plan = self._find_double_mana_tap_plan(player, fu_untapped, cost, req_civs)
+                plan = self._find_double_mana_tap_plan(player, fu_untapped, cost, eff_req_civs)
                 if plan is None:
                     raise RuntimeError('Failed to auto-pay mana with double mana value')
                 dbl_chosen, eff_rem, r_civ = plan
@@ -994,7 +1006,7 @@ class BattleEngine:
                 tapped_masks: list[int] = []
                 rem = eff_rem
                 while rem > 0:
-                    valid = get_valid_next_taps(rem_pool, player.mana_table, tapped_masks, rem, r_civ)
+                    valid = get_valid_next_taps(rem_pool, player.mana_table, tapped_masks, rem, r_civ, all_mana_all_civs=all_civs)
                     if not valid:
                         raise RuntimeError('Failed to auto-pay remaining mana with double mana value')
                     p_idx = valid[0]
@@ -1008,7 +1020,7 @@ class BattleEngine:
             tapped_masks: list[int] = []
             rem = cost
             while rem > 0:
-                valid = get_valid_next_taps(mana_pool, player.mana_table, tapped_masks, rem, req_civs)
+                valid = get_valid_next_taps(mana_pool, player.mana_table, tapped_masks, rem, req_civs, all_mana_all_civs=all_civs)
                 if not valid:
                     raise RuntimeError('Failed to auto-pay mana despite can_pay_cost check')
                 p_idx = valid[0]
@@ -1048,7 +1060,7 @@ class BattleEngine:
             tapped_masks = []
             rem_fu = eff_rem
             while rem_fu > 0:
-                valid = get_valid_next_taps(rem_pool, player.mana_table, tapped_masks, rem_fu, r_civ)
+                valid = get_valid_next_taps(rem_pool, player.mana_table, tapped_masks, rem_fu, r_civ, all_mana_all_civs=all_civs)
                 if not valid:
                     raise RuntimeError('Failed to auto-pay remaining face-up mana with double mana value')
                 p_idx = valid[0]
@@ -1062,7 +1074,7 @@ class BattleEngine:
         tapped_masks = []
         rem_fu = n_fu
         while rem_fu > 0:
-            valid = get_valid_next_taps(fu_untapped, player.mana_table, tapped_masks, rem_fu, req_civs)
+            valid = get_valid_next_taps(fu_untapped, player.mana_table, tapped_masks, rem_fu, req_civs, all_mana_all_civs=all_civs)
             if not valid:
                 raise RuntimeError('Failed to auto-pay face-up mana portion')
             p_idx = valid[0]
@@ -1370,7 +1382,10 @@ class BattleEngine:
             pc = st.pending_choice
             cands = self._build_pending_choice_candidates(pc, reveal_shields=reveal_shields)
             is_target = pc.choice_kind == 'TARGET_CREATURE'
+            disabled_indices = set((pc.meta or {}).get('disabled_choice_indices') or ())
             for idx, cand in enumerate(cands):
+                if idx in disabled_indices:
+                    continue
                 act_entry: dict[str, Any] = {'action': cand['action'], 'kind': 'TARGET_EFFECT' if is_target else 'CHOOSE_CARD', 'index': idx, 'label': cand['label'], 'target_instance_id': cand['target_instance_id'], 'card': cand['card']}
                 if cand.get('hidden_shield'):
                     act_entry['hidden_shield'] = True
@@ -1407,7 +1422,39 @@ class BattleEngine:
         if len(st.action_history) > 16:
             del st.action_history[:-16]
 
+    def _sync_public_visibility(self) -> None:
+        st = self.state
+        for pl in st.players:
+            for stack in pl.battle_zone:
+                pl.mark_card_public(stack.top_card)
+                for uc in stack.under_cards:
+                    pl.mark_card_public(uc)
+            for c in pl.mana_zone:
+                if not pl.is_mana_face_down(c):
+                    pl.mark_card_public(c)
+            for c in pl.graveyard:
+                pl.mark_card_public(c)
+            for c in pl.abyss_zone:
+                pl.mark_card_public(c)
+            for c in pl.shields:
+                if c.uid in pl.face_up_shield_uids:
+                    pl.mark_card_public(c)
+            for c in pl.hand:
+                c.known_to_owner = True
+            for c in pl.deck:
+                if c.known_to_owner:
+                    pl.known_deck_uids.add(c.uid)
+            if pl.known_deck_uids:
+                deck_uids = {c.uid for c in pl.deck}
+                pl.known_deck_uids.intersection_update(deck_uids)
+
     def step(self, action_key: str) -> None:
+        try:
+            self._step_core(action_key)
+        finally:
+            self._sync_public_visibility()
+
+    def _step_core(self, action_key: str) -> None:
         st = self.state
         if st.phase == 'GAME_OVER':
             return
@@ -1417,11 +1464,16 @@ class BattleEngine:
         act = legal[action_key]
         me = st.players[st.decision_player]
         self._record_public_action(st.decision_player, act)
+        if act.get('kind') == 'ATTACK':
+            me.this_turn_attacked = True
         if st.phase == 'MANA_CHARGE':
             if act['kind'] == 'PASS':
                 st.event_log.append(f'[{me.name}] マナチャージしない')
             else:
                 card = me.hand.pop(act['index'])
+                me.this_turn_charged_mana = True
+                if len(me.mana_charge_history) < 8:
+                    me.mana_charge_history.append((int(card.uid), int(card.card_def.numeric_id)))
                 tap_src = self._opp_mana_tap_source(me)
                 tap_note = f'（{tap_src}効果でタップイン）' if tap_src is not None and (not card.card_def.is_multicolor()) else ''
                 st.event_log.append(f'[{me.name}] マナチャージ: {card.name}{tap_note}')
@@ -1484,7 +1536,7 @@ class BattleEngine:
                     mc_civs = getattr(mc_sp, 'mugen_climb_civs', Civ.NONE) or mcard.card_def.civs
                     if len(untapped_crs) == mc_sp.mugen_climb:
                         for s in untapped_crs:
-                            s.tapped = True
+                            self._set_stack_tapped(me, s, True)
                         self._begin_mana_payment(me, mc_sp.mugen_climb, mc_civs, source_card_name=mcard.name, return_phase='MAIN', return_decision_player=me.player_id, allow_cancel=False, payment_payload={'payment_kind': 'MUGEN_CLIMB', 'card_uid': mcard.uid, 'src_zone': z_tag, 'cost': mc_sp.mugen_climb})
                     elif len(untapped_crs) > mc_sp.mugen_climb:
                         self._open_effect_choice(PendingChoice(effect_id='W06_MUGEN_CLIMB_TAP', choice_kind='STACK', source_card_name=mcard.name, prompt=f'{mcard.name}: ムゲンクライムのためタップするクリーチャーを選んでください（残り{mc_sp.mugen_climb}体）', candidates=[s.top_card for s in untapped_crs], target_instance_ids=[s.instance_id for s in untapped_crs], candidate_labels=[f'[タップ] {s.top_card.name}' for s in untapped_crs], allow_pass=False, return_phase='MAIN', meta={'card_uid': mcard.uid, 'src_zone': z_tag, 'remaining': mc_sp.mugen_climb}, owner_id=me.player_id, return_decision_player=me.player_id))
@@ -2690,15 +2742,15 @@ class BattleEngine:
 
     def _open_effect_choice(self, pc: PendingChoice) -> None:
         st = self.state
-        if pc.effect_id != 'SELECT_MANA_PAYMENT' and len(pc.candidates) > 17:
-            pc.candidates = pc.candidates[:17]
-            if len(pc.target_instance_ids) > 17:
-                pc.target_instance_ids = pc.target_instance_ids[:17]
-            if len(pc.candidate_labels) > 17:
-                pc.candidate_labels = pc.candidate_labels[:17]
+        if pc.effect_id != 'SELECT_MANA_PAYMENT' and len(pc.candidates) > 20:
+            pc.candidates = pc.candidates[:20]
+            if len(pc.target_instance_ids) > 20:
+                pc.target_instance_ids = pc.target_instance_ids[:20]
+            if len(pc.candidate_labels) > 20:
+                pc.candidate_labels = pc.candidate_labels[:20]
             for list_key in ('dests', 'item_kinds', 'src_zones', 'avail_mode_indices', 'trigger_ids', 'ddd_src_zones'):
-                if isinstance(pc.meta.get(list_key), list) and len(pc.meta[list_key]) > 17:
-                    pc.meta[list_key] = pc.meta[list_key][:17]
+                if isinstance(pc.meta.get(list_key), list) and len(pc.meta[list_key]) > 20:
+                    pc.meta[list_key] = pc.meta[list_key][:20]
         pc.return_phase = self._sanitize_return_phase(pc.return_phase)
         if pc.return_decision_player is None:
             pc.return_decision_player = st.decision_player
@@ -3262,7 +3314,7 @@ class BattleEngine:
             iid = pc.target_instance_ids[idx]
             tgt = me.find_stack(int(iid)) if iid is not None else None
             if tgt is not None:
-                tgt.tapped = True
+                self._set_stack_tapped(me, tgt, True)
             rem_n = int(pc.meta.get('remaining', 1)) - 1
             if rem_n > 0:
                 untapped_crs = [s for s in me.battle_zone if self._is_stack_creature(me, s) and (not s.is_sealed) and (not s.tapped)]
@@ -3333,7 +3385,7 @@ class BattleEngine:
         if dispatch_choice_handler(self, eff_me, eff_opp, pc, act):
             return
         if effect_id in ('KUON_ATK_PICK_BZ', 'KUON_ATK_PICK_HAND', 'KUON_ATK_PICK_MANA', 'KUON_ATK_PICK_ORDER', 'KUON_LOSE_REPL_OPT', 'KUON_LEAVE_REPL_OPT', 'KUON_REPL_GRAVE_PICK', 'KUON_REPL_GRAVE_ORDER', 'DDD_GRAVE_13_PICK', 'DDD_DISCARD_PICK', 'SUMMON_OPT_CHOICE', 'W06_MUGEN_CLIMB_TAP', 'W06_FUSHIGIVERSE_PICK', 'W06_VIVIDRAW_REVEAL', 'W06_DM001_KD'):
-            self._handle_p3_choice(me, opp, pc, act)
+            self._handle_p3_choice(eff_me, opp, pc, act)
             return
         if effect_id == 'ESCAPE_OPTIONAL_REPL':
             esc_owner = st.players[int(pc.meta.get('escape_owner_id', me.player_id))]
@@ -5073,14 +5125,15 @@ class BattleEngine:
         self._open_next_mana_payment_choice(player, total_cost=cost, req_civs=req_civs, source_card_name=source_card_name, return_phase=return_phase, return_decision_player=return_decision_player, tapped_uids=[], tapped_civ_masks=[], paid_value=0, crystal_soul=crystal_soul, face_down_only=face_down_only, exclude_uid=exclude_uid, allow_cancel=allow_cancel, payment_payload=payment_payload)
 
     def _open_next_mana_payment_choice(self, player: PlayerZoneState, *, total_cost: int, req_civs: Civ, source_card_name: str, return_phase: str, return_decision_player: int, tapped_uids: list[int], tapped_civ_masks: list[int], paid_value: int, crystal_soul: int, face_down_only: bool, exclude_uid: int | None, allow_cancel: bool, payment_payload: dict[str, Any]) -> None:
+        eff_req_civs = Civ.NONE if self._has_all_mana_all_civs(player) else req_civs
         rem_cost = max(0, total_cost - paid_value)
-        if face_down_only and rem_cost <= 0 or (not face_down_only and is_mana_payment_satisfied(tapped_civ_masks, rem_cost, req_civs)):
+        if face_down_only and rem_cost <= 0 or (not face_down_only and is_mana_payment_satisfied(tapped_civ_masks, rem_cost, eff_req_civs)):
             self.state.decision_player = return_decision_player
             self.state.phase = return_phase
             self._finalize_after_mana_payment(player, payment_payload)
             return
         untapped_cards = [c for c in player.mana_zone if not c.tapped and (exclude_uid is None or c.uid != exclude_uid)]
-        valid_cards = get_valid_next_mana_cards(untapped_cards, player.mana_table, tapped_civ_masks, rem_cost, req_civs, face_down_uids=player.face_down_mana_uids, crystal_soul=crystal_soul, face_down_only=face_down_only)
+        valid_cards = get_valid_next_mana_cards(untapped_cards, player.mana_table, tapped_civ_masks, rem_cost, eff_req_civs, face_down_uids=player.face_down_mana_uids, crystal_soul=crystal_soul, face_down_only=face_down_only)
         if not valid_cards:
             self.state.decision_player = return_decision_player
             self.state.phase = return_phase
@@ -6229,6 +6282,7 @@ class BattleEngine:
             if from_ddd and me.deck:
                 rng = random.Random(st.seed + st.global_turn * 997 + len(me.deck))
                 rng.shuffle(me.deck)
+                me.clear_deck_knowledge()
                 top = me.deck[0]
                 cd_t = top.card_def
                 opts_g: list[CardInstance] = []
@@ -7227,6 +7281,8 @@ class BattleEngine:
     def _open_deck_bottom_order_choice(self, owner: PlayerZoneState, cards: list[CardInstance], *, source_card_name: str='', return_phase: str | None=None, return_decision_player: int | None=None, on_done_meta: dict[str, Any] | None=None) -> bool:
         if not cards:
             return False
+        for c in cards:
+            c.known_to_owner = True
         if len(cards) <= 1 or len({c.card_id for c in cards}) < 2:
             for c in cards:
                 c.tapped = False
@@ -7598,6 +7654,7 @@ class BattleEngine:
                 s.can_attack_player_this_turn = False
                 if getattr(s, 'extra_breakers_until_global_turn', -1) <= st.global_turn and s.extra_breakers_until_turn <= st.global_turn:
                     s.extra_breakers_value = 0
+        prev_turn_plays = int(cur.creatures_played_this_turn) + int(cur.spells_cast_this_turn)
         cur.sa_granted_ids.clear()
         for p_reset in st.players:
             p_reset.creatures_played_this_turn = 0
@@ -7619,6 +7676,11 @@ class BattleEngine:
         self._check_state_based_actions()
         if st.phase == 'GAME_OVER':
             return
+        cur.prev_turn_plays = prev_turn_plays
+        cur.prev_turn_charged_mana = bool(cur.this_turn_charged_mana)
+        cur.prev_turn_attacked = bool(cur.this_turn_attacked)
+        cur.this_turn_charged_mana = False
+        cur.this_turn_attacked = False
         if getattr(cur, 'extra_turns_queued', 0) > 0:
             cur.extra_turns_queued -= 1
             st.event_log.append(f'  -> 追加ターン: {cur.name} が続けてターンを行う')
