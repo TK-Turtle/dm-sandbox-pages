@@ -184,9 +184,8 @@ def _put_from_grave_to_bz(engine: 'BattleEngine', owner: 'PlayerZoneState', card
         return stk
     if attack_player_this_turn:
         setattr(stk, 'can_attack_player_only_turn', owner.turn_count)
-        stk.temp_sa_turn = owner.turn_count
-        owner.sa_granted_ids.add(stk.instance_id)
-    if deck_bottom_at_eot and stk.instance_id not in owner.return_to_deck_bottom_eot_ids:
+        setattr(stk, 'player_only_attack_turn', owner.turn_count)
+    if deck_bottom_at_eot:
         owner.return_to_deck_bottom_eot_ids.append(stk.instance_id)
     engine._enqueue_trigger(owner_id=owner.player_id, trigger_type='ON_PLAY', source_card=stk.top_card, source_stack_id=stk.instance_id)
     return stk
@@ -310,6 +309,7 @@ def _sigma_zero_power_immune(engine: 'BattleEngine', owner: 'PlayerZoneState', t
         return False
     return engine._stack_effective_power(owner, target) <= 0
 register_static_hook('dm26rp3_or001', 'ZERO_POWER_IMMUNE', _sigma_zero_power_immune, workstream=WS)
+register_static_hook('dm26rp3_or001', 'LEAVE_IMMUNE', _sigma_zero_power_immune, workstream=WS)
 
 def _sigma_on_play_or_attack(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = _opp(engine, owner)
@@ -1022,7 +1022,7 @@ def _braize_on_ally_destroy(engine: 'BattleEngine', owner: 'PlayerZoneState', so
         if skip_cnt > 0:
             setattr(source_stack, '_w08_braize_skip_untap_count', skip_cnt - 1)
             return True
-        source_stack.tapped = False
+        engine._set_stack_tapped(owner, source_stack, False)
     return True
 register_trigger_handler('dm26rp1_s005', 'ON_PLAY', _braize_on_play, workstream=WS)
 register_trigger_handler('dm26rp1_s005', 'ON_ALLY_DESTROY', _braize_on_ally_destroy, workstream=WS)
@@ -1111,7 +1111,7 @@ def _on_revive_creature_from_grave(engine: 'BattleEngine', me: 'PlayerZoneState'
                 mark_once_per_turn(engine, src_stk, owner.player_id, once_key)
             if pc.meta.get('allow_evo') and (card.card_def.is_pure_evolution() or card.card_def.is_neo_creature()):
                 if _remove_from_grave(engine, owner, card):
-                    _stk, opened = engine._deploy_creature_with_neo_choice(owner, card, from_zone='GRAVE', paid_mana=False, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player)
+                    _stk, opened = engine._deploy_creature_with_neo_choice(owner, card, from_zone='GRAVE', paid_mana=False, return_phase=pc.return_phase, return_decision_player=pc.return_decision_player, return_to_deck_bottom_eot=bool(pc.meta.get('deck_bottom_at_eot', False)))
                     if opened:
                         return True
             else:
@@ -1211,7 +1211,7 @@ def _on_saturnjo_saber_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp
     engine._finish_effect_choice(pc)
     use_saber = (act.get('kind') != 'PASS' and act.get('action') != 'PASS') and int(act.get('index', 1)) == 0
     if use_saber and h_stack is not None and (h_stack in owner.battle_zone):
-        engine._destroy_stack(owner, h_stack)
+        engine._destroy_stack(owner, h_stack, by_replacement=True)
         if h_stack not in owner.battle_zone:
             engine.state.event_log.append(f"  -> セイバー：多色エレメント(看護妖精サートゥルジョー): 《{(target.top_card.name if target else '')}》のかわりに破壊された")
             return True
@@ -1570,10 +1570,10 @@ def _on_abyssgard_send_abyss(engine: 'BattleEngine', me: 'PlayerZoneState', opp:
 def _abyssgard_on_break(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if len(owner.battle_zone) >= MAX_BZ_SLOTS:
         return True
-    cands = [c for c in owner.graveyard if _is_element_card(c.card_def) and _is_abyss(c.card_def) and (c.card_def.cost <= 5)]
+    cands = [c for c in owner.graveyard if _is_element_card(c.card_def) and _is_abyss(c.card_def) and (c.card_def.cost <= 5) and (not c.card_def.is_pure_evolution() or any((s.can_be_evolved_on(c.card_def, is_creature_override=engine._is_stack_creature(owner, s)) for s in owner.battle_zone if not s.is_sealed)))]
     if not cands:
         return True
-    return _open_choice(engine, owner.player_id, 'W08_REVIVE_CREATURE_FROM_GRAVE', 'CARD', 'アビスガルド＝ジャシン帝', 'コスト5以下のアビスを1つ、自分の墓地から出してもよい（相手プレイヤー攻撃可・ターン終了時山札下）', candidates=cands, candidate_labels=[f'[蘇生] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=True, pass_label='出さない', ctx=ctx, meta={'owner_id': owner.player_id, 'attack_player_this_turn': True, 'deck_bottom_at_eot': True})
+    return _open_choice(engine, owner.player_id, 'W08_REVIVE_CREATURE_FROM_GRAVE', 'CARD', 'アビスガルド＝ジャシン帝', 'コスト5以下のアビスを1つ、自分の墓地から出してもよい（相手プレイヤー攻撃可・ターン終了時山札下）', candidates=cands, candidate_labels=[f'[蘇生] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=True, pass_label='出さない', ctx=ctx, meta={'owner_id': owner.player_id, 'attack_player_this_turn': True, 'deck_bottom_at_eot': True, 'allow_evo': True})
 
 def _capture_active_leave_ctx(engine: 'BattleEngine') -> dict[str, Any]:
     raw = getattr(engine.state, '_w07_active_leave_ctx', None) or getattr(engine.state, '_active_leave_ctx', None)
@@ -1722,7 +1722,7 @@ def _abysshel_on_self_discard(engine: 'BattleEngine', owner: 'PlayerZoneState', 
         disc_cards.extend((c for c in owner.graveyard if c.uid in uid_set))
     if not any(('ジャシン' in c.name for c in disc_cards)):
         return True
-    cands = [c for c in owner.graveyard if _is_element_card(c.card_def) and _is_abyss(c.card_def) and (c.card_def.cost <= 7)]
+    cands = [c for c in owner.graveyard if _is_element_card(c.card_def) and _is_abyss(c.card_def) and (c.card_def.cost <= 7) and (not c.card_def.is_pure_evolution() or any((s.can_be_evolved_on(c.card_def, is_creature_override=engine._is_stack_creature(owner, s)) for s in owner.battle_zone if not s.is_sealed)))]
     if not cands:
         return True
     gt = engine.state.global_turn
@@ -1730,7 +1730,7 @@ def _abysshel_on_self_discard(engine: 'BattleEngine', owner: 'PlayerZoneState', 
         return True
     if source_stack is None and owner.used_once_per_turn.get('abysshel_jashin_discard') == gt:
         return True
-    return _open_choice(engine, owner.player_id, 'W08_REVIVE_CREATURE_FROM_GRAVE', 'CARD', '深淵女帝 アビスヘル＝ナーヴィ', 'コスト7以下のアビスを1つ、自分の墓地から出してもよい（相手プレイヤー攻撃可・ターン終了時山札下）', candidates=cands, candidate_labels=[f'[蘇生] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=True, pass_label='出さない', ctx=ctx, meta={'owner_id': owner.player_id, 'attack_player_this_turn': True, 'deck_bottom_at_eot': True, 'mark_once_key': 'abysshel_jashin_discard', 'source_stack_id': source_stack.instance_id if source_stack is not None else None})
+    return _open_choice(engine, owner.player_id, 'W08_REVIVE_CREATURE_FROM_GRAVE', 'CARD', '深淵女帝 アビスヘル＝ナーヴィ', 'コスト7以下のアビスを1つ、自分の墓地から出してもよい（相手プレイヤー攻撃可・ターン終了時山札下）', candidates=cands, candidate_labels=[f'[蘇生] {c.name}（コスト{c.card_def.cost}）' for c in cands], allow_pass=True, pass_label='出さない', ctx=ctx, meta={'owner_id': owner.player_id, 'attack_player_this_turn': True, 'deck_bottom_at_eot': True, 'allow_evo': True, 'mark_once_key': 'abysshel_jashin_discard', 'source_stack_id': source_stack.instance_id if source_stack is not None else None})
 
 def _abysshel_leave_repl(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, h_stack: ElementStack | None) -> bool:
     if h_stack is None or target is not h_stack:
@@ -1755,7 +1755,7 @@ def _on_abysshel_leave_repl(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 
         if 0 <= idx < len(pc.target_instance_ids):
             other = _find_stack(owner, pc.target_instance_ids[idx])
             if other is not None and other in owner.battle_zone:
-                engine._destroy_stack(owner, other)
+                engine._destroy_stack(owner, other, by_replacement=True)
                 if other not in owner.battle_zone:
                     engine.state.event_log.append(f'  -> 深淵女帝 アビスヘル＝ナーヴィ置換: 他のアビス《{other.top_card.name}》を破壊し場にとどまる')
                     return True

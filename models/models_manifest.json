@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "source_ref": "origin/gcp-training-2026-12-11",
-  "obs_version": "v4",
+  "obs_version": "mixed",
   "round": 4,
   "models": [
     {

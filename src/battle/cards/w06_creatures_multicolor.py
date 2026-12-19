@@ -3,7 +3,7 @@ import random
 from typing import TYPE_CHECKING, Any
 from src.battle.battle_state import PendingChoice
 from src.engine.state import MAX_BZ_SLOTS
-from src.battle.cards.registry import get_trigger_handler, mark_once_per_turn, patch_spec, register_card_meta, register_choice_handler, register_replacement_hook, register_spec_override, register_static_hook, register_trigger_handler
+from src.battle.cards.registry import get_trigger_handler, mark_once_per_turn, patch_spec, register_card_meta, register_choice_handler, register_replacement_hook, register_spec_override, register_static_hook, register_trigger_handler, get_replacement_hooks
 from src.battle.effect_dsl import EffectAction
 from src.battle.effect_executor import _execute_action_list, _execute_free_card, execute_triggered_effects, get_compiled_spec
 from src.engine.models import CardDef, CardInstance, CardType, Civ, ElementStack
@@ -260,7 +260,7 @@ def _ex_life_pick_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Pl
         chosen = pc.candidates[idx]
         sh_idx = next((i for i, sc in enumerate(t_owner.shields) if sc.uid == chosen.uid), None)
         if sh_idx is not None:
-            ex_card = engine._pop_shield_card(t_owner, sh_idx, to_hand=False, allow_st=False)
+            ex_card = engine._pop_shield_card(t_owner, sh_idx, to_hand=False, allow_st=False, by_replacement=True)
             if ex_card is not None:
                 ex_card.tapped = False
                 t_owner.graveyard.append(ex_card)
@@ -281,7 +281,7 @@ def _try_ex_life_leave_replace(engine: 'BattleEngine', target_owner: 'PlayerZone
         for uid in list(extra_uids):
             idx = next((i for i, sc in enumerate(target_owner.shields) if sc.uid == uid), None)
             if idx is not None:
-                ex_card = engine._pop_shield_card(target_owner, idx, to_hand=False, allow_st=False)
+                ex_card = engine._pop_shield_card(target_owner, idx, to_hand=False, allow_st=False, by_replacement=True)
                 if ex_card is not None:
                     ex_card.tapped = False
                     target_owner.graveyard.append(ex_card)
@@ -292,7 +292,7 @@ def _try_ex_life_leave_replace(engine: 'BattleEngine', target_owner: 'PlayerZone
     if target.ex_life_shield_uid is not None:
         ex_idx = next((i for i, sc in enumerate(target_owner.shields) if sc.uid == target.ex_life_shield_uid), None)
         if ex_idx is not None:
-            ex_card = engine._pop_shield_card(target_owner, ex_idx, to_hand=False, allow_st=False)
+            ex_card = engine._pop_shield_card(target_owner, ex_idx, to_hand=False, allow_st=False, by_replacement=True)
             if ex_card is not None:
                 ex_card.tapped = False
                 target_owner.graveyard.append(ex_card)
@@ -307,9 +307,19 @@ def _move_stack_to_zone(engine: 'BattleEngine', actor: 'PlayerZoneState', target
         return False
     if is_targeted and actor.player_id != target_owner.player_id:
         engine._notify_creature_targeted_by_opp(target_owner, target)
-    if engine._has_leave_immunity(target_owner, target):
+    if engine._has_leave_immunity(target_owner, target, by_opponent=actor.player_id != target_owner.player_id):
         engine.state.event_log.append(f'  -> 離れない耐性: 《{target.top_card.name}》（{reason}無効）')
         return False
+    _prev_lctx = getattr(engine.state, '_active_leave_ctx', None)
+    _lkind = {'HAND': 'BOUNCE', 'MANA': 'MANA', 'DECK_BOTTOM': 'DECK_BOTTOM', 'SHIELD': 'SHIELD'}.get(dest, 'LEAVE')
+    setattr(engine.state, '_active_leave_ctx', {'kind': _lkind, 'to_top': False})
+    try:
+        for ev_nm in ('ON_LEAVE_REPLACE', 'ON_LEAVE'):
+            for h_st, fn in engine._iter_plugin_replacement_hooks(target_owner, ev_nm):
+                if fn(engine, target_owner, target, h_st):
+                    return False
+    finally:
+        setattr(engine.state, '_active_leave_ctx', _prev_lctx)
     if _try_ex_life_leave_replace(engine, target_owner, target, reason):
         return False
     if target.top_card.card_def.is_g_neo and target.is_evolution:
@@ -331,7 +341,7 @@ def _move_stack_to_zone(engine: 'BattleEngine', actor: 'PlayerZoneState', target
             engine._on_cards_put_to_grave(target_owner, moved)
         engine.state.event_log.append(f'  -> G-NEO耐性: 《{target.top_card.name}》は場にとどまる（{reason}）')
         return False
-    has_on_leave = engine._stack_has_dsl_trigger(target_owner, target, 'ON_LEAVE')
+    has_on_leave = engine._stack_has_dsl_trigger(target_owner, target, 'ON_LEAVE') or get_trigger_handler(target.top_card.card_id, 'ON_LEAVE') is not None
     target_owner.battle_zone.remove(target)
     target_owner.cannot_leave_until.pop(target.instance_id, None)
     all_cards = target.all_cards()
@@ -351,7 +361,13 @@ def _move_stack_to_zone(engine: 'BattleEngine', actor: 'PlayerZoneState', target
         engine._on_cards_put_to_grave(target_owner, all_cards)
     engine.state.event_log.append(f'  -> {dest}へ移動: 《{target.top_card.name}》（{reason}）')
     if has_on_leave:
-        engine._enqueue_trigger(owner_id=target_owner.player_id, trigger_type='ON_LEAVE', source_card=target.top_card, source_stack_id=None, payload={'dest': dest})
+        engine._enqueue_trigger(owner_id=target_owner.player_id, trigger_type='ON_LEAVE', source_card=target.top_card, source_stack_id=None, payload={'dest': dest, 'reason': reason})
+    for pl_oth in engine.state.players:
+        for oth_st in list(pl_oth.battle_zone):
+            if oth_st.is_sealed or oth_st is target:
+                continue
+            if engine._stack_has_dsl_trigger(pl_oth, oth_st, 'ON_OTHER_LEAVE') or get_trigger_handler(oth_st.top_card.card_id, 'ON_OTHER_LEAVE') is not None:
+                engine._enqueue_trigger(owner_id=pl_oth.player_id, trigger_type='ON_OTHER_LEAVE', source_card=oth_st.top_card, source_stack_id=oth_st.instance_id, payload={'left_stack_id': target.instance_id, 'dest': dest, 'reason': reason})
     return True
 
 def _make_dispector_sasageru_hook(amount: int, *, require_oni_time: bool=False):
@@ -360,6 +376,8 @@ def _make_dispector_sasageru_hook(amount: int, *, require_oni_time: bool=False):
         if h_stack is None or player.player_id != h_owner.player_id:
             return (cost, req_civs)
         if card.card_def.card_type != CardType.CREATURE or not _is_race(card.card_def, 'ディスペクター'):
+            return (cost, req_civs)
+        if getattr(card, '_skip_sasageru_destroy', False) or 'SASAGERU' in (getattr(card, '_decline_opt_cost_ids', set()) or set()):
             return (cost, req_civs)
         if require_oni_time:
             opp = _opp(engine, h_owner)
@@ -382,6 +400,10 @@ def _make_sasageru_consume_handler(*, require_oni_time: bool=False):
         played_st = owner.find_stack(played_sid) if played_sid is not None else None
         if played_st is None or played_st is source_stack:
             return True
+        if ctx.get('is_summon') is False or ctx.get('paid_mana') is False:
+            return True
+        if getattr(played_st, '_skip_sasageru_destroy', False) or 'SASAGERU' in (getattr(played_st, '_decline_opt_cost_ids', set()) or set()):
+            return True
         if played_st.top_card.card_def.card_type == CardType.CREATURE and _is_race(played_st.top_card.card_def, 'ディスペクター'):
             engine._destroy_stack(owner, source_stack)
         return True
@@ -398,7 +420,7 @@ def _make_escape_hook(card_id: str, card_name: str):
         if engine.state.phase != 'EFFECT_CHOICE':
             _open_choice(engine, owner.player_id, f'W06_ESCAPE_{card_id}', 'CARD', card_name, 'エスケープ：破壊のかわりに手札に加える自分のシールドを1つ選ぶ（スキップで破壊）', candidates=list(owner.shields), allow_pass=True, pass_label='破壊を受け入れる', meta={'stack_id': stack.instance_id})
             return True
-        sh = engine._pop_shield_card(owner, 0, to_hand=True, allow_st=False)
+        sh = engine._pop_shield_card(owner, 0, to_hand=True, allow_st=False, by_replacement=True)
         if sh is not None:
             engine.state.event_log.append(f'  -> エスケープ: 《{card_name}》は破壊のかわりにシールドを1つ手札へ')
             return True
@@ -419,7 +441,7 @@ def _make_escape_hook(card_id: str, card_name: str):
             chosen = pc.candidates[idx]
             sh_idx = next((i for i, sc in enumerate(me.shields) if sc.uid == chosen.uid), None)
             if sh_idx is not None:
-                engine._pop_shield_card(me, sh_idx, to_hand=True, allow_st=False)
+                engine._pop_shield_card(me, sh_idx, to_hand=True, allow_st=False, by_replacement=True)
                 engine.state.event_log.append(f'  -> エスケープ: 《{card_name}》は破壊のかわりにシールドを1つ手札へ')
         engine._finish_effect_choice(pc)
         return True
@@ -513,7 +535,7 @@ def _check_cant_atk_blk(engine: 'BattleEngine', target: ElementStack) -> bool:
         return True
     del store[target.instance_id]
     return False
-register_spec_override('dm26rp3_s007', lambda cd, sp: patch_spec(sp, ex_life=True, blocker=True, breakers=3, grant_shield_st=True, actions=()), workstream=WS)
+register_spec_override('dm26rp3_s007', lambda cd, sp: patch_spec(sp, ex_life=True, blocker=True, breakers=3, grant_shield_st=False, actions=()), workstream=WS)
 
 def _s007_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if source_stack is None:
@@ -587,7 +609,26 @@ def _s007_eot_draw_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'P
     engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm26rp3_s007', 'ON_PLAY', _s007_on_play, workstream=WS)
+
+def _s007_on_leave_replace(engine: 'BattleEngine', owner: 'PlayerZoneState', stack: ElementStack, h_stack: ElementStack) -> bool:
+    if stack is not h_stack:
+        return False
+    return _try_ex_life_leave_replace(engine, owner, stack, '離脱')
+
+def _s007_cond_st(engine: 'BattleEngine', owner: 'PlayerZoneState', card: CardInstance, holder_owner: 'PlayerZoneState', holder_stack: ElementStack | None) -> bool:
+    if owner.player_id != holder_owner.player_id:
+        return False
+    for s in owner.battle_zone:
+        if s.is_sealed:
+            continue
+        if s.ex_life_shield_uid == card.uid:
+            return True
+        if card.uid in (getattr(s, '_w06_extra_ex_life_uids', None) or ()):
+            return True
+    return False
 register_replacement_hook('dm26rp3_s007', 'ON_DESTROY', _s007_on_destroy_replace, workstream=WS)
+register_replacement_hook('dm26rp3_s007', 'ON_LEAVE', _s007_on_leave_replace, workstream=WS)
+register_static_hook('dm26rp3_s007', 'CONDITIONAL_SHIELD_TRIGGER', _s007_cond_st, workstream=WS)
 register_trigger_handler('dm26rp3_s007', 'ON_TAP', _s007_on_tap, workstream=WS)
 register_trigger_handler('dm26rp3_s007', 'ON_TURN_END', _s007_on_turn_end, workstream=WS)
 register_choice_handler('W06_S007_TAP_BREAK', _s007_tap_break_choice)
@@ -1375,7 +1416,7 @@ register_spec_override('dm26rp3_048', lambda cd, sp: patch_spec(sp, ex_life=True
 def _048_abarechain(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if getattr(owner, 'attacks_declared_this_turn', 1) > 1:
         return True
-    if not mark_once_per_turn(engine, None, owner.player_id, 'w06_abarechain_first_atk'):
+    if not mark_once_per_turn(engine, source_stack, owner.player_id, 'w06_abarechain_first_atk'):
         return True
     if ctx.get('allow_interactive'):
         if owner.deck:
@@ -1785,6 +1826,8 @@ def _pucho_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card
     return True
 
 def _pucho_on_attack_end(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if source_stack is None:
+        return True
     looked = [owner.deck.pop(0) for _ in range(min(3, len(owner.deck)))]
     if not looked:
         return True
@@ -2113,6 +2156,8 @@ def _katsuking_mana_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: '
     return True
 
 def _katsuking_on_attack_end(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if source_stack is None:
+        return True
     revealed = [owner.deck.pop(0) for _ in range(min(3, len(owner.deck)))]
     if not revealed:
         return True
@@ -2194,7 +2239,6 @@ def _nike_freeze_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Pla
     return True
 register_trigger_handler('dm26rp2_048', 'ON_PLAY', _nike_freeze, workstream=WS)
 register_trigger_handler('dm26rp2_048', 'ON_LEAVE', _nike_freeze, workstream=WS)
-register_trigger_handler('dm26rp2_048', 'ON_DESTROY', _nike_freeze, workstream=WS)
 register_choice_handler('W06_NIKE_FREEZE', _nike_freeze_choice)
 register_spec_override('dm26rp2_050', lambda cd, sp: patch_spec(sp, blocker=True, powered_breaker=True, actions=()), workstream=WS)
 
@@ -2206,6 +2250,7 @@ def _robby_other_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_
     return True
 register_trigger_handler('dm26rp2_050', 'ON_OTHER_LEAVE', _robby_other_leave, workstream=WS)
 register_trigger_handler('dm26rp2_050', 'ON_ALLY_DESTROY', _robby_other_leave, workstream=WS)
+register_trigger_handler('dm26rp2_050', 'ON_OPP_DESTROY', _robby_other_leave, workstream=WS)
 register_spec_override('dm26rp2_051', lambda cd, sp: patch_spec(sp, breakers=2, actions=()), workstream=WS)
 
 def _voltron_on_turn_end(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -2237,9 +2282,6 @@ def _dogiragon_gyaku_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', s
     until_turn = owner.turn_count + 1
     setattr(owner, '_w06_dogiragon_cant_lose_until', until_turn)
     setattr(owner, '_w06_dogiragon_leave_immune_until', until_turn)
-    for s in owner.battle_zone:
-        if _is_creature_stack(engine, owner, s):
-            owner.cannot_leave_until[s.instance_id] = max(owner.cannot_leave_until.get(s.instance_id, 0), until_turn)
     engine.state.event_log.append(f'  -> 極限ファイナル革命: 《烈しき切札 ドギラゴン逆》次の自ターン初めまで敗北不可＆自軍クリーチャー離れない')
     return True
 
@@ -2249,12 +2291,6 @@ def _dogiragon_on_lose(engine: 'BattleEngine', loser: 'PlayerZoneState', h_stack
         engine.state.event_log.append(f'  -> 極限ファイナル革命: {loser.name}はゲームに負けない')
         return True
     return False
-
-def _dogiragon_leave_immune(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, h_owner: 'PlayerZoneState', h_stack: ElementStack) -> bool:
-    if owner.player_id != h_owner.player_id:
-        return False
-    until_turn = getattr(owner, '_w06_dogiragon_leave_immune_until', -1)
-    return owner.turn_count < until_turn and _is_creature_stack(engine, owner, target)
 
 def _dogiragon_open_deploy_pick(engine: 'BattleEngine', owner: 'PlayerZoneState', remaining_slots: int, remaining_cost: int, ctx: dict[str, Any]) -> bool:
     if remaining_slots <= 0 or remaining_cost <= 0:
@@ -2327,7 +2363,6 @@ def _dogiragon_deploy_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp:
 register_trigger_handler('dm26rp2_dm001', 'ON_PLAY', _dogiragon_gyaku_on_play, workstream=WS)
 register_trigger_handler('dm26rp2_dm001', 'ON_TURN_END', _dogiragon_on_turn_end, workstream=WS)
 register_replacement_hook('dm26rp2_dm001', 'ON_LOSE', _dogiragon_on_lose, workstream=WS)
-register_static_hook('dm26rp2_dm001', 'LEAVE_IMMUNE', _dogiragon_leave_immune, workstream=WS)
 
 def _dogiragon_opt_ramp_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
     if int(act.get('index', 0)) == 0:
@@ -2634,7 +2669,6 @@ def _shinkaku_copy_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'P
     return True
 register_trigger_handler('dm25rp3_007', 'ON_PLAY', _shinkaku_on_play, workstream=WS)
 register_trigger_handler('dm25rp3_007', 'ON_LEAVE', _shinkaku_on_leave, workstream=WS)
-register_trigger_handler('dm25rp3_007', 'ON_DESTROY', _shinkaku_on_leave, workstream=WS)
 register_choice_handler('W06_SHINKAKU_DEST', _shinkaku_dest_choice)
 register_choice_handler('W06_SHINKAKU_COPY', _shinkaku_copy_choice)
 register_spec_override('dm25rp3_023', lambda cd, sp: patch_spec(sp, shield_trigger=True, actions=()), workstream=WS)
@@ -2959,7 +2993,6 @@ def _ouke_opt_draw_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'P
     return True
 register_trigger_handler('dm25rp1_048', 'ON_PLAY', _ouke_on_play, workstream=WS)
 register_trigger_handler('dm25rp1_048', 'ON_LEAVE', _ouke_on_leave, workstream=WS)
-register_trigger_handler('dm25rp1_048', 'ON_DESTROY', _ouke_on_leave, workstream=WS)
 register_choice_handler('W06_OUKE_MINUS', _ouke_minus_choice)
 register_choice_handler('W06_OUKE_OPT_DRAW', _ouke_opt_draw_choice)
 register_spec_override('dm25rp1_049', lambda cd, sp: patch_spec(sp, shield_trigger=True, blocker=True, actions=()), workstream=WS)
@@ -3263,6 +3296,7 @@ def _garawald_battle_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 
 register_static_hook('dm26rp4_s009', 'COST_MOD', _garawald_cost_mod, workstream=WS)
 register_trigger_handler('dm26rp4_s009', 'ON_OTHER_LEAVE', _garawald_other_leave, workstream=WS)
 register_trigger_handler('dm26rp4_s009', 'ON_ALLY_DESTROY', _garawald_other_leave, workstream=WS)
+register_trigger_handler('dm26rp4_s009', 'ON_OPP_DESTROY', _garawald_other_leave, workstream=WS)
 register_trigger_handler('dm26rp4_s009', 'ON_ATTACK', _garawald_on_attack, workstream=WS)
 register_choice_handler('W06_GARA_OPP_DISC', _garawald_opp_disc_choice)
 register_choice_handler('W06_GARA_OPT_DRAW', _garawald_opt_draw_choice)
@@ -3421,7 +3455,8 @@ def _yonk_cc_break_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'P
         if 0 <= idx < len(pc.candidates):
             src = me.find_stack(pc.meta.get('source_stack_id')) if pc.meta.get('source_stack_id') else None
             engine._execute_break_shields_by_uids(me, opp, [pc.candidates[idx].uid], attacker=src)
-    engine._finish_effect_choice(pc)
+    if engine.state.pending_choice is pc:
+        engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm26rp4_007', 'ON_PLAY', _yonk_mode, workstream=WS)
 register_trigger_handler('dm26rp4_007', 'ON_ATTACK', _yonk_mode, workstream=WS)
@@ -3485,7 +3520,7 @@ register_spec_override('dm26rp4_020', lambda cd, sp: patch_spec(sp, blocker=True
 
 def _enyasu_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo_target: Any, cost: int, req_civs: Civ, h_owner: 'PlayerZoneState', h_stack: ElementStack | None) -> tuple[int, Civ]:
     if h_stack is None and card.card_def.card_id == 'dm26rp4_020':
-        if not engine._can_pay_mana(player, cost, req_civs) and engine._can_pay_mana(player, 4, Civ.LIGHT):
+        if engine._can_pay_mana(player, 4, Civ.LIGHT) and (4 < cost or not engine._can_pay_mana(player, cost, req_civs)):
             return (4, Civ.LIGHT)
     return (cost, req_civs)
 

@@ -79,6 +79,7 @@ class PlayerZoneState:
     return_to_deck_bottom_eot_ids: list[int] = field(default_factory=list)
     abyss_zone: list[CardInstance] = field(default_factory=list)
     creatures_played_this_turn: int = 0
+    non_creatures_played_this_turn: int = 0
     spells_cast_this_turn: int = 0
     turbo_rush_active: bool = False
     broke_shield_this_turn: bool = False

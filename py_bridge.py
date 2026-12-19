@@ -463,6 +463,18 @@ def list_loaded_ppo_models_json() -> str:
         info['model_id'] = mid
         items.append(info)
     return json.dumps(items, ensure_ascii=False)
+_OBS_VERSION_RANK: dict[str, int] = {'v5': 50, 'v4b': 45, 'v4': 40, 'v3': 30, 'v3_ext': 25, 'v2': 20, 'v1': 10, 'legacy_288': 5}
+
+def _agent_obs_rank(agent: Any) -> int:
+    ver = str(getattr(agent, 'obs_version', '') or '')
+    if not ver and hasattr(agent, 'meta') and isinstance(agent.meta, dict):
+        ver = str(agent.meta.get('obs_version', '') or '')
+    if not ver and hasattr(agent, 'info'):
+        try:
+            ver = str((agent.info() or {}).get('obs_version', '') or '')
+        except Exception:
+            ver = ''
+    return _OBS_VERSION_RANK.get(ver, 0)
 
 def _resolve_ppo_agent(model_id: str) -> tuple[str | None, Any | None]:
     if model_id and model_id != 'auto' and (model_id in _PPO_AGENTS):
@@ -470,11 +482,14 @@ def _resolve_ppo_agent(model_id: str) -> tuple[str | None, Any | None]:
     if _ENGINE is not None:
         dp = int(_ENGINE.state.decision_player)
         deck_id = str(_ENGINE.state.players[dp].deck_id or '')
-        if deck_id and deck_id in _PPO_AGENTS:
-            return (deck_id, _PPO_AGENTS[deck_id])
+        if deck_id:
+            matched = [(mid, ag) for mid, ag in _PPO_AGENTS.items() if mid == deck_id or mid.startswith(f'{deck_id}_') or str((getattr(ag, 'meta', None) or {}).get('deck_id') or '') == deck_id]
+            if matched:
+                best_mid, best_ag = max(matched, key=lambda item: _agent_obs_rank(item[1]))
+                return (best_mid, best_ag)
     if _PPO_AGENTS:
-        first_key = next(iter(_PPO_AGENTS))
-        return (first_key, _PPO_AGENTS[first_key])
+        best_mid, best_ag = max(_PPO_AGENTS.items(), key=lambda item: _agent_obs_rank(item[1]))
+        return (best_mid, best_ag)
     return (None, None)
 
 def _safe_finite_float(val: Any, default: float=0.0) -> float:

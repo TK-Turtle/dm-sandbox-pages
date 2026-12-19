@@ -352,9 +352,14 @@ class ElementStack:
         return bool(self.top_card.card_def.has_sa or self.temp_sa_turn == current_turn)
 
     def evolve_with(self, new_top: CardInstance) -> None:
+        if self.original_card_def is not None:
+            self.top_card = CardInstance(uid=self.top_card.uid, card_def=self.original_card_def, tapped=self.top_card.tapped)
+            self.original_card_def = None
+            self.memotta_linked_shield_uid = None
+            self.granted_blocker = False
+            self.granted_untap_eot = False
         self.under_cards.insert(0, self.top_card)
         self.top_card = new_top
-        self.original_card_def = None
         self.last_card_count_snapshot = self.total_cards
 
     def add_under_cards(self, cards: list[CardInstance]) -> None:

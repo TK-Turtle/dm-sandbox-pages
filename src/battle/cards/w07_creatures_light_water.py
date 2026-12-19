@@ -209,7 +209,7 @@ def _ch_w07_opt_saber_repl(engine: 'BattleEngine', me: 'PlayerZoneState', opp: '
     if use_saber and hook_st is not None and (hook_st in me.battle_zone):
         t_name = target.top_card.name if target is not None else '対象'
         engine.state.event_log.append(f"  -> {pc.meta.get('saber_label', 'セイバー')}: 《{hook_st.top_card.name}》が《{t_name}》のかわりに破壊される")
-        engine._destroy_stack(me, hook_st)
+        engine._destroy_stack(me, hook_st, by_replacement=True)
         return True
     _reapply_leave_after_pass(engine, me, pc.meta)
     return True
@@ -300,9 +300,10 @@ def _try_leave_replacement(engine: 'BattleEngine', owner: 'PlayerZoneState', tar
     prev = getattr(engine.state, '_w07_active_leave_ctx', None)
     setattr(engine.state, '_w07_active_leave_ctx', leave_ctx)
     try:
-        for hs, fn in engine._iter_plugin_replacement_hooks(owner, 'ON_LEAVE'):
-            if fn(engine, owner, target, hs):
-                return True
+        for _ev_nm in ('ON_LEAVE_REPLACE', 'ON_LEAVE'):
+            for hs, fn in engine._iter_plugin_replacement_hooks(owner, _ev_nm):
+                if fn(engine, owner, target, hs):
+                    return True
         return False
     finally:
         setattr(engine.state, '_w07_active_leave_ctx', prev)
@@ -740,6 +741,8 @@ def _on_play_shimp2(engine: 'BattleEngine', owner: 'PlayerZoneState', source_car
     return True
 
 def _on_leave_shimp2(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if ctx.get('trigger') == 'ON_LEAVE' and ctx.get('reason') == 'DESTROY':
+        return True
     cands = [s for s in owner.battle_zone if _is_creature_stack(engine, owner, s)]
     if not cands:
         return True
@@ -809,7 +812,6 @@ def _on_ally_play_sasageru_2(engine: 'BattleEngine', owner: 'PlayerZoneState', s
 register_spec_override('dm26rp3_029', _spec_shimp2, workstream=WS)
 register_trigger_handler('dm26rp3_029', 'ON_PLAY', _on_play_shimp2, workstream=WS)
 register_trigger_handler('dm26rp3_029', 'ON_LEAVE', _on_leave_shimp2, workstream=WS)
-register_trigger_handler('dm26rp3_029', 'ON_DESTROY', _on_leave_shimp2, workstream=WS)
 register_static_hook('dm26rp3_029', 'CAN_BLOCK', _w07_temp_blocker_static, workstream=WS)
 register_static_hook('dm26rp3_029', 'COST_MOD', _cost_mod_sasageru_2, workstream=WS)
 register_trigger_handler('dm26rp3_029', 'ON_ALLY_PLAY', _on_ally_play_sasageru_2, workstream=WS)
@@ -1121,6 +1123,8 @@ register_choice_handler('W07_GUGUPPY_TARGET', _ch_guguppy_target)
 register_choice_handler('W07_GUGUPPY_TOP_OR_BOT', _ch_guguppy_top_or_bot)
 
 def _open_single_cant_attack_or_block(engine: 'BattleEngine', owner: 'PlayerZoneState', source_name: str, ctx: dict[str, Any]) -> bool:
+    if ctx.get('trigger') == 'ON_LEAVE' and ctx.get('reason') == 'DESTROY':
+        return True
     opp = _opp(engine, owner)
     cands = _targetable_opp_creatures(engine, opp)
     if not cands:
@@ -1212,6 +1216,8 @@ def _ch_qed_pick(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZone
     return True
 
 def _on_leave_qed(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if ctx.get('trigger') == 'ON_LEAVE' and ctx.get('reason') == 'DESTROY':
+        return True
     cands: list[CardInstance] = []
     use_spell_flags: list[bool] = []
     for c in owner.hand:
@@ -1246,7 +1252,6 @@ def _ch_qed_leave_exec(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Play
 register_spec_override('dm26rp2_s003', lambda cd, sp: patch_spec(sp, blocker=True, just_diver=True, breakers=2, actions=()), workstream=WS)
 register_trigger_handler('dm26rp2_s003', 'ON_PLAY', _on_play_qed, workstream=WS)
 register_trigger_handler('dm26rp2_s003', 'ON_LEAVE', _on_leave_qed, workstream=WS)
-register_trigger_handler('dm26rp2_s003', 'ON_DESTROY', _on_leave_qed, workstream=WS)
 register_choice_handler('W07_QED_PICK', _ch_qed_pick)
 register_choice_handler('W07_QED_LEAVE_EXEC', _ch_qed_leave_exec)
 
@@ -1613,6 +1618,8 @@ register_spec_override('dm26rp2_056', lambda cd, sp: patch_spec(sp, blocker=True
 register_static_hook('dm26rp2_056', 'CAN_ATTACK', _can_attack_rhapsody, workstream=WS)
 
 def _on_play_or_leave_variasky(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if ctx.get('trigger') == 'ON_LEAVE' and ctx.get('reason') == 'DESTROY':
+        return True
     opp = _opp(engine, owner)
     cands = _targetable_opp_creatures(engine, opp)
     if not cands:
@@ -1630,7 +1637,6 @@ def _ch_opt_bounce_opp(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Play
 register_spec_override('dm26rp2_058', lambda cd, sp: patch_spec(sp, blocker=True, actions=()), workstream=WS)
 register_trigger_handler('dm26rp2_058', 'ON_PLAY', _on_play_or_leave_variasky, workstream=WS)
 register_trigger_handler('dm26rp2_058', 'ON_LEAVE', _on_play_or_leave_variasky, workstream=WS)
-register_trigger_handler('dm26rp2_058', 'ON_DESTROY', _on_play_or_leave_variasky, workstream=WS)
 register_choice_handler('W07_OPT_BOUNCE_OPP', _ch_opt_bounce_opp)
 
 def _on_draw_pepper(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -1668,7 +1674,7 @@ register_trigger_handler('dm26rp2_061', 'ON_CAST_SPELL', _on_cast_spell_hook, wo
 def _on_play_invincible_galaxy(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if source_stack is None or not owner.shields:
         return True
-    sf_map = getattr(engine.state, '_w07_shield_force_map', None)
+    sf_map = getattr(engine.state, '_w07_shield_force_uid', None)
     if sf_map and sf_map.get(source_stack.instance_id) is not None:
         return True
     return _open_choice(engine, owner.player_id, 'W07_GALAXY_SF', 'CARD', '叡智のW インビンシブル・ギャラクシー', 'シールド・フォース：紐づける自分のシールドを1つ選んでもよい', candidates=list(owner.shields), candidate_labels=[f'シールド #{i + 1}' for i in range(len(owner.shields))], allow_pass=True, pass_label='選ばない', ctx=ctx, meta={'stack_iid': source_stack.instance_id})
@@ -1961,6 +1967,8 @@ def _on_play_dawn_of_light(engine: 'BattleEngine', owner: 'PlayerZoneState', sou
     return True
 
 def _on_leave_dawn_of_light(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if ctx.get('trigger') == 'ON_LEAVE' and ctx.get('reason') == 'DESTROY':
+        return True
     opp = _opp(engine, owner)
     cands = _targetable_opp_creatures(engine, opp)
     if not cands:
@@ -1978,7 +1986,6 @@ def _ch_dawn_shieldize(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Play
 register_spec_override('dm25rp3_030', lambda cd, sp: patch_spec(sp, blocker=True, actions=()), workstream=WS)
 register_trigger_handler('dm25rp3_030', 'ON_PLAY', _on_play_dawn_of_light, workstream=WS)
 register_trigger_handler('dm25rp3_030', 'ON_LEAVE', _on_leave_dawn_of_light, workstream=WS)
-register_trigger_handler('dm25rp3_030', 'ON_DESTROY', _on_leave_dawn_of_light, workstream=WS)
 register_choice_handler('W07_DAWN_SHIELDIZE', _ch_dawn_shieldize)
 
 def _on_play_or_atk_taifun(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -2041,6 +2048,8 @@ register_spec_override('dm25rp2_055', lambda cd, sp: patch_spec(sp, escape=False
 register_replacement_hook('dm25rp2_055', 'ON_DESTROY', _repl_escape_kyoui, workstream=WS)
 
 def _on_bz_to_grave_afex(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if ctx.get('trigger') == 'ON_LEAVE' and ctx.get('reason') == 'DESTROY':
+        return True
     if source_card is None or source_card not in owner.graveyard or (not owner.deck):
         return True
     return _open_choice(engine, owner.player_id, 'W07_AFEX_SHIELD', 'MODE', 'A・フェックス', '自分の山札の上から1枚をシールド化しますか？', candidate_labels=['シールド化する', 'しない'], allow_pass=False, ctx=ctx)
@@ -2052,13 +2061,14 @@ def _ch_afex_shield(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZ
     engine._finish_effect_choice(pc)
     return True
 register_spec_override('dm25rp2_056', lambda cd, sp: patch_spec(sp, blocker=True, actions=()), workstream=WS)
-register_trigger_handler('dm25rp2_056', 'ON_DESTROY', _on_bz_to_grave_afex, workstream=WS)
 register_trigger_handler('dm25rp2_056', 'ON_LEAVE', _on_bz_to_grave_afex, workstream=WS)
 register_trigger_handler('dm25rp2_056', 'ON_BZ_TO_GRAVE', _on_bz_to_grave_afex, workstream=WS)
 register_trigger_handler('dm25rp2_056', 'ON_UNDER_LEAVE', _on_bz_to_grave_afex, workstream=WS)
 register_choice_handler('W07_AFEX_SHIELD', _ch_afex_shield)
 
 def _on_bz_to_grave_haguruma(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if ctx.get('trigger') == 'ON_LEAVE' and ctx.get('reason') == 'DESTROY':
+        return True
     if source_card is None or source_card not in owner.graveyard:
         return True
     opp = _opp(engine, owner)
@@ -2067,7 +2077,6 @@ def _on_bz_to_grave_haguruma(engine: 'BattleEngine', owner: 'PlayerZoneState', s
         return True
     return _open_choice(engine, owner.player_id, 'W07_OPT_BOUNCE_OPP', 'STACK', '～戦え！歯車のために～', '持ち主の手札に戻す相手のクリーチャーを1体選んでもよい', candidates=[s.top_card for s in cands], target_instance_ids=[s.instance_id for s in cands], candidate_labels=[f'{s.top_card.name}' for s in cands], allow_pass=True, pass_label='戻さない', ctx=ctx)
 register_spec_override('dm25rp2_060', lambda cd, sp: patch_spec(sp, blocker=True, actions=()), workstream=WS)
-register_trigger_handler('dm25rp2_060', 'ON_DESTROY', _on_bz_to_grave_haguruma, workstream=WS)
 register_trigger_handler('dm25rp2_060', 'ON_LEAVE', _on_bz_to_grave_haguruma, workstream=WS)
 register_trigger_handler('dm25rp2_060', 'ON_BZ_TO_GRAVE', _on_bz_to_grave_haguruma, workstream=WS)
 register_trigger_handler('dm25rp2_060', 'ON_UNDER_LEAVE', _on_bz_to_grave_haguruma, workstream=WS)
@@ -2379,7 +2388,10 @@ def _on_exec_st_yonk(engine: 'BattleEngine', owner: 'PlayerZoneState', source_ca
         return True
     exec_card: CardInstance | None = ctx.get('executed_card')
     if exec_card is None and ctx.get('spell_uid') is not None:
-        exec_card = _find_card_by_uid_in_player(owner, int(ctx['spell_uid']))
+        suid = int(ctx['spell_uid'])
+        exec_card = next((c for c in engine.state.resolving_zone if c.uid == suid), None)
+        if exec_card is None:
+            exec_card = _find_card_by_uid_in_player(owner, suid)
     if exec_card is None and ctx.get('played_stack_id') is not None:
         pst = _find_stack_by_id(owner, int(ctx['played_stack_id']))
         if pst is not None:
@@ -2394,7 +2406,6 @@ def _on_exec_st_yonk(engine: 'BattleEngine', owner: 'PlayerZoneState', source_ca
 register_spec_override('dm26rp4_002', lambda cd, sp: patch_spec(sp, blocker=True, breakers=2, actions=()), workstream=WS)
 register_trigger_handler('dm26rp4_002', 'ON_PLAY', _on_play_or_atk_yonk, workstream=WS)
 register_trigger_handler('dm26rp4_002', 'ON_ATTACK', _on_play_or_atk_yonk, workstream=WS)
-register_trigger_handler('dm26rp4_002', 'ON_PLAY_ST_CARD', _on_exec_st_yonk, workstream=WS)
 register_trigger_handler('dm26rp4_002', 'ON_CAST_SPELL', _on_exec_st_yonk, workstream=WS)
 register_trigger_handler('dm26rp4_002', 'ON_ALLY_PLAY', _on_exec_st_yonk, workstream=WS)
 register_choice_handler('W07_YONK_LOOK_OPT', _ch_yonk_look_opt)
@@ -2491,6 +2502,7 @@ def _can_attack_laura_arde(engine: 'BattleEngine', player: 'PlayerZoneState', s:
         return None
     if s.entered_global_turn == engine.state.global_turn and s.instance_id in player.return_to_deck_bottom_eot_ids:
         _state_map(engine, '_w07_night_rush_player_only')[s.instance_id] = engine.state.global_turn
+        s.player_only_attack_turn = player.turn_count
         return True
     return None
 register_spec_override('dm26rp4_055', lambda cd, sp: patch_spec(sp, blocker=True, night_rush_cost=2, night_rush_civs=Civ.LIGHT | Civ.DARKNESS, can_attack_player_on_enter=False, actions=()), workstream=WS)

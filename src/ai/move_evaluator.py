@@ -182,12 +182,13 @@ def evaluate_legal_moves_1ply(engine: BattleEngine, model: Any, *, top_k: int | 
         sim.step(key)
         sim_st = sim.state
         if sim_st.phase == 'GAME_OVER':
+            from src.battle.contracts import WinReason, is_ex_win
             if sim_st.winner == my_pid:
-                q_val = 1.05 if sim_st.win_reason == 'EX_WIN' else 1.0
+                q_val = 1.05 if is_ex_win(sim_st.win_reason) else 1.0
             elif sim_st.winner is None:
                 q_val = 0.0
             else:
-                q_val = -1.05 if sim_st.win_reason == 'DECK_OUT' else -1.0
+                q_val = -1.05 if sim_st.win_reason == WinReason.DECK_OUT else -1.0
             is_term = True
             v_src = 'terminal'
         else:

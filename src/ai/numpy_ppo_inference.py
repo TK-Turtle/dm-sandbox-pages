@@ -148,7 +148,7 @@ class NumpyMaskablePPOAgent:
             return OBS_VERSION_V1
         if obs_dim == LEGACY_288_OBS_DIM:
             return OBS_VERSION_LEGACY_288
-        return OBS_VERSION_V1
+        raise ValueError(f'Unsupported PPO observation dimension: {obs_dim}')
 
     def _get_tie_breaker(self) -> Any:
         if self._tie_breaker is None:

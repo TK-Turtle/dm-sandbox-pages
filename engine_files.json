@@ -8,6 +8,7 @@
   "src/engine/card_registry.py",
   "src/engine/engine.py",
   "src/battle/__init__.py",
+  "src/battle/contracts.py",
   "src/battle/battle_state.py",
   "src/battle/effect_dsl.py",
   "src/battle/effect_executor.py",

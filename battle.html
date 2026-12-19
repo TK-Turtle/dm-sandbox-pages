@@ -19,7 +19,9 @@
   }
 })();
 </script>
-<script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script>
+<script>
+window.__PYODIDE_URL__ = "https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js";
+</script>
 <style>  :root {
     --bg: #0c0f17;
     --panel: #121722;
@@ -979,6 +981,33 @@
     .dm-body { grid-template-columns: 1fr; }
     .choice-cards-grid { grid-template-columns: 1fr; }
   }
+  .engine-bar {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 8px;
+    background: #0d1422;
+    border-bottom: 1px solid var(--border);
+    flex: 0 0 auto;
+  }
+  .engine-bar label {
+    font-size: 10.5px; color: var(--muted); white-space: nowrap; font-weight: 700;
+  }
+  .engine-bar select {
+    flex: 1; min-width: 0; font-size: 11px; padding: 3px 6px;
+    background: #172033; color: #e2e8f0; border: 1px solid #334155; border-radius: 5px;
+  }
+  .engine-badge {
+    font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 999px;
+    white-space: nowrap; border: 1px solid #334155; background: #1e293b; color: #cbd5e1;
+  }
+  .engine-badge.rust {
+    background: rgba(16, 185, 129, 0.16); border-color: #10b981; color: #6ee7b7;
+  }
+  .engine-badge.fallback {
+    background: rgba(245, 158, 11, 0.18); border-color: #f59e0b; color: #fde68a;
+  }
+  .engine-badge.pyodide {
+    background: rgba(59, 130, 246, 0.18); border-color: #3b82f6; color: #93c5fd;
+  }
   .portal-nav-bar {
     display: flex; gap: 6px; align-items: center;
     padding: 5px 6px; border-radius: 7px;
@@ -1153,9 +1182,9 @@
 <body>
 <div id="loading-overlay">
   <div style="font-size:17px; font-weight:900; color:#93c5fd;">DM 2ブロック 1人2役サンドボックス</div>
-  <div id="loading-msg" style="color:var(--muted); font-size:12.5px;">Pyodide (ブラウザ内 Python) を初期化しています...</div>
+  <div id="loading-msg" style="color:var(--muted); font-size:12.5px;">Rust (WASM) エンジンを初期化しています...</div>
   <div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div>
-  <div style="font-size:11px; color:#64748b;">初回のみ数秒かかります（実エンジン BattleEngine + 659枚データをブラウザ内で実行）</div>
+  <div style="font-size:11px; color:#64748b;">Rust (WASM) 高速エンジンで起動します（未配置時は Python / Pyodide へ自動フォールバック）</div>
 </div>
 <div id="graveModal" class="modal-overlay">
   <div class="modal-card xl">
@@ -1332,6 +1361,14 @@
       <a id="nav-back-top" href="./index.html" class="portal-nav-link">🏠 トップへ戻る</a>
       <a id="nav-card-inspector" href="./card_inspector.html" class="portal-nav-link">🃏 デッキメーカー</a>
     </nav>
+    <div class="engine-bar" aria-label="対戦エンジン切替">
+      <label for="engine-select">エンジン:</label>
+      <select id="engine-select">
+        <option value="rust" selected>⚡ Rust (WASM)</option>
+        <option value="pyodide">🐍 Python (Pyodide)</option>
+      </select>
+      <span id="engine-badge" class="engine-badge">初期化中</span>
+    </div>
     <div class="card-viewer" id="cardViewer">
       <div class="cv-header" id="cvHeader">
         <span class="cv-cost" id="cvCost">-</span>
@@ -1608,6 +1645,17 @@
 </div>
 <script>
 "use strict";
+function formatWinReasonLabel(raw, fallback = "") {
+  const r = raw || "";
+  if (r === "EX_WIN" || r === "ExtraWin" || r === "GOLGY_EXWIN") return "エクストラウィン";
+  if (r === "DECK_OUT" || r === "DeckOut" || r === "LO") return "山札切れ";
+  if (r === "DIRECT_ATTACK" || r === "DirectAttack") return "ダイレクトアタック";
+  if (r === "LOSE_DECLINED" || r === "LoseDeclined") return "敗北置換拒否";
+  if (r === "CONCEDE" || r === "Concede") return "投了";
+  if (r === "Truncated" || r === "TRUNCATED") return "打ち切り";
+  if (r === "TIMEOUT" || r === "DRAW_TIMEOUT" || r === "TurnLimit" || r === "TURN_LIMIT") return "ターン上限";
+  return r || fallback;
+}
 const ENGINE_FILES = [
   "py_bridge.py",
   "src/__init__.py",
@@ -1618,6 +1666,7 @@ const ENGINE_FILES = [
   "src/engine/card_registry.py",
   "src/engine/engine.py",
   "src/battle/__init__.py",
+  "src/battle/contracts.py",
   "src/battle/battle_state.py",
   "src/battle/effect_dsl.py",
   "src/battle/effect_executor.py",
@@ -1664,7 +1713,12 @@ const PHASE_JP = {
   EFFECT_CHOICE: "効果選択",
   GAME_OVER: "対戦終了",
 };
-let pyodide = null;
+let engineAdapter = null;
+let engineAdapterMod = null;
+let activeEngineId = "rust";
+let engineFellBackFromRust = false;
+let cachedRustAdapter = null;
+let cachedPyodideAdapter = null;
 let currentState = null;
 let pendingHandSlot = null;
 let pendingAttackSlot = null;
@@ -2230,7 +2284,7 @@ function openTwinpactChoiceModal(card, opts, dpPlayer, handIdx) {
   titleEl.textContent = `🃏 ツインパクト: ${card?.name || ""}`;
   promptEl.textContent = "クリーチャー／エレメント側として出すか、呪文側として唱えるか選択してください。";
   grid.innerHTML = "";
-  const creBtn = document.createElement("button");
+   const creBtn = document.createElement("button");
   creBtn.type = "button";
   creBtn.className = "choice-card-btn";
   const creAvailable = Boolean(baseOpt || evoOpts.length > 0);
@@ -2267,7 +2321,7 @@ function openTwinpactChoiceModal(card, opts, dpPlayer, handIdx) {
     };
   }
   grid.appendChild(creBtn);
-  for (const eo of evoOpts) {
+   for (const eo of evoOpts) {
     const tgt = (dpPlayer?.battle_zone || []).find(s => String(s.instance_id) === String(eo.evolve_target_id));
     const evoBtn = document.createElement("button");
     evoBtn.type = "button";
@@ -2613,15 +2667,16 @@ function renderState(st) {
   // 勝敗バナー
   const banner = document.getElementById("resultBanner");
   if (isGameOver) {
+    const winReasonLabel = formatWinReasonLabel(st.win_reason, "不明");
     if (st.winner === 0) {
       banner.className = "result-banner p1";
-      banner.textContent = `🏆 P1 (先攻) の勝利！ (${st.win_reason})`;
+      banner.textContent = `🏆 P1 (先攻) の勝利！ (${winReasonLabel})`;
     } else if (st.winner === 1) {
       banner.className = "result-banner p2";
-      banner.textContent = `🏆 P2 (後攻) の勝利！ (${st.win_reason})`;
+      banner.textContent = `🏆 P2 (後攻) の勝利！ (${winReasonLabel})`;
     } else {
       banner.className = "result-banner draw";
-      banner.textContent = `引き分け (${st.win_reason})`;
+      banner.textContent = `引き分け (${winReasonLabel})`;
     }
   } else {
     banner.className = "result-banner";
@@ -2903,7 +2958,7 @@ function renderState(st) {
       }
       return { bzPid: pid, isBZ: true };
     });
-    renderStrip(`${prefix}Hand`, p.hand, (c, idx) => {
+       renderStrip(`${prefix}Hand`, p.hand, (c, idx) => {
       if (!isActive) return null;
       if (choiceByHand.has(idx)) {
         const ch = choiceByHand.get(idx);
@@ -2979,12 +3034,12 @@ function renderState(st) {
   };
   renderPlayerZones(0);
   renderPlayerZones(1);
-  const logEl = document.getElementById("eventLog");
+   const logEl = document.getElementById("eventLog");
   logEl.innerHTML = "";
   [...(st.event_log || [])].reverse().forEach(line => {
     const d = document.createElement("div");
     const isSys = line.startsWith("★") || line.startsWith("---");
-    const isP2 = !isSys && (line.includes("P2") || line.includes("後攻"));
+    const isP2 = !isSys && (line.includes("[AI (") || line.includes("P2"));
     d.className = `info-log-entry ${isSys ? "sys" : (isP2 ? "p2" : "")}`;
     d.textContent = line;
     logEl.appendChild(d);
@@ -3036,14 +3091,12 @@ function updateAiControlsVisibility() {
   if (insight && !isAi) insight.classList.remove("visible");
 }
 function syncManualManaPlayers() {
-  if (!pyodide) return;
-  const fn = pyodide.globals.get("set_manual_mana_players_json");
-  if (!fn) return;
-  const playersJson = getP2AiType() === "human" ? "[0, 1]" : "[0]";
+  if (!engineAdapter) return;
+  const players = getP2AiType() === "human" ? [0, 1] : [0];
   try {
-    fn(playersJson);
+    engineAdapter.setManualManaPlayers(players);
   } catch (e) {
-    console.warn("set_manual_mana_players_json failed:", e);
+    console.warn("setManualManaPlayers failed:", e);
   }
 }
 const loadingPpoPromises = new Map();
@@ -3099,9 +3152,8 @@ async function ensurePpoModelLoaded(modelId) {
   } else {
     bytes = new Uint8Array(await resp.arrayBuffer());
   }
-  setPpoStatus(`NumPyへ展開中: ${targetId}...`, 92, true);
-  const rawRes = pyodide.globals.get("load_ppo_model_bytes_json")(targetId, bytes);
-  const res = JSON.parse(rawRes);
+  setPpoStatus(`PPOモデル展開中: ${targetId}...`, 92, true);
+  const res = await engineAdapter.loadPpoModelBytes(targetId, bytes);
   if (!res.ok) {
     setPpoStatus(`読込エラー: ${res.error}`, 0, true);
     throw new Error(res.error || "PPO load failed");
@@ -3172,7 +3224,7 @@ async function runAiStep() {
       modelId = await ensurePpoModelLoaded(resolveTargetPpoModelId());
       if (!modelId || myToken !== aiTurnToken) return;
     }
-    const raw = pyodide.globals.get("ai_step_json")(
+    const st = await engineAdapter.aiStep(
       effectiveType,
       modelId,
       true,
@@ -3180,7 +3232,6 @@ async function runAiStep() {
       revealShields(),
     );
     if (myToken !== aiTurnToken) return;
-    const st = JSON.parse(raw);
     if (st.ai_decision) renderAiInsight(st.ai_decision);
     renderState(st);
     scheduleAiTurnIfNeeded(st);
@@ -3219,7 +3270,8 @@ function rollRandomSeed() {
   if (inp) inp.value = String(v);
   return v;
 }
-function startGame(forceRandom = false) {
+async function startGame(forceRandom = false) {
+  if (!engineAdapter) return;
   pendingHandSlot = null;
   pendingAttackSlot = null;
   closeMobileDrawer();
@@ -3236,15 +3288,14 @@ function startGame(forceRandom = false) {
   if (sc === "normal" && (p0 === "__custom_0__" || p1 === "__custom_1__")) {
     const spec0 = p0 === "__custom_0__" ? CUSTOM_DECKS[0] : p0;
     const spec1 = p1 === "__custom_1__" ? CUSTOM_DECKS[1] : p1;
-    const raw = pyodide.globals.get("new_custom_game_json")(
-      JSON.stringify(spec0),
-      JSON.stringify(spec1),
+    aiTurnToken += 1;
+    const cst = await engineAdapter.newCustomGame(
+      spec0,
+      spec1,
       seed,
       revealShields(),
       firstPlayer,
     );
-    aiTurnToken += 1;
-    const cst = JSON.parse(raw);
     renderState(cst);
     scheduleAiTurnIfNeeded(cst);
     return;
@@ -3252,27 +3303,27 @@ function startGame(forceRandom = false) {
   const fallbackP0 = p0 === "__custom_0__" ? "area26_deari_redzone" : p0;
   const fallbackP1 = p1 === "__custom_1__" ? "area26_golgy_oger" : p1;
   aiTurnToken += 1;
-  const raw = pyodide.globals.get("new_game_json")(fallbackP0, fallbackP1, seed, sc, revealShields(), firstPlayer);
-  const st = JSON.parse(raw);
+  const st = await engineAdapter.newGame(fallbackP0, fallbackP1, seed, sc, revealShields(), firstPlayer);
   renderState(st);
   scheduleAiTurnIfNeeded(st);
 }
-function runStep(actionKey) {
+async function runStep(actionKey) {
+  if (!engineAdapter) return;
   pendingHandSlot = null;
   pendingAttackSlot = null;
   aiTurnToken += 1;
   document.getElementById("actionsModal").classList.remove("open");
-  const raw = pyodide.globals.get("step_action_json")(actionKey, revealShields());
-  const st = JSON.parse(raw);
+  const st = await engineAdapter.stepAction(actionKey, revealShields());
   renderState(st);
   scheduleAiTurnIfNeeded(st);
 }
 function runUndo() {
+  if (!engineAdapter) return;
   pendingHandSlot = null;
   pendingAttackSlot = null;
   aiTurnToken += 1;
-  const raw = pyodide.globals.get("undo_step_json")(revealShields());
-  renderState(JSON.parse(raw));
+  const st = engineAdapter.undoStep(revealShields());
+  renderState(st);
 }
 function openActionsModal() {
   if (!currentState) return;
@@ -3296,8 +3347,9 @@ function openActionsModal() {
   document.getElementById("actionsModal").classList.add("open");
 }
 function runSearch() {
+  if (!engineAdapter) return;
   const q = document.getElementById("inject-query").value;
-  const items = JSON.parse(pyodide.globals.get("search_cards_json")(q, 40));
+  const items = engineAdapter.searchCards(q, 40);
   const box = document.getElementById("inject-results");
   box.innerHTML = "";
   if (!items.length) {
@@ -3316,8 +3368,8 @@ function runSearch() {
     row.querySelector("button").onclick = () => {
       const pid = parseInt(document.getElementById("inject-player").value, 10);
       const zone = document.getElementById("inject-zone").value;
-      const raw = pyodide.globals.get("inject_card_json")(pid, zone, item.key, revealShields());
-      renderState(JSON.parse(raw));
+      const st = engineAdapter.injectCard(pid, zone, item.key, revealShields());
+      renderState(st);
     };
     row.firstElementChild.onclick = () => showCardInViewer(item);
     box.appendChild(row);
@@ -3372,8 +3424,9 @@ function addCardToDraft(item, delta) {
   renderDbDeckList();
 }
 function runDbSearch() {
+  if (!engineAdapter) return;
   const q = document.getElementById("db-search-input").value;
-  const items = JSON.parse(pyodide.globals.get("search_cards_json")(q, 40));
+  const items = engineAdapter.searchCards(q, 40);
   const box = document.getElementById("db-search-results");
   box.innerHTML = "";
   for (const item of items) {
@@ -3415,73 +3468,143 @@ function saveCustomDeck(andStart) {
     startGame();
   }
 }
+function updateEngineBadge(engineId, fellBack, fallbackReason = null) {
+  const badge = document.getElementById("engine-badge");
+  const sel = document.getElementById("engine-select");
+  if (sel) sel.value = engineId;
+  if (!badge) return;
+  badge.classList.remove("rust", "fallback", "pyodide");
+  if (engineId === "rust") {
+    badge.classList.add("rust");
+    badge.textContent = "WASM";
+    badge.title = "Rust (WASM) エンジン稼働中 (Pyodide不要)";
+  } else if (fellBack) {
+    badge.classList.add("fallback");
+    badge.textContent = "自動フォールバック";
+    badge.title = fallbackReason
+      ? `WASM未利用のためPython (Pyodide)へ自動フォールバック: ${fallbackReason}`
+      : "Python (Pyodide) へ自動フォールバック中";
+  } else {
+    badge.classList.add("pyodide");
+    badge.textContent = "Pyodide";
+    badge.title = "Python (Pyodide) エンジン稼働中";
+  }
+}
+async function ensurePyodideFallbackAdapter(reasonLabel) {
+  if (!cachedPyodideAdapter) {
+    const overlay = document.getElementById("loading-overlay");
+    if (overlay) overlay.style.display = "flex";
+    setProgress(10, reasonLabel || "Python (Pyodide) エンジンを読み込み中...");
+    const py = new engineAdapterMod.PyodideAdapter({
+      pyodideUrl: window.__PYODIDE_URL__,
+      engineFiles: ENGINE_FILES,
+    });
+    await py.init(setProgress);
+    cachedPyodideAdapter = py;
+    if (overlay) overlay.style.display = "none";
+  }
+  engineAdapter = cachedPyodideAdapter;
+  activeEngineId = "pyodide";
+  loadedPpoModels.clear();
+  updateEngineBadge("pyodide", true, reasonLabel || "レガシーPython棋譜リプレイ");
+  syncManualManaPlayers();
+  return cachedPyodideAdapter;
+}
+async function switchEngine(targetEngine) {
+  const overlay = document.getElementById("loading-overlay");
+  if (overlay) overlay.style.display = "flex";
+  try {
+    if (targetEngine === "rust") {
+      if (!cachedRustAdapter) {
+        const res = await engineAdapterMod.createEngineAdapter({
+          preferredEngine: "rust",
+          rustOptions: {
+            onLegacyReplayFallback: () => ensurePyodideFallbackAdapter("レガシー棋譜リプレイのため Pyodide を起動中..."),
+          },
+          pyodideOptions: {
+            pyodideUrl: window.__PYODIDE_URL__,
+            engineFiles: ENGINE_FILES,
+          },
+          onProgress: setProgress,
+        });
+        if (res.activeEngine === "rust") {
+          cachedRustAdapter = res.adapter;
+        } else {
+          cachedPyodideAdapter = res.adapter;
+        }
+        engineAdapter = res.adapter;
+        activeEngineId = res.activeEngine;
+        engineFellBackFromRust = res.fellBackFromRust;
+        updateEngineBadge(res.activeEngine, res.fellBackFromRust, res.fallbackReason);
+      } else {
+        engineAdapter = cachedRustAdapter;
+        activeEngineId = "rust";
+        engineFellBackFromRust = false;
+        updateEngineBadge("rust", false, null);
+      }
+    } else {
+      if (!cachedPyodideAdapter) {
+        const py = new engineAdapterMod.PyodideAdapter({
+          pyodideUrl: window.__PYODIDE_URL__,
+          engineFiles: ENGINE_FILES,
+        });
+        await py.init(setProgress);
+        cachedPyodideAdapter = py;
+      }
+      engineAdapter = cachedPyodideAdapter;
+      activeEngineId = "pyodide";
+      engineFellBackFromRust = false;
+      updateEngineBadge("pyodide", false, null);
+    }
+    loadedPpoModels.clear();
+    syncManualManaPlayers();
+    if (!replayMode) {
+      await startGame(false);
+    }
+  } finally {
+    if (overlay) overlay.style.display = "none";
+  }
+}
 async function boot() {
   try {
     initDropZones();
-    setProgress(12, "Pyodide WebAssembly を読み込み中...");
-    pyodide = await loadPyodide();
-    setProgress(24, "NumPy (ブラウザ内PPO推論エンジン) を読み込み中...");
-    await pyodide.loadPackage("numpy");
-    setProgress(35, "実エンジン (src/battle) と659枚データを取得中...");
-    const mkdirRecursive = (path) => {
-      const parts = path.split("/").slice(0, -1);
-      let cur = "";
-      for (const p of parts) {
-        cur = cur ? cur + "/" + p : p;
-        try { pyodide.FS.mkdir(cur); } catch (_) {}
-      }
-    };
-    let filesToLoad = ENGINE_FILES;
-    try {
-      const mResp = await fetch("./engine_files.json?v=" + Date.now(), { cache: "no-store" });
-      if (mResp.ok) {
-        const manifest = await mResp.json();
-        if (Array.isArray(manifest) && manifest.length > 0) {
-          filesToLoad = manifest.includes("py_bridge.py") ? manifest : ["py_bridge.py", ...manifest];
-        }
-      }
-    } catch (_) {}
-    for (let i = 0; i < filesToLoad.length; i++) {
-      const f = filesToLoad[i];
-      const resp = await fetch("./" + f + "?v=" + Date.now(), { cache: "no-store" });
-      if (!resp.ok) throw new Error(`Failed to fetch ${f}: ${resp.status}`);
-      const txt = await resp.text();
-      mkdirRecursive(f);
-      pyodide.FS.writeFile(f, txt, { encoding: "utf8" });
-      setProgress(35 + Math.round(((i + 1) / filesToLoad.length) * 45), `読み込み中: ${f}`);
+    setProgress(8, "EngineAdapter を読み込み中...");
+    engineAdapterMod = await import("./engine_adapter.js");
+    const urlParamsInit = new URLSearchParams(window.location.search);
+    const initialPref = urlParamsInit.get("engine") === "pyodide" ? "pyodide" : "rust";
+    const initRes = await engineAdapterMod.createEngineAdapter({
+      preferredEngine: initialPref,
+      rustOptions: {
+        onLegacyReplayFallback: () => ensurePyodideFallbackAdapter("レガシー棋譜リプレイのため Pyodide を起動中..."),
+      },
+      pyodideOptions: {
+        pyodideUrl: window.__PYODIDE_URL__,
+        engineFiles: ENGINE_FILES,
+      },
+      onProgress: setProgress,
+    });
+    engineAdapter = initRes.adapter;
+    activeEngineId = initRes.activeEngine;
+    engineFellBackFromRust = initRes.fellBackFromRust;
+    if (initRes.activeEngine === "rust") {
+      cachedRustAdapter = initRes.adapter;
+    } else {
+      cachedPyodideAdapter = initRes.adapter;
     }
-    setProgress(88, "BattleEngine を初期化中...");
-    await pyodide.runPythonAsync(`
-import importlib, sys
-sys.path.insert(0, ".")
-importlib.invalidate_caches()
-from py_bridge import (
-    list_decks_json,
-    search_cards_json,
-    new_game_json,
-    step_action_json,
-    undo_step_json,
-    inject_card_json,
-    get_hotseat_state_json,
-    get_preset_deck_cards_json,
-    parse_deck_text_json,
-    new_custom_game_json,
-    load_ppo_model_bytes_json,
-    load_ppo_model_file_json,
-    list_loaded_ppo_models_json,
-    inspect_ppo_eval_json,
-    ai_step_json,
-)
-try:
-    from py_bridge import set_manual_mana_players_json
-except ImportError:
-    pass
-try:
-    from py_bridge import load_replay_json, seek_replay_json, get_action_history_json
-except ImportError:
-    pass
-`);
-    const decks = JSON.parse(pyodide.globals.get("list_decks_json")());
+    updateEngineBadge(initRes.activeEngine, initRes.fellBackFromRust, initRes.fallbackReason);
+    const engineSel = document.getElementById("engine-select");
+    if (engineSel) {
+      engineSel.onchange = async () => {
+        try {
+          await switchEngine(engineSel.value);
+        } catch (err) {
+          console.error("Engine switch failed:", err);
+          alert("エンジン切替に失敗しました: " + (err?.message || err));
+          engineSel.value = activeEngineId;
+        }
+      };
+    }
+    const decks = engineAdapter.listDecks();
     const p0Sel = document.getElementById("p0-deck");
     const p1Sel = document.getElementById("p1-deck");
     const dbPresetSel = document.getElementById("db-load-preset");
@@ -3503,7 +3626,7 @@ except ImportError:
     const loadCustomParam = new URLSearchParams(window.location.search).get("load_custom");
     if (loadCustomParam === "0" && deckTotal(CUSTOM_DECKS[0]) === 40) p0Sel.value = "__custom_0__";
     if (loadCustomParam === "1" && deckTotal(CUSTOM_DECKS[1]) === 40) p1Sel.value = "__custom_1__";
-    try {
+       try {
       const mResp = await fetch("./models/models_manifest.json?v=" + Date.now(), { cache: "no-store" });
       if (mResp.ok) {
         const mData = await mResp.json();
@@ -3541,11 +3664,11 @@ except ImportError:
     if (getP2AiType() === "ppo") {
       ensurePpoModelLoaded(resolveTargetPpoModelId()).catch(() => {});
     }
-    const openDrawer = () => document.getElementById("infoPanel").classList.add("mobile-open");
+       const openDrawer = () => document.getElementById("infoPanel").classList.add("mobile-open");
     document.getElementById("btn-mobile-drawer").onclick = openDrawer;
     document.getElementById("btn-mobile-card").onclick = openDrawer;
     document.getElementById("btn-close-drawer").onclick = closeMobileDrawer;
-    const openP1Grave = () => { if (currentState) openGraveModal(1); };
+       const openP1Grave = () => { if (currentState) openGraveModal(1); };
     const openP0Grave = () => { if (currentState) openGraveModal(0); };
     document.getElementById("p1GraveBtn").onclick = openP1Grave;
     document.getElementById("p0GraveBtn").onclick = openP0Grave;
@@ -3566,11 +3689,11 @@ except ImportError:
     document.getElementById("btn-open-stack-modal").onclick = () => {
       if (lastViewedStackCard) openStackModal(lastViewedStackCard, 0);
     };
-    document.getElementById("btn-open-actions").onclick = openActionsModal;
+       document.getElementById("btn-open-actions").onclick = openActionsModal;
     document.getElementById("closeActionsModal").onclick = () => {
       document.getElementById("actionsModal").classList.remove("open");
     };
-    document.getElementById("btn-open-inject").onclick = () => {
+       document.getElementById("btn-open-inject").onclick = () => {
       runSearch();
       document.getElementById("injectModal").classList.add("open");
     };
@@ -3579,7 +3702,7 @@ except ImportError:
     };
     document.getElementById("btn-search").onclick = runSearch;
     document.getElementById("inject-query").onkeydown = (e) => { if (e.key === "Enter") runSearch(); };
-    document.getElementById("btn-deck-builder").onclick = openDeckModal;
+       document.getElementById("btn-deck-builder").onclick = openDeckModal;
     document.getElementById("db-btn-close").onclick = () => {
       document.getElementById("deckModal").classList.remove("open");
     };
@@ -3589,7 +3712,7 @@ except ImportError:
       renderDbDeckList();
     };
     document.getElementById("db-btn-load-preset").onclick = () => {
-      const items = JSON.parse(pyodide.globals.get("get_preset_deck_cards_json")(dbPresetSel.value));
+      const items = engineAdapter.getPresetDeckCards(dbPresetSel.value);
       if (Array.isArray(items)) { dbDraft = items; renderDbDeckList(); }
     };
     document.getElementById("db-btn-clear").onclick = () => { dbDraft = []; renderDbDeckList(); };
@@ -3597,7 +3720,7 @@ except ImportError:
     document.getElementById("db-search-input").onkeydown = (e) => { if (e.key === "Enter") runDbSearch(); };
     document.getElementById("db-btn-parse-text").onclick = () => {
       const txt = document.getElementById("deck-text-area").value;
-      const res = JSON.parse(pyodide.globals.get("parse_deck_text_json")(txt));
+      const res = engineAdapter.parseDeckText(txt);
       dbDraft = res.items || [];
       renderDbDeckList();
       document.getElementById("db-msg").textContent = res.unmatched && res.unmatched.length
@@ -3609,7 +3732,7 @@ except ImportError:
     };
     document.getElementById("db-btn-save").onclick = () => saveCustomDeck(false);
     document.getElementById("db-btn-save-start").onclick = () => saveCustomDeck(true);
-    document.getElementById("btn-start").onclick = () => startGame(false);
+       document.getElementById("btn-start").onclick = () => startGame(false);
     document.getElementById("btn-rand-seed").onclick = () => startGame(true);
     document.getElementById("seed-input").addEventListener("input", () => {
       const chk = document.getElementById("chk-random-seed");
@@ -3617,8 +3740,8 @@ except ImportError:
     });
     document.getElementById("btn-undo").onclick = runUndo;
     document.getElementById("chk-shields").onchange = () => {
-      const raw = pyodide.globals.get("get_hotseat_state_json")(revealShields());
-      renderState(JSON.parse(raw));
+      if (!engineAdapter) return;
+      renderState(engineAdapter.getHotseatState(revealShields()));
     };
     document.getElementById("btn-copy-log").onclick = () => {
       const txt = (currentState?.event_log || []).join("\n");
@@ -3630,8 +3753,7 @@ except ImportError:
       try {
         let liveActs = [];
         try {
-          const fnActs = pyodide.globals.get("get_action_history_json");
-          if (fnActs) liveActs = JSON.parse(fnActs());
+          if (engineAdapter) liveActs = engineAdapter.getActionHistory();
         } catch (_) {}
         localStorage.setItem("dm_kifu_viewer_handoff_v1", JSON.stringify({
           id: "battle_live_" + Date.now(),
@@ -3646,11 +3768,11 @@ except ImportError:
       } catch (e) {}
       window.open("./kifu_viewer.html?source=battle", "_blank");
     };
-    ["graveModal", "stackModal", "actionsModal", "injectModal", "deckModal"].forEach(id => {
+       ["graveModal", "stackModal", "actionsModal", "injectModal", "deckModal"].forEach(id => {
       const el = document.getElementById(id);
       el.addEventListener("click", (e) => { if (e.target === el) el.classList.remove("open"); });
     });
-    function stopReplayAuto() {
+       function stopReplayAuto() {
       if (replayTimer !== null) {
         clearInterval(replayTimer);
         replayTimer = null;
@@ -3678,11 +3800,9 @@ except ImportError:
       }
     }
     function seekReplay(stepIdx) {
-      if (!replayMode) return;
-      const fnSeek = pyodide.globals.get("seek_replay_json");
-      if (!fnSeek) return;
+      if (!replayMode || !engineAdapter) return;
       const clamped = Math.max(0, Math.min(Number(stepIdx) || 0, replayTotalSteps));
-      const res = JSON.parse(fnSeek(clamped, revealShields()));
+      const res = engineAdapter.seekReplay(clamped, revealShields());
       if (res.error) {
         alert(res.error);
         stopReplayAuto();
@@ -3746,34 +3866,33 @@ except ImportError:
         list.forEach((m, idx) => {
           const p0n = m.p0_name || m.p0_deck || "P1";
           const p1n = m.p1_name || m.p1_deck || "P2";
-          const rsn = m.reason === "EX_WIN" ? "EXWIN" : (m.reason === "DECK_OUT" ? "LO" : `${m.gturn || "?"}T`);
+          const rsn = formatWinReasonLabel(m.reason || m.win_reason, `${m.gturn || "?"}T`);
           const dtTag = m.recorded_date ? `[${m.recorded_date}] ` : "";
           sel.add(new Option(`${idx + 1}. ${dtTag}${p0n} vs ${p1n} (${rsn}, Seed ${m.seed})`, m.id));
         });
       }
       return list;
     }
-    function loadReplayMatch(matchObj) {
+    async function loadReplayMatch(matchObj) {
       if (!matchObj || !Array.isArray(matchObj.actions) || !matchObj.actions.length) {
         alert("この棋譜には盤面リプレイ用のアクション列が含まれていません。");
         return false;
       }
       stopReplayAuto();
-      const fnLoad = pyodide.globals.get("load_replay_json");
-      if (!fnLoad) {
+      if (!engineAdapter) {
         alert("リプレイ機能が未初期化です。ページを再読み込みしてください。");
         return false;
       }
-      const chkSh = document.getElementById("chk-shields");
+           const chkSh = document.getElementById("chk-shields");
       if (chkSh && !chkSh.checked) chkSh.checked = true;
-      const res = JSON.parse(fnLoad(
+      const res = await engineAdapter.loadReplay(
         matchObj.p0_deck,
         matchObj.p1_deck,
         Number(matchObj.seed || 42),
         Number(matchObj.fp || 0),
-        JSON.stringify(matchObj.actions),
+        matchObj.actions,
         revealShields()
-      ));
+      );
       if (res.error) {
         alert(res.error);
         return false;
@@ -3809,12 +3928,12 @@ except ImportError:
     document.getElementById("btn-enter-replay").onclick = async () => {
       closeMobileDrawer();
       replayCatalogCache = await ensureReplayCatalogLoaded(null);
-      if (replayCatalogCache.length) loadReplayMatch(replayCatalogCache[0]);
+      if (replayCatalogCache.length) await loadReplayMatch(replayCatalogCache[0]);
     };
-    document.getElementById("replayMatchSelect").onchange = () => {
+    document.getElementById("replayMatchSelect").onchange = async () => {
       const id = document.getElementById("replayMatchSelect").value;
       const found = replayCatalogCache.find(x => x.id === id);
-      if (found) loadReplayMatch(found);
+      if (found) await loadReplayMatch(found);
     };
     document.getElementById("btnRpFirst").onclick = () => { stopReplayAuto(); seekReplay(0); };
     document.getElementById("btnRpLast").onclick = () => { stopReplayAuto(); seekReplay(replayTotalSteps); };
@@ -3886,11 +4005,11 @@ except ImportError:
       const targetMatch = (handoff && (!reqId || handoff.id === reqId) && Array.isArray(handoff.actions) && handoff.actions.length)
         ? handoff
         : (replayCatalogCache.find(x => x.id === reqId) || replayCatalogCache[0]);
-      if (!targetMatch || !loadReplayMatch(targetMatch)) {
-        startGame();
+      if (!targetMatch || !(await loadReplayMatch(targetMatch))) {
+        await startGame();
       }
     } else {
-      startGame();
+      await startGame();
     }
     document.getElementById("loading-overlay").style.display = "none";
   } catch (err) {

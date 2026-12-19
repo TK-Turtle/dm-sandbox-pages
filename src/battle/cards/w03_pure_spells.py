@@ -60,8 +60,7 @@ def _is_cast_from_st(engine: BattleEngine, source_card: CardInstance | None, ctx
     log = st.event_log
     if not log:
         return False
-    needle = f'S・トリガー発動: 《{source_card.name}》'
-    return any((needle in entry for entry in log[-5:]))
+    return any(('S・トリガー発動' in entry and f'《{source_card.name}》' in entry for entry in log[-5:]))
 
 def _is_sst_active(engine: BattleEngine, me: PlayerZoneState, source_card: CardInstance | None, ctx: dict[str, Any] | None=None) -> bool:
     if ctx and ctx.get('is_sst_active'):
@@ -755,7 +754,17 @@ def _apply_stack_action(engine: BattleEngine, caster: PlayerZoneState, opp: Play
     elif op == 'UNTAP_BUFF_BLOCKER':
         engine._set_stack_tapped(target_owner, stack, False)
         if p.get('power_plus'):
-            stack.power_mod_turn += int(p['power_plus'])
+            delta = int(p['power_plus'])
+            stack.power_mod_turn += delta
+            if p.get('until_next_own_turn'):
+                until_t = _until_my_next_turn(engine, caster)
+                buffs = getattr(stack, 'w03_power_buffs_until_global_turn', None)
+                if buffs is None:
+                    buffs = []
+                    setattr(stack, 'w03_power_buffs_until_global_turn', buffs)
+                buffs.append((until_t, delta))
+                if hasattr(stack, 'power_mod_until_global_turn'):
+                    stack.power_mod_until_global_turn = max(getattr(stack, 'power_mod_until_global_turn', -1), until_t)
         if p.get('blocker'):
             until_t = _until_my_next_turn(engine, caster)
             stack.granted_blocker_until_global_turn = max(stack.granted_blocker_until_global_turn, until_t)
@@ -774,6 +783,15 @@ def _apply_stack_action(engine: BattleEngine, caster: PlayerZoneState, opp: Play
         elif p.get('double_power'):
             delta = engine._stack_effective_power(target_owner, stack)
         stack.power_mod_turn += delta
+        if p.get('until_next_own_turn') and delta:
+            until_t = _until_my_next_turn(engine, caster)
+            buffs = getattr(stack, 'w03_power_buffs_until_global_turn', None)
+            if buffs is None:
+                buffs = []
+                setattr(stack, 'w03_power_buffs_until_global_turn', buffs)
+            buffs.append((until_t, delta))
+            if hasattr(stack, 'power_mod_until_global_turn'):
+                stack.power_mod_until_global_turn = max(getattr(stack, 'power_mod_until_global_turn', -1), until_t)
         if p.get('powered_breaker'):
             stack.powered_breaker_until_turn = max(stack.powered_breaker_until_turn, st.global_turn)
         if p.get('extra_breakers'):
@@ -1049,6 +1067,24 @@ def _step_play_free(engine: BattleEngine, me: PlayerZoneState, sc: CardInstance 
                 if ok_c and ok_civ:
                     return (True, True)
             return (False, False)
+        if kind == 'SPELL':
+            if cd.card_type == CardType.SPELL:
+                if max_cost is not None and cd.cost > int(max_cost):
+                    return (False, False)
+                if budget is not None and cd.cost > int(budget):
+                    return (False, False)
+                if civ_filter != Civ.NONE and (not bool(cd.civs & civ_filter)):
+                    return (False, False)
+                return (True, False)
+            if sv is not None:
+                if max_cost is not None and sv.cost > int(max_cost):
+                    return (False, False)
+                if budget is not None and sv.cost > int(budget):
+                    return (False, False)
+                if civ_filter != Civ.NONE and (not bool(sv.civs & civ_filter)):
+                    return (False, False)
+                return (True, True)
+            return (False, False)
         if max_cost is not None and cd.cost > int(max_cost):
             return (False, False)
         if budget is not None and cd.cost > int(budget):
@@ -1059,8 +1095,6 @@ def _step_play_free(engine: BattleEngine, me: PlayerZoneState, sc: CardInstance 
             return (cd.card_type == CardType.CREATURE and _can_pure_evo(cd), False)
         if kind == 'NON_EVO_CREATURE':
             return (_is_non_evo_creature(cd), False)
-        if kind == 'SPELL':
-            return (cd.card_type == CardType.SPELL, False)
         if kind == 'CREATURE_OR_TAMASEED':
             return (cd.card_type in (CardType.CREATURE, CardType.TAMASEED) and _can_pure_evo(cd), False)
         if kind == 'DEMON_COMMAND':
@@ -1570,8 +1604,11 @@ _override('dm26rp2_043', recycle=True, attack_chance_cond='火のパワー4000�
 register_trigger_handler('dm26rp2_043', 'SPELL_RESOLVE', lambda e, me, sc, st_el, ctx: (_fix_recycle_dest(e, sc, ctx), _run_queue(e, me, sc, [('TARGET_STACK', {'scope': 'OPP', 'creature_only': True, 'max_power': 5000, 'op': 'DESTROY'})], ctx), True)[2], workstream=WORKSTREAM)
 _override('dm26rp2_047', recycle=True, attack_chance_cond='自然のパワー4000以上のクリーチャー')
 register_trigger_handler('dm26rp2_047', 'SPELL_RESOLVE', lambda e, me, sc, st_el, ctx: (_fix_recycle_dest(e, sc, ctx), _run_queue(e, me, sc, [('MANA_BOOST', {'count': 1}), ('RECOVER_ZONE', {'zone': 'MANA', 'optional': True})], ctx), True)[2], workstream=WORKSTREAM)
+for _rec_cid, _rec_civ in (('dm26rp2_031', Civ.LIGHT), ('dm26rp2_035', Civ.WATER), ('dm26rp2_039', Civ.DARKNESS), ('dm26rp2_043', Civ.FIRE), ('dm26rp2_047', Civ.NATURE)):
+    register_static_hook(_rec_cid, 'RECYCLE_COST', lambda e, player, card, holder_owner, holder_stack, _civ=_rec_civ: (4, _civ), workstream=WORKSTREAM)
+    register_spec_override(_rec_cid, lambda cd, sp, _civ=_rec_civ: patch_spec(sp, recycle_cost=4, recycle_civs=_civ) if hasattr(sp, 'recycle_cost') and hasattr(sp, 'recycle_civs') else patch_spec(sp, recycle_cost=4) if hasattr(sp, 'recycle_cost') else sp, workstream=WORKSTREAM)
 _override('dm26rp2_057', shield_trigger=True)
-register_trigger_handler('dm26rp2_057', 'SPELL_RESOLVE', lambda e, me, sc, st_el, ctx: (_run_queue(e, me, sc, [('TARGET_STACK', {'scope': 'SELF', 'creature_only': True, 'op': 'UNTAP_BUFF_BLOCKER', 'power_plus': 4000, 'blocker': True})], ctx), True)[1], workstream=WORKSTREAM)
+register_trigger_handler('dm26rp2_057', 'SPELL_RESOLVE', lambda e, me, sc, st_el, ctx: (_run_queue(e, me, sc, [('TARGET_STACK', {'scope': 'SELF', 'creature_only': True, 'op': 'UNTAP_BUFF_BLOCKER', 'power_plus': 4000, 'blocker': True, 'until_next_own_turn': True})], ctx), True)[1], workstream=WORKSTREAM)
 _override('dm26rp2_062', shield_trigger=True)
 register_trigger_handler('dm26rp2_062', 'SPELL_RESOLVE', lambda e, me, sc, st_el, ctx: (_run_queue(e, me, sc, [('TARGET_STACK', {'scope': 'OPP', 'creature_only': True, 'op': 'FREEZE'}), ('TARGET_STACK', {'scope': 'SELF', 'creature_only': True, 'op': 'POWER_MOD', 'delta': 4000})], ctx), True)[1], workstream=WORKSTREAM)
 _override('dm26rp2_067', shield_trigger=True)
@@ -1579,13 +1616,17 @@ register_trigger_handler('dm26rp2_067', 'SPELL_RESOLVE', lambda e, me, sc, st_el
 _override('dm26rp2_072', shield_trigger=True)
 register_trigger_handler('dm26rp2_072', 'SPELL_RESOLVE', lambda e, me, sc, st_el, ctx: (_run_queue(e, me, sc, [('TARGET_STACK', {'scope': 'SELF', 'creature_only': True, 'op': 'POWER_MOD', 'delta': 4000, 'store_stack_key': 'buffed_own'}), ('BATTLE_PAIR', {'use_stored_own': 'buffed_own', 'optional': True})], ctx), True)[1], workstream=WORKSTREAM)
 _override('dm26rp2_077', shield_trigger=True)
-register_trigger_handler('dm26rp2_077', 'SPELL_RESOLVE', lambda e, me, sc, st_el, ctx: (_run_queue(e, me, sc, [('TARGET_STACK', {'scope': 'SELF', 'creature_only': True, 'untapped_only': True, 'op': 'POWER_MOD', 'delta': 4000, 'tap_first': True, 'taunt': True, 'optional': True})], ctx), True)[1], workstream=WORKSTREAM)
+register_trigger_handler('dm26rp2_077', 'SPELL_RESOLVE', lambda e, me, sc, st_el, ctx: (_run_queue(e, me, sc, [('TARGET_STACK', {'scope': 'SELF', 'creature_only': True, 'untapped_only': True, 'op': 'POWER_MOD', 'delta': 4000, 'tap_first': True, 'taunt': True, 'optional': True, 'until_next_own_turn': True})], ctx), True)[1], workstream=WORKSTREAM)
 
 def _h_dm26rp1_011(engine, me, sc, st_el, ctx) -> bool:
     modes = [('コスト3以下クリーチャーを手札・墓地から1体出す', [('PLAY_FREE', {'zones': ['HAND', 'GRAVE'], 'kind': 'CREATURE', 'max_cost': 3})]), ('クリーチャー2体を選びバトルさせる', [('BATTLE_PAIR', {'optional': False, 'any_two': True})]), ('相手のシールドを1つブレイク', [('BREAK_OPP_SHIELD', {'count': 1})])]
     _start_mode_spell(engine, me, sc, ctx, modes=modes, pick_count=2, allow_repeat=True)
     return True
 register_trigger_handler('dm26rp1_011', 'SPELL_RESOLVE', _h_dm26rp1_011, workstream=WORKSTREAM)
+
+def _cond_st_dm26rp1_011(engine: BattleEngine, owner: PlayerZoneState, card: CardInstance, holder_owner: PlayerZoneState, holder_stack: ElementStack | None) -> bool:
+    return any((not s.is_sealed and engine._is_stack_creature(owner, s) and (engine._stack_effective_power(owner, s) >= 5000) for s in owner.battle_zone))
+register_static_hook('dm26rp1_011', 'CONDITIONAL_SHIELD_TRIGGER', _cond_st_dm26rp1_011, workstream=WORKSTREAM)
 _override('dm26rp1_046', shield_trigger=True)
 register_trigger_handler('dm26rp1_046', 'SPELL_RESOLVE', lambda e, me, sc, st_el, ctx: (_run_queue(e, me, sc, [('TARGET_STACK', {'scope': 'ANY', 'creature_only': True, 'op': 'POWER_MOD', 'delta': 6000, 'cant_attack_players': True}), ('MANA_BOOST', {'count': 1})], ctx), True)[1], workstream=WORKSTREAM)
 _override('dm26rp1_055', shield_trigger=True)
@@ -1641,6 +1682,12 @@ def _h_dm25rp4_s09(engine, me, sc, st_el, ctx) -> bool:
     _start_mode_spell(engine, me, sc, ctx, modes=modes, pick_count=2, allow_repeat=True)
     return True
 register_trigger_handler('dm25rp4_s09', 'SPELL_RESOLVE', _h_dm25rp4_s09, workstream=WORKSTREAM)
+
+def _cond_st_dm25rp4_s09(engine: BattleEngine, owner: PlayerZoneState, card: CardInstance, holder_owner: PlayerZoneState, holder_stack: ElementStack | None) -> bool:
+    bz_cnt = sum((1 for s in owner.battle_zone if not s.is_sealed and engine._is_stack_creature(owner, s)))
+    mana_cnt = sum((1 for c in owner.mana_zone if not getattr(c, 'face_down', False) and c.card_def.card_type == CardType.CREATURE))
+    return bz_cnt + mana_cnt >= 5
+register_static_hook('dm25rp4_s09', 'CONDITIONAL_SHIELD_TRIGGER', _cond_st_dm25rp4_s09, workstream=WORKSTREAM)
 _override('dm25rp4_s11', guard_strike=True)
 register_trigger_handler('dm25rp4_s11', 'SPELL_RESOLVE', lambda e, me, sc, st_el, ctx: (_run_queue(e, me, sc, [('PLAY_FREE', {'zones': ['GRAVE', 'MANA'], 'kind': 'DEMON_COMMAND', 'max_cost': 4, 'optional': True}), ('PLAY_FREE', {'zones': ['GRAVE', 'MANA'], 'kind': 'DEMON_COMMAND', 'max_cost': 6, 'optional': True})], ctx), True)[1], workstream=WORKSTREAM)
 

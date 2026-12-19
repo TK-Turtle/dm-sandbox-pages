@@ -108,7 +108,7 @@ def _leave_stack_to_zone(engine: 'BattleEngine', owner: PlayerZoneState, stack: 
     if stack.ex_life_shield_uid is not None:
         ex_idx = next((i for i, sc in enumerate(owner.shields) if sc.uid == stack.ex_life_shield_uid), None)
         if ex_idx is not None:
-            ex_card = engine._pop_shield_card(owner, ex_idx, to_hand=False, allow_st=False)
+            ex_card = engine._pop_shield_card(owner, ex_idx, to_hand=False, allow_st=False, by_replacement=True)
             if ex_card is not None:
                 ex_card.tapped = False
                 owner.graveyard.append(ex_card)
@@ -763,7 +763,8 @@ register_trigger_handler('dm26rp3_045', 'ON_ATTACK', _memottarudo_on_attack, wor
 register_trigger_handler('dm26rp3_045', 'SPELL_RESOLVE', _memomemo_spell, workstream=WS)
 register_choice_handler('W02_JCHANGE_SWAP', _jchange_swap_choice)
 register_choice_handler('W02_LOOK_PICK_BOTTOM', _look_pick_bottom_choice)
-register_spec_override('dm26rp1_or001', lambda cd, sp: patch_spec(sp, z_rush=True, opp_must_attack=False, hyper_breakers=99), workstream=WS)
+register_spec_override('dm26rp1_or001', lambda cd, sp: patch_spec(sp, z_rush=True, opp_must_attack=True, hyper_breakers=99), workstream=WS)
+register_static_hook('dm26rp1_or001', 'OPP_MUST_ATTACK', lambda e, o, ho, hs: True if o.player_id != ho.player_id and _is_hyper(e, ho, hs) else None, workstream=WS)
 register_static_hook('dm26rp1_or001', 'CAN_BLOCK', lambda e, o, t, ho, hs: True if t is hs and _is_hyper(e, ho, hs) else None, workstream=WS)
 register_static_hook('dm26rp1_or001', 'BREAKERS_MOD', lambda e, o, t, base, ho, hs: 99 if t is hs and _is_hyper(e, ho, hs) else None, workstream=WS)
 
@@ -997,14 +998,20 @@ def _paroro_on_turn_end(engine: 'BattleEngine', owner: PlayerZoneState, source_c
         return True
     if source_stack is None or not source_stack.tapped:
         return True
+    if not engine._can_player_play_creature(owner, from_zone='GRAVE'):
+        return True
     limit = len(owner.mana_zone)
-    cands = [c for c in owner.graveyard if c.card_def.card_type == CardType.CREATURE and c.card_def.cost <= limit]
+
+    def _evo_bases_for(pl: PlayerZoneState, cd: Any) -> list[ElementStack]:
+        return [s for s in pl.battle_zone if not s.is_sealed and s.can_be_evolved_on(cd, is_creature_override=engine._is_stack_creature(pl, s))]
+    cands = [c for c in owner.graveyard if c.card_def.card_type == CardType.CREATURE and c.card_def.cost <= limit and engine._can_player_play_creature(owner, card_cost=c.card_def.cost, from_zone='GRAVE') and (not c.card_def.is_pure_evolution() or bool(_evo_bases_for(owner, c.card_def)))]
     if not cands:
         return True
     if not ctx.get('allow_interactive', True):
         chosen = cands[0]
+        evo_t = _evo_bases_for(owner, chosen.card_def)[0] if chosen.card_def.is_pure_evolution() else None
         owner.graveyard.remove(chosen)
-        engine._enter_battle_zone(owner, chosen, from_zone='GRAVE', paid_mana=False)
+        engine._enter_battle_zone(owner, chosen, evo_target=evo_t, from_zone='GRAVE', paid_mana=False)
         return True
     pc = PendingChoice(effect_id='W02_PARORO_REVIVE', choice_kind='CARD', owner_id=owner.player_id, source_card_name='魅神のG パロロ', prompt=f'墓地からコスト{limit}以下のクリーチャーを1体出してもよい', candidates=cands, allow_pass=True, return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, ctx))
     return _open_choice(engine, pc)
@@ -1012,9 +1019,16 @@ def _paroro_on_turn_end(engine: 'BattleEngine', owner: PlayerZoneState, source_c
 def _paroro_revive_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: PlayerZoneState, pc: PendingChoice, act: dict[str, Any]) -> bool:
     if act['kind'] != 'PASS':
         chosen = pc.candidates[int(act['index'])]
-        if chosen in me.graveyard:
+        if chosen in me.graveyard and engine._can_player_play_creature(me, card_cost=chosen.card_def.cost, from_zone='GRAVE'):
+            evo_t = None
+            if chosen.card_def.is_pure_evolution():
+                bases = [s for s in me.battle_zone if not s.is_sealed and s.can_be_evolved_on(chosen.card_def, is_creature_override=engine._is_stack_creature(me, s))]
+                if not bases:
+                    engine._finish_effect_choice(pc)
+                    return True
+                evo_t = bases[0]
             me.graveyard.remove(chosen)
-            engine._enter_battle_zone(me, chosen, from_zone='GRAVE', paid_mana=False)
+            engine._enter_battle_zone(me, chosen, evo_target=evo_t, from_zone='GRAVE', paid_mana=False)
     engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm26rp1_010', 'ON_PLAY', _paroro_on_play, workstream=WS)
@@ -1274,6 +1288,7 @@ def _electron_draw_repl_choice(engine: 'BattleEngine', me: PlayerZoneState, opp:
                 engine.state.winner = 1 - me.player_id
                 engine.state.win_reason = 'DECK_OUT'
                 engine.state.phase = 'GAME_OVER'
+                engine.state.event_log.append(f'★ [{me.name}] 山札切れ（ライブラリアウト）により敗北！')
                 engine._finish_effect_choice(pc)
                 return True
             c = me.deck.pop(0)
@@ -1382,7 +1397,8 @@ def _garyo_on_opp_free_play(engine: 'BattleEngine', owner: PlayerZoneState, sour
     return True
 register_trigger_handler('dm26rp1_042', 'ON_OPP_PLAY', lambda e, o, sc, ss, ctx: True, workstream=WS)
 register_trigger_handler('dm26rp1_042', 'ON_OPP_FREE_PLAY', _garyo_on_opp_free_play, workstream=WS)
-register_spec_override('dm26rp1_045', lambda cd, sp: patch_spec(sp, mach_fighter=True, z_rush=True, must_be_attacked=False, hyper_breakers=2), workstream=WS)
+register_spec_override('dm26rp1_045', lambda cd, sp: patch_spec(sp, mach_fighter=True, z_rush=True, must_be_attacked=True, hyper_breakers=2), workstream=WS)
+register_static_hook('dm26rp1_045', 'MUST_BE_ATTACKED', lambda e, o, t, ho, hs: _is_hyper(e, ho, hs) if t is hs else None, workstream=WS)
 
 def _emerald_pharaoh_on_battle_win(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = engine.state.players[1 - owner.player_id]
@@ -1412,13 +1428,17 @@ def _ganastora_can_attack(engine: 'BattleEngine', player: PlayerZoneState, targe
     if target is not h_stack:
         return None
     if _is_hyper(engine, h_owner, h_stack):
+        if getattr(h_stack, 'w03_cant_attack_players_turn', -1) == engine.state.global_turn:
+            setattr(h_stack, 'w03_cant_attack_players_turn', -1)
         return None
+    setattr(h_stack, 'w03_cant_attack_players_turn', engine.state.global_turn)
     opp = engine.state.players[1 - player.player_id]
     has_tapped_opp = any((s.tapped and (not s.is_sealed) and engine._is_stack_creature(opp, s) for s in opp.battle_zone))
     if not has_tapped_opp:
         return False
     return None
 register_static_hook('dm26rp1_054', 'CAN_ATTACK', _ganastora_can_attack, workstream=WS)
+register_static_hook('dm26rp1_054', 'CAN_ATTACK_PLAYER', lambda e, p, t, ho, hs: False if t is hs and (not _is_hyper(e, ho, hs)) else None, workstream=WS)
 register_spec_override('dm26rp1_063', lambda cd, sp: patch_spec(sp, z_rush=True, hyper_breakers=2), workstream=WS)
 register_static_hook('dm26rp1_063', 'CAN_BLOCK', lambda e, o, t, ho, hs: True if t is hs and _is_hyper(e, ho, hs) else None, workstream=WS)
 register_trigger_handler('dm26rp1_063', 'ON_PLAY', lambda e, o, sc, ss, ctx: _power_minus_opp_spell(e, o, 4000, '腐食の炎 ボルメテウス・ザンジ', ctx), workstream=WS)
@@ -1498,7 +1518,7 @@ def _duelist_charger_spell(engine: 'BattleEngine', owner: PlayerZoneState, sourc
     return True
 register_static_hook('promoy24_033', 'POWER_MOD', _bolshack_attack_power_mod, workstream=WS)
 register_trigger_handler('promoy24_033', 'SPELL_RESOLVE', _duelist_charger_spell, workstream=WS)
-register_spec_override('dm26rp4_003', lambda cd, sp: patch_spec(sp, blocker=True, just_diver=True, shield_trigger=True), workstream=WS)
+register_spec_override('dm26rp4_003', lambda cd, sp: patch_spec(sp, blocker=True, just_diver=True, shield_trigger=False), workstream=WS)
 
 def _tsuwamono_on_play(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = engine.state.players[1 - owner.player_id]
@@ -1555,7 +1575,7 @@ register_trigger_handler('dm26rp4_003', 'ON_PLAY', _tsuwamono_on_play, workstrea
 register_trigger_handler('dm26rp4_003', 'SPELL_RESOLVE', _tsuwamono_spell, workstream=WS)
 register_choice_handler('W02_TSUWAMONO_PICK', _tsuwamono_pick_choice)
 register_choice_handler('W02_TSUWAMONO_TOP_BOT', _tsuwamono_top_bot_choice)
-register_spec_override('dm26rp4_012', lambda cd, sp: patch_spec(sp, stay_burst=True, shield_trigger=True), workstream=WS)
+register_spec_override('dm26rp4_012', lambda cd, sp: patch_spec(sp, stay_burst=True, shield_trigger=False), workstream=WS)
 
 def _shikigami_on_play(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     if owner.deck:
@@ -1622,7 +1642,7 @@ def _suzuri_mekraid_choice(engine: 'BattleEngine', me: PlayerZoneState, opp: Pla
     return True
 register_trigger_handler('dm26rp4_013', 'SPELL_RESOLVE', _suzuri_spell, workstream=WS)
 register_choice_handler('W02_SUZURI_MEKRAID', _suzuri_mekraid_choice)
-register_spec_override('dm26rp4_017', lambda cd, sp: patch_spec(sp, slayer=True, stay_burst=True, shield_trigger=True), workstream=WS)
+register_spec_override('dm26rp4_017', lambda cd, sp: patch_spec(sp, slayer=True, stay_burst=True, shield_trigger=False), workstream=WS)
 
 def _shishiodoshi_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = engine.state.players[1 - owner.player_id]
@@ -1635,7 +1655,7 @@ def _shishiodoshi_spell(engine: 'BattleEngine', owner: PlayerZoneState, source_c
     pc = PendingChoice(effect_id='W02_GERACCHO_DESTROY', choice_kind='TARGET_CREATURE', owner_id=owner.player_id, source_card_name='「驚いたか？」', prompt='破壊する相手のクリーチャーを1体選ぶ', candidates=[s.top_card for s in targets], target_instance_ids=[s.instance_id for s in targets], allow_pass=False, return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, ctx))
     return _open_choice(engine, pc)
 register_trigger_handler('dm26rp4_017', 'SPELL_RESOLVE', _shishiodoshi_spell, workstream=WS)
-register_spec_override('dm26rp4_018', lambda cd, sp: patch_spec(sp, battle_power_bonus=3000, stay_burst=True, shield_trigger=True), workstream=WS)
+register_spec_override('dm26rp4_018', lambda cd, sp: patch_spec(sp, battle_power_bonus=3000, stay_burst=True, shield_trigger=False), workstream=WS)
 
 def _all_battle_candidates(engine: 'BattleEngine', owner: PlayerZoneState, exclude: tuple[int, int] | None=None) -> list[tuple[int, ElementStack]]:
     opp = engine.state.players[1 - owner.player_id]
