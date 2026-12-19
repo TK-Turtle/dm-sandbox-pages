@@ -359,7 +359,10 @@ def _w05_yes_no_handler(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Pla
         return _run_w05_cont(engine, me, opp, pc, {'accepted': True})
     on_no = pc.meta.get('cont_no')
     if on_no and on_no in _W05_CONT_REGISTRY:
-        opened = bool(_W05_CONT_REGISTRY[on_no](engine, me, opp, _pc_ctx(pc), dict(pc.meta)))
+        no_meta = dict(pc.meta)
+        no_meta['accepted'] = False
+        no_meta['do_mill'] = False
+        opened = bool(_W05_CONT_REGISTRY[on_no](engine, me, opp, _pc_ctx(pc), no_meta))
         if opened or engine.state.pending_choice is not None:
             return True
     engine._finish_effect_choice(pc)
@@ -611,7 +614,9 @@ def _w05_pick_shield_handler(engine: 'BattleEngine', me: 'PlayerZoneState', opp:
             if op == 'to_hand':
                 engine._pop_shield_card(me, idx, to_hand=True, allow_st=False)
             elif op == 'self_break':
-                engine._pop_shield_card(me, idx, to_hand=True, allow_st=True)
+                opened = engine._execute_break_shields_by_uids(me, me, [me.shields[idx].uid], reason=pc.source_card_name or 'セルフブレイク')
+                if opened and engine.state.pending_choice is not pc:
+                    return True
     return _run_w05_cont(engine, me, opp, pc, {})
 
 def _w05_pick_own_stack_handler(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
@@ -683,7 +688,7 @@ def _s001_on_lose(engine: 'BattleEngine', loser: 'PlayerZoneState', h_stack: Ele
     if has_bz and same_in_hand and (engine.state.phase not in ('INIT', 'GAME_OVER')) and (engine.state.pending_choice is None):
         return _open_choice(engine, loser.player_id, 'W05_S001_LOSE_REPL', 'MODE', 'SUPREME-GUN・ザ・ジョニー', 'S-MAX進化（敗北置換）：敗北するかわりにどちらを行いますか？', candidate_labels=[f'バトルゾーンの《{h_stack.top_card.name}》を破壊する', '手札から《SUPREME-GUN・ザ・ジョニー》を1枚捨てる'], allow_pass=False, meta={'loser_id': loser.player_id, 'stack_id': h_stack.instance_id})
     if has_bz:
-        engine._destroy_stack(loser, h_stack)
+        engine._destroy_stack(loser, h_stack, by_replacement=True)
         engine.state.event_log.append(f'  -> S-MAX進化敗北置換(CR 815): 《{h_stack.top_card.name}》を破壊して敗北を回避')
         return True
     if same_in_hand:
@@ -698,7 +703,7 @@ def _s001_lose_repl_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: '
     if idx == 0:
         stk = loser.find_stack(pc.meta.get('stack_id'))
         if stk is not None and stk in loser.battle_zone:
-            engine._destroy_stack(loser, stk)
+            engine._destroy_stack(loser, stk, by_replacement=True)
             engine.state.event_log.append(f'  -> S-MAX進化敗北置換(CR 815): 《{stk.top_card.name}》を破壊して敗北を回避')
     else:
         same_in_hand = [c for c in loser.hand if c.card_def.card_id == 'dm26rp3_s001' or c.name == 'SUPREME-GUN・ザ・ジョニー']
@@ -862,7 +867,6 @@ def _s004_on_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card
     return True
 register_trigger_handler('dm26rp2_s004', 'ON_TURN_START', _s004_turn_start, workstream=WS)
 register_trigger_handler('dm26rp2_s004', 'ON_LEAVE', _s004_on_leave, workstream=WS)
-register_trigger_handler('dm26rp2_s004', 'ON_DESTROY', _s004_on_leave, workstream=WS)
 
 def _rev0_exec_cont(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', ctx: dict[str, Any], meta: dict[str, Any]) -> bool:
     civ = Civ(int(meta['civ_int']))
@@ -920,6 +924,16 @@ def _q9_lki_destroy(engine: 'BattleEngine', owner: 'PlayerZoneState', target: El
     return False
 
 def _q9_on_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if source_card is not None and (ctx.get('reason') == 'DESTROY' or ctx.get('trigger') == 'ON_DESTROY'):
+        fired = getattr(engine.state, '_w05_q9_destroy_dedup', None)
+        if fired is None:
+            fired = set()
+            setattr(engine.state, '_w05_q9_destroy_dedup', fired)
+        key = (source_card.uid, engine.state.global_turn)
+        if key in fired:
+            fired.discard(key)
+            return True
+        fired.add(key)
     if source_stack is not None:
         had_c9 = any((u.card_def.card_type == CardType.CREATURE and u.card_def.cost == 9 for u in source_stack.under_cards))
     else:
@@ -1055,7 +1069,6 @@ def _starman_face_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Pl
     return True
 register_trigger_handler('dm26rp1_048', 'ON_ATTACK', _starman_trig, workstream=WS)
 register_trigger_handler('dm26rp1_048', 'ON_LEAVE', _starman_trig, workstream=WS)
-register_trigger_handler('dm26rp1_048', 'ON_DESTROY', _starman_trig, workstream=WS)
 register_choice_handler('W05_STARMAN_SHIELD', _starman_choice)
 register_choice_handler('W05_STARMAN_FACE', _starman_face_choice)
 register_spec_override('dm26rp1_049', lambda cd, sp: patch_spec(sp, breakers=2, actions=()), workstream=WS)
@@ -1094,7 +1107,6 @@ def _pegasus_opt_deploy_choice(engine: 'BattleEngine', me: 'PlayerZoneState', op
     return True
 register_trigger_handler('dm26rp1_049', 'ON_ATTACK', _pegasus_trig, workstream=WS)
 register_trigger_handler('dm26rp1_049', 'ON_LEAVE', _pegasus_trig, workstream=WS)
-register_trigger_handler('dm26rp1_049', 'ON_DESTROY', _pegasus_trig, workstream=WS)
 register_choice_handler('W05_PEGASUS_OPT_DEPLOY', _pegasus_opt_deploy_choice)
 register_spec_override('dm26rp1_050', lambda cd, sp: patch_spec(sp, breakers=2, actions=()), workstream=WS)
 
@@ -1132,7 +1144,6 @@ def _naga_dest_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Playe
     return True
 register_trigger_handler('dm26rp1_050', 'ON_ATTACK', _naga_trig, workstream=WS)
 register_trigger_handler('dm26rp1_050', 'ON_LEAVE', _naga_trig, workstream=WS)
-register_trigger_handler('dm26rp1_050', 'ON_DESTROY', _naga_trig, workstream=WS)
 register_choice_handler('W05_NAGA_TARGET', _naga_target_choice)
 register_choice_handler('W05_NAGA_DEST', _naga_dest_choice)
 register_spec_override('dm26rp1_051', lambda cd, sp: patch_spec(sp, breakers=2, actions=()), workstream=WS)
@@ -1179,7 +1190,6 @@ def _death_phoenix_trig(engine: 'BattleEngine', owner: 'PlayerZoneState', source
     return True
 register_trigger_handler('dm26rp1_051', 'ON_ATTACK', _death_phoenix_trig, workstream=WS)
 register_trigger_handler('dm26rp1_051', 'ON_LEAVE', _death_phoenix_trig, workstream=WS)
-register_trigger_handler('dm26rp1_051', 'ON_DESTROY', _death_phoenix_trig, workstream=WS)
 register_spec_override('dm26rp1_052', lambda cd, sp: patch_spec(sp, breakers=3, actions=()), workstream=WS)
 
 def _soul_phoenix_opp_cont(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', ctx: dict[str, Any], meta: dict[str, Any]) -> bool:
@@ -1211,7 +1221,6 @@ def _soul_phoenix_trig(engine: 'BattleEngine', owner: 'PlayerZoneState', source_
     return True
 register_trigger_handler('dm26rp1_052', 'ON_ATTACK', _soul_phoenix_trig, workstream=WS)
 register_trigger_handler('dm26rp1_052', 'ON_LEAVE', _soul_phoenix_trig, workstream=WS)
-register_trigger_handler('dm26rp1_052', 'ON_DESTROY', _soul_phoenix_trig, workstream=WS)
 register_spec_override('dm25rp4_or1', lambda cd, sp: patch_spec(sp, neo_evolution=True, breakers=2, actions=()), workstream=WS)
 
 def _abyss_love_s_neo_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -1299,8 +1308,9 @@ def _kakusei_trig(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card:
     if _interactive(ctx):
         labels = [f"シールド#{i + 1}（{('表' if sh.uid in owner.face_up_shield_uids else '裏')}）をブレイク" for i, sh in enumerate(owner.shields)]
         return _open_choice(engine, owner.player_id, 'W05_KAKUSEI_SELF_BREAK', 'CARD', '～そして覚醒へ…～', '自分のシールドを1つブレイクしてもよい', candidates=list(owner.shields), candidate_labels=labels, allow_pass=True, pass_label='ブレイクしない', ctx=ctx)
-    sh = engine._pop_shield_card(owner, len(owner.shields) - 1, to_hand=True, allow_st=True)
-    if sh is not None and sh in owner.hand:
+    sh = owner.shields[-1]
+    engine._execute_break_shields_by_uids(owner, owner, [sh.uid], reason='～そして覚醒へ…～')
+    if sh in owner.hand and engine.state.pending_choice is None:
         can_main, can_spell, native = _kakusei_is_grant_st(sh.card_def)
         if (can_main or can_spell) and (not native):
             owner.hand.remove(sh)
@@ -1314,10 +1324,13 @@ def _kakusei_self_break_choice(engine: 'BattleEngine', me: 'PlayerZoneState', op
         return True
     idx = int(act.get('index', 0))
     if 0 <= idx < len(me.shields):
-        sh = engine._pop_shield_card(me, idx, to_hand=True, allow_st=False)
-        if sh is not None and sh in me.hand:
-            can_main, can_spell, _ = _kakusei_is_grant_st(sh.card_def)
-            if can_main or can_spell:
+        sh = me.shields[idx]
+        engine._execute_break_shields_by_uids(me, me, [sh.uid], reason='～そして覚醒へ…～')
+        if engine.state.pending_choice is not None and engine.state.pending_choice is not pc:
+            return True
+        if sh in me.hand:
+            can_main, can_spell, native = _kakusei_is_grant_st(sh.card_def)
+            if (can_main or can_spell) and (not native):
                 labels: list[str] = []
                 modes: list[str] = []
                 if can_main:
@@ -1692,7 +1705,7 @@ def _arc_return_under_cont(engine: 'BattleEngine', me: 'PlayerZoneState', opp: '
         me.hand.append(c)
     stk.extra_breakers_until_turn = engine.state.global_turn
     stk.extra_breakers_value = 99
-    cands = [c for c in me.hand if c.card_def.cost <= 9]
+    cands = [c for c in me.hand if c.card_def.cost <= 9 or (c.card_def.spell_side_cost is not None and c.card_def.spell_side_cost <= 9)]
     if cands:
         return _open_choice(engine, me.player_id, 'W05_PICK_HAND', 'CARD', 'ARC REALITY COMPLEX', '手札からコスト9以下のカードを1枚タダで実行してもよい', candidates=cands, allow_pass=True, pass_label='実行しない', ctx=ctx, meta={'hand_owner_id': me.player_id, 'actor_id': me.player_id, 'op': 'free_execute'})
     return False
@@ -1728,7 +1741,13 @@ def _arc_attack(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: C
     return True
 register_static_hook('dm25rp3_or1', 'LEAVE_IMMUNE', _arc_leave_immune, workstream=WS)
 register_static_hook('dm25rp3_or1', 'ZERO_POWER_IMMUNE', _arc_leave_immune, workstream=WS)
+
+def _arc_can_battle(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, holder_owner: 'PlayerZoneState', holder_stack: ElementStack) -> bool | None:
+    if target is holder_stack and len(holder_stack.under_cards) <= 6:
+        return False
+    return None
 register_static_hook('dm25rp3_or1', 'BREAKERS_MOD', _arc_breakers, workstream=WS)
+register_static_hook('dm25rp3_or1', 'CAN_BATTLE', _arc_can_battle, workstream=WS)
 register_trigger_handler('dm25rp3_or1', 'ON_TURN_START', _arc_tuck_top, workstream=WS)
 register_trigger_handler('dm25rp3_or1', 'ON_SELF_DISCARD', _arc_tuck_top, workstream=WS)
 register_trigger_handler('dm25rp3_or1', 'ON_OPP_DISCARD', _arc_tuck_top, workstream=WS)
@@ -1759,7 +1778,8 @@ def _drache_bande_attack_choice(engine: 'BattleEngine', me: 'PlayerZoneState', o
                     me.face_down_mana_uids.discard(pick.uid)
                 _execute_free_card(engine, me, pick, from_zone=zone, cast_spell_side=bool(use_sp))
                 stk = me.find_stack(pc.meta.get('stack_id'))
-                _drache_bande_buff(engine, me, stk)
+                if bool(use_sp) or pick.card_def.card_type == CardType.SPELL:
+                    _drache_bande_buff(engine, me, stk)
                 if engine.state.pending_choice is not None:
                     return True
     engine._finish_effect_choice(pc)
@@ -1786,7 +1806,8 @@ def _drache_bande_attack(engine: 'BattleEngine', owner: 'PlayerZoneState', sourc
             owner.mana_zone.remove(pick)
             owner.face_down_mana_uids.discard(pick.uid)
         _execute_free_card(engine, owner, pick, from_zone=zone, cast_spell_side=use_sp)
-        _drache_bande_buff(engine, owner, source_stack)
+        if bool(use_sp) or pick.card_def.card_type == CardType.SPELL:
+            _drache_bande_buff(engine, owner, source_stack)
     return True
 
 def _drache_bande_on_non_creature(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -1817,7 +1838,7 @@ _register_w05_cont('jazzy_geist_draw', _jazzy_geist_draw_cont)
 def _jazzy_geist_eot(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     active = engine.state.players[engine.state.turn_player]
     grave_put_this_turn = getattr(engine.state, '_w05_grave_put_turn', -1) == engine.state.global_turn or engine.state.elements_destroyed_this_turn > 0 or bool(ctx.get('grave_put_this_turn'))
-    if grave_put_this_turn and active.graveyard and owner.deck:
+    if grave_put_this_turn:
         if _interactive(ctx):
             return _open_choice(engine, owner.player_id, 'W05_YES_NO', 'MODE', '邪幽 ジャジーガイスト', 'カードを1枚引きますか？（任意）', candidate_labels=['1枚引く', '引かない'], allow_pass=True, pass_label='引かない', ctx=ctx, meta={'cont': 'jazzy_geist_draw'})
         engine._draw(owner, 1)
@@ -1863,7 +1884,7 @@ def _xenarch_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card:
 def _xenarch_after_destroy_cont(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', ctx: dict[str, Any], meta: dict[str, Any]) -> bool:
     before = int(meta.get('bz_before', 0))
     if len(opp.battle_zone) >= before and opp.shields:
-        engine._pop_shield_card(opp, 0, to_hand=True, allow_st=True)
+        return bool(engine._break_shields(me, opp, 1, reason='凶怖覇王 ブラックXENARCH', allow_choose=False))
     return False
 _register_w05_cont('xenarch_after_destroy', _xenarch_after_destroy_cont)
 
@@ -1880,7 +1901,7 @@ def _xenarch_grave_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', sourc
         if len(opp.battle_zone) < before:
             return True
     if opp.shields:
-        engine._pop_shield_card(opp, 0, to_hand=True, allow_st=True)
+        engine._break_shields(owner, opp, 1, reason='凶怖覇王 ブラックXENARCH', allow_choose=False)
     return True
 register_trigger_handler('dm25rp3_009', 'ON_PLAY', _xenarch_play, workstream=WS)
 register_trigger_handler('dm25rp3_009', 'ON_GRAVE_LEAVE', _xenarch_grave_leave, workstream=WS)
@@ -2136,7 +2157,6 @@ def _katayoku_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card
         target_stack.under_cards.append(pick)
     return True
 register_trigger_handler('dm25rp2_s09', 'ON_PLAY', _katayoku_play, workstream=WS)
-register_trigger_handler('dm25rp2_s09', 'ON_EVOLVE', _katayoku_play, workstream=WS)
 register_trigger_handler('dm25rp2_s09', 'ON_ALLY_PLAY', _katayoku_play, workstream=WS)
 register_spec_override('dm25rp2_s11', lambda cd, sp: patch_spec(sp, guard_strike=True, neo_evolution=True, g_neo=True, breakers=2, actions=()), workstream=WS)
 
@@ -3538,7 +3558,7 @@ def _great_jashin_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_
         labels = ['カードを2枚引く', '相手のシールドを1つブレイクする', '自分のシールドを1つブレイクする']
         return _open_choice(engine, owner.player_id, 'W05_GREAT_JASHIN_MODE', 'MODE', '淵魂 グレート＝ジャシン帝', 'モードを1つ選ぶ', candidate_labels=labels, allow_pass=False, ctx=ctx)
     if opp.shields:
-        engine._pop_shield_card(opp, 0, to_hand=True, allow_st=True)
+        engine._break_shields(owner, opp, 1, reason='淵魂 グレート＝ジャシン帝', allow_choose=False)
     else:
         engine._draw(owner, 2)
     return True
@@ -3549,10 +3569,11 @@ def _great_jashin_mode_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp
         engine._draw(me, 2)
     elif idx == 1:
         if opp.shields:
-            engine._pop_shield_card(opp, 0, to_hand=True, allow_st=True)
+            engine._break_shields(me, opp, 1, reason='淵魂 グレート＝ジャシン帝')
     elif me.shields:
-        engine._pop_shield_card(me, 0, to_hand=True, allow_st=True)
-    engine._finish_effect_choice(pc)
+        engine._break_shields(me, me, 1, reason='淵魂 グレート＝ジャシン帝')
+    if engine.state.pending_choice is pc:
+        engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('promoy24_001', 'ON_PLAY', _great_jashin_play, workstream=WS)
 register_choice_handler('W05_GREAT_JASHIN_MODE', _great_jashin_mode_choice)

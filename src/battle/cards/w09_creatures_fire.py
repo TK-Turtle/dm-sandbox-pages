@@ -710,7 +710,7 @@ register_choice_handler('W09_KETSUKACCHIN_SIDE', _ketsukacchin_side_choice)
 register_spec_override('dm26rp3_043', lambda cd, sp: patch_spec(sp, sasageru=0, actions=()), workstream=WS)
 
 def _sasageru2_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo: ElementStack | None, cost: int, civs: Civ, h_owner: 'PlayerZoneState', h_stack: ElementStack | None) -> int:
-    if h_stack is not None and player.player_id == h_owner.player_id and (h_stack in player.battle_zone) and (card.card_def.card_type == CardType.CREATURE) and _is_dispector(card.card_def):
+    if h_stack is not None and player.player_id == h_owner.player_id and (h_stack in player.battle_zone) and (card.card_def.card_type == CardType.CREATURE) and _is_dispector(card.card_def) and (not getattr(card, '_skip_sasageru_destroy', False)) and ('SASAGERU' not in (getattr(card, '_decline_opt_cost_ids', set()) or set())):
         return max(1, cost - 2)
     return cost
 
@@ -719,7 +719,7 @@ def _sasageru2_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', so
         return True
     eid = ctx.get('played_stack_id') or ctx.get('entered_stack_id')
     entered = owner.find_stack(int(eid)) if eid is not None else ctx.get('entered_stack')
-    if entered is not None and entered is not source_stack and (not getattr(entered, '_skip_sasageru_destroy', False)) and _is_dispector(entered.top_card.card_def):
+    if entered is not None and entered is not source_stack and (ctx.get('is_summon') is not False) and (ctx.get('paid_mana') is not False) and (not getattr(entered, '_skip_sasageru_destroy', False)) and ('SASAGERU' not in (getattr(entered, '_decline_opt_cost_ids', set()) or set())) and _is_dispector(entered.top_card.card_def):
         engine.state.event_log.append(f'  -> ササゲール2({source_stack.top_card.name}): ディスペクター召喚のコスト軽減に伴い自壊')
         engine._destroy_stack(owner, source_stack)
     return True
@@ -749,6 +749,8 @@ def _rumble2_discard_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 
     return True
 
 def _rumble2_on_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if ctx.get('trigger') == 'ON_LEAVE' and ctx.get('reason') == 'DESTROY':
+        return True
     allies = [s for s in owner.battle_zone if _is_creature_stack(engine, owner, s)]
     if not allies:
         return True
@@ -987,10 +989,6 @@ register_trigger_handler('dm26rp2_008', 'ON_ATTACK', _gachirobo2_on_attack, work
 register_spec_override('dm26rp2_018', lambda cd, sp: patch_spec(sp, actions=()), workstream=WS)
 
 def _ukon_power_mod(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, h_owner: 'PlayerZoneState', h_stack: ElementStack | None) -> int:
-    if h_stack is not None and owner.player_id == h_owner.player_id and (target.instance_id in _ukon_buffed_ids(engine)):
-        first_ukon = next((s for s in h_owner.battle_zone if not s.is_sealed and s.top_card.card_def.card_id == 'dm26rp2_018'), None)
-        if first_ukon is h_stack:
-            return 4000
     return 0
 
 def _ukon_breakers_mod(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, base: int, h_owner: 'PlayerZoneState', h_stack: ElementStack | None) -> int:
@@ -1129,7 +1127,8 @@ def _paras_music_freeze_choice(engine: 'BattleEngine', me: 'PlayerZoneState', op
             if tgt is not None:
                 engine._notify_creature_targeted_by_opp(opp, tgt)
                 tgt.tapped = True
-                tgt.cannot_untap_until_global_turn = max(tgt.cannot_untap_until_global_turn, engine.state.global_turn + 2)
+                until_t = engine.state.global_turn + 1 if me.player_id == engine.state.turn_player else engine.state.global_turn
+                tgt.cannot_untap_until_global_turn = max(tgt.cannot_untap_until_global_turn, until_t)
                 engine.state.event_log.append(f'  -> スペース・チャージ光(パラス・ミュージック): 《{tgt.top_card.name}》をタップ＆次自ターン開始までアンタップ不可')
     engine._finish_effect_choice(pc)
     return True
@@ -1245,7 +1244,7 @@ def _has_other_creature_attacked_this_turn(engine: 'BattleEngine', h_stack: Elem
                 return True
     turn_entries: list[str] = []
     for line in reversed(st.event_log):
-        if line.startswith('[Turn '):
+        if line.startswith('--- [Global Turn ') or line.startswith('[Turn 1]'):
             break
         turn_entries.append(line)
     for line in turn_entries:
@@ -1325,12 +1324,16 @@ def _shiden_on_attack_end(engine: 'BattleEngine', owner: 'PlayerZoneState', sour
     if not mark_once_per_turn(engine, source_stack, owner.player_id, 'shiden_first_atk_untap'):
         return True
     if source_stack.tapped:
-        source_stack.tapped = False
-        engine.state.event_log.append('  -> 二重のA ボルバルザーク・紫電(初回攻撃終了時): アンタップ')
-        _shiden_on_untap(engine, owner, source_card, source_stack, ctx)
+        engine._set_stack_tapped(owner, source_stack, False)
+        if not source_stack.tapped:
+            engine.state.event_log.append('  -> 二重のA ボルバルザーク・紫電(初回攻撃終了時): アンタップ')
+            engine.state.pending_triggers = [t for t in engine.state.pending_triggers if not (t.trigger_type == 'ON_UNTAP' and t.source_stack_id == source_stack.instance_id)]
+            _shiden_on_untap(engine, owner, source_card, source_stack, ctx)
     return True
 
 def _shiden_on_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if ctx.get('trigger') == 'ON_LEAVE' and ctx.get('reason') == 'DESTROY':
+        return True
     if not owner.hand:
         return True
     _open_choice(engine, owner.player_id, 'W09_SHIDEN_LEAVE_WHEEL', 'MODE', '二重のA ボルバルザーク・紫電', '二重のA ボルバルザーク・紫電(離れた時): 自分の手札をすべて捨て、カードを3枚引きますか？', candidate_labels=[f'手札をすべて捨てて3枚引く（現在手札{len(owner.hand)}枚）'], allow_pass=True, pass_label='使わない', ctx=ctx)
@@ -1495,23 +1498,33 @@ def _marsbujin_saber_multicolor(engine: 'BattleEngine', owner: 'PlayerZoneState'
     declined: set[int] = getattr(engine.state, '_w09_marsbujin_declined_ids', set())
     if target.instance_id in declined:
         return False
-    if engine.state.phase not in ('EFFECT_CHOICE', 'RESOLVE_CHOICE', 'GAME_OVER'):
-        _open_choice(engine, owner.player_id, 'W09_MARSBUJIN_SABER', 'MODE', '看護妖精マルスブジン', f'セイバー：多色エレメント：《{target.top_card.name}》のかわりに《看護妖精マルスブジン》を破壊してもよい', candidate_labels=['かわりに破壊する（セイバー）', '破壊しない'], allow_pass=True, pass_label='破壊しない', meta={'owner_id': owner.player_id, 'target_id': target.instance_id, 'h_stack_id': h_stack.instance_id})
-        return True
-    engine._destroy_stack(owner, h_stack)
-    if h_stack in owner.battle_zone:
+    if engine.state.phase == 'GAME_OVER':
         return False
-    engine.state.event_log.append(f'  -> セイバー：多色エレメント(看護妖精マルスブジン): 身代わりに破壊され《{target.top_card.name}》は場にとどまる')
+    meta: dict[str, Any] = {'owner_id': owner.player_id, 'target_id': target.instance_id, 'h_stack_id': h_stack.instance_id}
+    if engine.state.phase in ('EFFECT_CHOICE', 'RESOLVE_CHOICE') and (engine.state.pending_choice is not None or engine.state.phase == 'RESOLVE_CHOICE'):
+        meta['saved_outer_phase'] = engine.state.phase
+        meta['saved_outer_dp'] = engine.state.decision_player
+        meta['saved_outer_pending_choice'] = engine.state.pending_choice
+    _open_choice(engine, owner.player_id, 'W09_MARSBUJIN_SABER', 'MODE', '看護妖精マルスブジン', f'セイバー：多色エレメント：《{target.top_card.name}》のかわりに《看護妖精マルスブジン》を破壊してもよい', candidate_labels=['かわりに破壊する（セイバー）', '破壊しない'], allow_pass=True, pass_label='破壊しない', meta=meta)
     return True
 
 def _marsbujin_saber_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
     owner = engine.state.players[int(pc.meta.get('owner_id', me.player_id))]
     target = owner.find_stack(pc.meta.get('target_id'))
     h_stack = owner.find_stack(pc.meta.get('h_stack_id'))
-    engine._finish_effect_choice(pc)
+    saved_outer_phase = pc.meta.get('saved_outer_phase')
+    saved_outer_dp = pc.meta.get('saved_outer_dp')
+    saved_outer_pc = pc.meta.get('saved_outer_pending_choice')
+    if saved_outer_phase is not None:
+        engine.state.phase = saved_outer_phase
+        if saved_outer_dp is not None:
+            engine.state.decision_player = int(saved_outer_dp)
+        engine.state.pending_choice = saved_outer_pc
+    else:
+        engine._finish_effect_choice(pc)
     use_saber = (act.get('kind') != 'PASS' and act.get('action') != 'PASS') and int(act.get('index', 1)) == 0
     if use_saber and h_stack is not None and (h_stack in owner.battle_zone):
-        engine._destroy_stack(owner, h_stack)
+        engine._destroy_stack(owner, h_stack, by_replacement=True)
         if h_stack not in owner.battle_zone:
             engine.state.event_log.append(f"  -> セイバー：多色エレメント(看護妖精マルスブジン): 身代わりに破壊され《{(target.top_card.name if target else '')}》は場にとどまる")
             return True
@@ -1998,6 +2011,7 @@ def _enen_kensuke_wheel_choice(engine: 'BattleEngine', me: 'PlayerZoneState', op
             c.tapped = False
             me.graveyard.append(c)
         engine._on_cards_put_to_grave(me, discarded)
+        engine._on_self_cards_discarded(me, discarded)
         engine._draw(me, 3)
         engine.state.event_log.append(f'  -> 邪兵 エンエン＝ケンスケ: 手札{len(discarded)}枚をすべて捨てて3枚ドロー')
     engine._finish_effect_choice(pc)

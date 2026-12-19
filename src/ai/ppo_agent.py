@@ -56,8 +56,8 @@ PENDING_EFFECT_CATEGORIES_V3: tuple[str, ...] = ('DESTROY', 'BOUNCE', 'MANA', 'T
 V3_CHOICE_CTX_DIM = 3 + len(PENDING_CHOICE_KINDS_V3) + len(PENDING_INTERRUPT_TYPES_V3) + len(PENDING_EFFECT_CATEGORIES_V3)
 V3_CAND_SLOTS = 17
 V3_CAND_FEAT_DIM = 22
-BATTLE_OBS_V3_EXT_DIM = MAX_HAND_SLOTS * CARD_ID_BITS_V3 + MAX_BZ_SLOTS * CARD_ID_BITS_V3 + V3_CHOICE_CTX_DIM + V3_CAND_SLOTS * V3_CAND_FEAT_DIM
-BATTLE_OBS_V3_DIM = BATTLE_OBS_V2_DIM + BATTLE_OBS_V3_EXT_DIM
+BATTLE_OBS_V3_DELTA_DIM = MAX_HAND_SLOTS * CARD_ID_BITS_V3 + MAX_BZ_SLOTS * CARD_ID_BITS_V3 + V3_CHOICE_CTX_DIM + V3_CAND_SLOTS * V3_CAND_FEAT_DIM
+BATTLE_OBS_V3_DIM = BATTLE_OBS_V2_DIM + BATTLE_OBS_V3_DELTA_DIM
 V4_HIST_SLOTS = 12
 V4_HIST_FEAT_DIM = 24
 BATTLE_OBS_V4_EXT_DIM = V4_HIST_SLOTS * V4_HIST_FEAT_DIM
@@ -430,7 +430,7 @@ def encode_battle_observation_v3(engine: BattleEngine) -> np.ndarray:
             out[cb + 21] = 0.0
     np.clip(out, 0.0, 1.0, out=out)
     return out
-_V4_ACTION_KIND_IDX: dict[str, int] = {'MANA_CHARGE': 0, 'PLAY_CARD': 1, 'PLAY_SPELL': 2, 'CROSS': 3, 'HYPER': 3, 'ATTACK': 4, 'BLOCK': 5, 'GUARDMAN': 5, 'CHOOSE_CARD': 6, 'TARGET_EFFECT': 6, 'RESOLVE_CHOICE': 6, 'PASS': 7}
+_V4_ACTION_KIND_IDX: dict[str, int] = {'MANA_CHARGE': 0, 'PLAY_CARD': 1, 'PLAY_MANA': 1, 'PLAY_GRAVE': 1, 'NIGHT_RUSH': 1, 'GALAXHIELD': 1, 'MUGEN_CLIMB': 1, 'FUSHIGIVERSE': 1, 'PLAY_DECK_TOP': 1, 'DIMENSION_COMBINE': 1, 'PLAY_SPELL': 2, 'CROSS': 3, 'HYPER': 3, 'STAY_BURST': 3, 'ATTACK': 4, 'BLOCK': 5, 'GUARDMAN': 5, 'CHOOSE_CARD': 6, 'TARGET_EFFECT': 6, 'RESOLVE_CHOICE': 6, 'PASS': 7}
 
 def encode_battle_observation_v4(engine: BattleEngine) -> np.ndarray:
     base_v3 = encode_battle_observation_v3(engine)
@@ -588,10 +588,15 @@ def build_battle_action_mask(legal_actions: list[dict[str, Any]], *, num_actions
             aid = pass_aid
         elif kind == 'MANA_CHARGE' and isinstance(idx, int) and (0 <= idx < MAX_HAND_SLOTS):
             aid = ACTION_MANA_CHARGE_START + idx
-        elif kind == 'PLAY_CARD' and isinstance(idx, int) and (0 <= idx < MAX_HAND_SLOTS):
-            aid = ACTION_PLAY_HAND_START + idx
-        elif kind in ('CROSS', 'HYPER', 'STAY_BURST') and isinstance(idx, int) and (0 <= idx < MAX_BZ_SLOTS):
-            aid = ACTION_PLAY_MANA_START + idx
+        elif kind in ('PLAY_CARD', 'GALAXHIELD') and isinstance(idx, int) and (idx >= 0):
+            aid = ACTION_PLAY_HAND_START + idx % MAX_HAND_SLOTS
+        elif kind == 'MUGEN_CLIMB' and isinstance(idx, int) and (idx >= 0):
+            if str(act.get('source_zone', '')).upper() == 'GRAVE':
+                aid = ACTION_CHOICE_START + MAX_BZ_SLOTS + idx % MAX_BZ_SLOTS
+            else:
+                aid = ACTION_PLAY_HAND_START + idx % MAX_HAND_SLOTS
+        elif kind in ('CROSS', 'HYPER', 'STAY_BURST', 'PLAY_DECK_TOP') and isinstance(idx, int) and (idx >= 0):
+            aid = ACTION_PLAY_MANA_START + idx % MAX_BZ_SLOTS
         elif kind == 'ATTACK' and isinstance(idx, int) and (0 <= idx < MAX_BZ_SLOTS):
             aid = ACTION_ATTACK_START + idx
         elif kind == 'PLAY_SPELL' and isinstance(idx, int) and (0 <= idx < MAX_HAND_SLOTS):
@@ -600,10 +605,10 @@ def build_battle_action_mask(legal_actions: list[dict[str, Any]], *, num_actions
             aid = ACTION_CHOICE_START + MAX_BZ_SLOTS + idx
         elif kind == 'DIMENSION_COMBINE':
             aid = dim_combine_aid
-        elif kind == 'PLAY_MANA' and isinstance(idx, int) and (0 <= idx < MAX_BZ_SLOTS):
-            aid = ACTION_CHOICE_START + idx
-        elif kind in ('PLAY_GRAVE', 'NIGHT_RUSH') and isinstance(idx, int) and (0 <= idx < MAX_BZ_SLOTS):
-            aid = ACTION_CHOICE_START + MAX_BZ_SLOTS + idx
+        elif kind == 'PLAY_MANA' and isinstance(idx, int) and (idx >= 0):
+            aid = ACTION_CHOICE_START + idx % MAX_BZ_SLOTS
+        elif kind in ('PLAY_GRAVE', 'NIGHT_RUSH', 'FUSHIGIVERSE') and isinstance(idx, int) and (idx >= 0):
+            aid = ACTION_CHOICE_START + MAX_BZ_SLOTS + idx % MAX_BZ_SLOTS
         elif kind in ('BLOCK', 'CHOOSE_CARD', 'TARGET_EFFECT', 'RESOLVE_CHOICE') and isinstance(idx, int) and (0 <= idx < max_choice_idx):
             aid = ACTION_CHOICE_START + idx
         if aid is not None and 0 <= aid < n_act:

@@ -24,11 +24,14 @@ _NINJA_URA_RE = re.compile('ウラ・ニンジャ・ストライク\\s*(\\d+)\\s
 _NINJA_STD_RE = re.compile('(?:^|[■\\n\\s])ニンジャ・ストライク\\s*(\\d+)')
 _REV_CHANGE_RE = re.compile('革命チェンジ\\s*[:：]\\s*([^\\n■(]+)')
 _OPP_EOT_FREE_CAST_RE = re.compile('相手のターンの終わりに、そのターン、クリーチャーが(\\d+)体以上出ていれば、この呪文をコストを支払わずに唱えてもよい')
+_NIGHT_RUSH_CODE_RE = re.compile('ナイトラッシュ\\s*\\[([a-zA-Z]+)(\\d+)\\]')
 _NIGHT_RUSH_RE = re.compile('ナイトラッシュ\\s*\\[([^\\]]*)\\((\\d+)\\)\\]')
-_GRANT_GRAVE_ABYSS_NIGHT_RUSH_RE = re.compile('自分の墓地にあるアビス・クリーチャーすべてに「ナイトラッシュ\\s*\\[([^\\]]*)\\((\\d+)\\)\\]」を与え')
+_GRANT_GRAVE_ABYSS_NIGHT_RUSH_CODE_RE = re.compile('自分の墓地にあるアビス・クリーチャーすべてに「ナイトラッシュ\\s*\\[([a-zA-Z]+)(\\d+)\\]\\s*」を与え')
+_GRANT_GRAVE_ABYSS_NIGHT_RUSH_RE = re.compile('自分の墓地にあるアビス・クリーチャーすべてに「ナイトラッシュ\\s*\\[([^\\]]*)\\((\\d+)\\)\\]\\s*」を与え')
 _STAY_BURST_RE = re.compile('(?:^|[■・●\\n])\\s*ステイ・バースト')
+_COUNTERATTACK_CODE_RE = re.compile('(?:^|[■・●\\n])\\s*逆転撃\\s*\\[([a-zA-Z]+)(\\d+)\\]')
 _COUNTERATTACK_RE = re.compile('(?:^|[■・●\\n])\\s*逆転撃\\s*\\[([^\\]]*)\\((\\d+)\\)\\]')
-_SHIELD_TRIGGER_PLUS_RE = re.compile('(?:^|[■\\n])\\s*S・トリガー・プラス')
+_SHIELD_TRIGGER_PLUS_RE = re.compile('(?:^|[■\\n])\\s*(?:\\{STP\\}\\s*)?S・トリガー・プラス')
 _ON_BREAK_REVIVE_ABYSS_RE = re.compile('シールドをブレイクした時、コスト(\\d+)以下のアビスを1つ、自分の墓地から出してもよい')
 _POWER_MINUS_OPP_ALL_RE = re.compile('相手のクリーチャーすべてのパワーを[-−ー](\\d+)する')
 _DDD_ALT_TAP_FD_MANA_RE = re.compile('D・D・D\\s*[:：]\\s*自分のマナゾーンにある裏向きのカードを(\\d+)枚タップする')
@@ -66,7 +69,7 @@ _DESTROY_OPP_RE = re.compile('(?:相手の([^。]*?)(?:クリーチャー|エレ
 _BOUNCE_OPP_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)手札に戻')
 _SEND_OPP_MANA_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)マナゾーンに置')
 _SHIELDIZE_OPP_RE = re.compile('(?:相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)シールド(?:化|ゾーンに置)|(?:クリーチャー|エレメント)を(\\d+)(?:体|つ)(?:まで)?選び、シールド化)')
-_POWER_MINUS_RE = re.compile('パワーを[-−ー](\\d+)する|パワーを0にする')
+_POWER_MINUS_RE = re.compile('パワーを[-−ー](\\d+)\\s*する|パワーを0にする')
 _FREEZE_OPP_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)(?:を|は)([^。]*?)攻撃もブロックもできない')
 _TAP_OPP_RE = re.compile('相手の([^。]*?)(?:クリーチャー|エレメント)を([^。]*?)タップ')
 _POWER_PLUS_ALL_RE = re.compile('自分のクリーチャーすべてのパワーを[+＋](\\d+)')
@@ -621,7 +624,7 @@ def _detect_triggers(clause_clean: str, card_type: str) -> list[str]:
         triggers.append('ON_SELF_DISCARD')
     if '自分がカードを引いた時' in first_sentence:
         triggers.append('ON_DRAW')
-    if '山札の上から墓地に置いた時' in first_sentence:
+    if '山札の上から墓地に置いた時' in first_sentence or '山札から墓地に置いた時' in first_sentence:
         triggers.append('ON_MILL')
     if '他のクリーチャーが離れた時' in first_sentence or '他のエレメントが離れた時' in first_sentence:
         triggers.append('ON_OTHER_LEAVE')
@@ -1644,9 +1647,9 @@ def _is_clause_covered_by_static_or_keyword(clause_raw: str, clause_clean: str, 
         return True
     if _DDD_ALT_GRAVE_RE.search(c) or _DDD_ALT_DISCARD_RE.search(c) or _DDD_ALT_TAP_FD_MANA_RE.search(c) or _DDD_GRANT_MANA_CIVS_RE.search(c) or _DDD_FROM_GRAVE_RE.search(c) or _DDD_FROM_MANA_RE.search(c) or ('D・D・D' in c and '攻撃するクリーチャーのコスト' in c):
         return True
-    if _OPP_EOT_FREE_CAST_RE.search(c) or _GRANT_GRAVE_ABYSS_NIGHT_RUSH_RE.search(clause_raw) or _ON_BREAK_REVIVE_ABYSS_RE.search(c) or _SELF_MANA_SUMMON_RE.search(clause_raw) or _GRAVE_CREATURE_COND_RE.search(c) or _POWER_PER_GRAVE_CREATURE_RE.search(c) or _OTHER_CREATURES_POWER_PLUS_RE.search(c):
+    if _OPP_EOT_FREE_CAST_RE.search(c) or _GRANT_GRAVE_ABYSS_NIGHT_RUSH_CODE_RE.search(clause_raw) or _GRANT_GRAVE_ABYSS_NIGHT_RUSH_RE.search(clause_raw) or _ON_BREAK_REVIVE_ABYSS_RE.search(c) or _SELF_MANA_SUMMON_RE.search(clause_raw) or _GRAVE_CREATURE_COND_RE.search(c) or _POWER_PER_GRAVE_CREATURE_RE.search(c) or _OTHER_CREATURES_POWER_PLUS_RE.search(c):
         return True
-    static_substrings = ('相手プレイヤーを攻撃できない', 'プレイヤーを攻撃できない', '自分のターンの終わりに、このクリーチャーをアンタップする', '自分のターンの終わりに、このクリーチャーをアンタップしてもよい', '攻撃できない効果を受けない', 'に「エスケープ」を与える', '相手は各ターン、クリーチャーを', '相手は各ターン、1体しかクリーチャーを出せない', '相手は各ターン、呪文を', '相手は各ターン、1回しか呪文を唱えられない', 'クリーチャーに攻撃される以外でゲームに負けない', '相手はゲームに勝てない', '自分がゲームに負ける時、かわりに', '相手のクリーチャーとバトルする時、かわりにそれを深淵送りにする', '自分のアビスが離れる時、かわりに自分の手札を2枚捨ててもよい', '自分のクリーチャーすべてに「スピードアタッカー」を与える', '自分の手札は捨てられない', 'このクリーチャーは攻撃されない', '手札がないプレイヤー1人につき、このクリーチャーのパワーを+', 'このクリーチャーの召喚コストを、クリーチャー1体につき', '自分の墓地にあるコストが異なるクリーチャー1体につき', 'シンパシー:自分の墓地またはマナゾーンにあるカード', '出たターンに相手プレイヤーを攻撃できる', '自分の山札の上から1枚を表向きでシールド化する', 'マナゾーンにある裏向きのカード1枚につき', '各ターンに1度、クリーチャーを自分のマナゾーンから召喚してもよい', 'このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分のマナゾーンにあるカードを5枚、墓地に置いてもよい', 'このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚', '相手のクリーチャーが手札以外から出た時、それを持ち主のマナゾーンに置く', '自分のシールドを1つ墓地に置いてもよい', '自分のアビス・クリーチャーを召喚する時、コストを2少なくしてもよい', '「パワード・ブレイカー」を与える', 'このクリーチャーは攻撃できない', 'このクリーチャーはブロックされない', 'ブロックされず、相手に選ばれない', 'パワーが小さいクリーチャーにブロックされない', '相手に選ばれない', '可能なら毎ターン攻撃する', '可能ならこのクリーチャーを攻撃する', 'このクリーチャーをタップして出してもよい', 'このクリーチャーを自分の墓地から召喚してもよい', 'このクリーチャーを自分のマナゾーンから召喚してもよい', 'NEO進化クリーチャーとして召喚するなら、このクリーチャーの召喚コストを', 'バトル中、このクリーチャーのパワーを+', 'このクリーチャーの下にあるカード', '相手のクリーチャーは、相手の手札以外から出ない', '相手のエレメントは、相手の手札以外から出ない', '相手のエレメントは、実行以外の方法で出ない', '相手はコスト', '自分のターン中、自分の山札の上から', '輪廻∞', 'このクリーチャーが破壊される時、墓地のかわりに', '自分のクリーチャーが破壊される時、かわりに', '自分の進化クリーチャーが破壊される時、墓地に置くかわりに', '召喚コストを', '唱えるコストを', 'すべての文明を持つかのようにタップしてもよい', '攻撃できない効果を無視して攻撃できる', '「攻撃できない」効果を無視して攻撃できる', '出たターン、攻撃できない', '自分のシールドゾーンにあるこの', 'この呪文を自分のマナゾーンから唱えてもよい', 'このクリーチャーはすべてのバトルに勝つ', '可能ならこのクリーチャーを選ぶ', '相手のクリーチャーは自分を攻撃できない', '相手はクリーチャーを出せない', '自分の山札の上から召喚してもよい', 'パワーが0以下の間離れない', 'このクリーチャーだけなら、このクリーチャーは離れない', '自分の「EXライフ」シールドすべてに「S・トリガー」を与える', 'に「スピードアタッカー」を与える', 'に「ブロッカー」を与え', 'に「J・O・E', 'に「W・シンパシー', '自分のマナゾーンにあるカードは、すべての文明を持つ', '支払ってこの呪文を唱えてもよい', 'マナ武装', 'スペース・チャージ', 'このクリーチャーのパワーを+5000', 'パワーを∞にする', '攻撃先をこのクリーチャーまたは自分のタップしているクリーチャーに変更', 'かわりに自分のシールドを1つ手札に加えてもよい', 'かわりにそれを相手の超次元ゾーンに置く', 'かわりにそのカードを持ち主の山札の下に置く', '自分のターンに1度、ディスペクター・クリーチャーを自分の墓地から召喚', '自分のターンに1度、クリーチャーを1体、自分の墓地から召喚', '各ターンに1度、クリーチャーを自分の墓地から召喚', '自分のターン中、クリーチャーを1体、自分の墓地から召喚', '各ターン、クリーチャーを1体、自分のマナゾーンから召喚', '自分のターン中、タマシードを1つ、自分のマナゾーンから実行', '自分の山札の上からコストを支払わずに召喚してもよい', '支払って召喚してもよい', '支払って自分のマナゾーンから召喚してもよい', 'コストを支払う代わりに、呪文を', '実行するコストを', '進化するクリーチャーのコストを', 'D・D・D」コストを', '相手のクリーチャーはタップして出る', '相手のカードは、マナゾーンにタップして置かれ', '相手のカードはマナゾーンにタップして置かれる', 'このクリーチャーよりパワーが小さい相手のクリーチャーはタップして出る', 'このクリーチャーはタップして出る', 'このクリーチャーはタップして出て、自分のターンのはじめにアンタップしない', 'アンタップしているクリーチャーを攻撃できる', '相手のクリーチャーは可能なら攻撃する', '相手のクリーチャーが攻撃する時、可能ならクリーチャーを攻撃する', 'このクリーチャーはバトル中破壊されない', 'かわりにその能力はトリガーしない', '自身の山札を見れず、表向きにできない', '自身の山札から手札以外のゾーンにカードを置けない', '相手の墓地またはマナゾーンを離れず', '1度につき最大1つしかシールドをブレイクできない', '相手のクリーチャーの「ブレイカー」能力を無視する', '相手のターン中、', 'そのシールドを手札に加えるかわりに', '相手はそのシールドを手札に加えるかわりに墓地に置く', 'マナチャージステップのマナチャージを墓地から行ってもよい', '自分のタップしているクリーチャーすべてに「スレイヤー」を与える', '自分のクリーチャーすべてに「シールド・セイバー」を与える', 'すべての文明を持つかのように、その上に進化クリーチャーを置いてもよい', 'マナの数字を2にする', '自分がカードを引く時、かわりに', '自分がカードを引く時、自分の山札が3枚以下なら、かわりに', '自分の手札から捨てられる時、墓地に置くかわりに出してもよい', '相手がクリーチャーを選ぶ時、かわりに自分が選ぶ', '自分の他のクリーチャーがバトルする時、かわりにこのクリーチャーにバトルさせてもよい', '実行していなければ召喚できない', '含まれていなければ攻撃できない', 'かわりにこのシールドをブレイクさせてもよい', 'かわりにマナゾーンに置く', 'かわりにそのクリーチャーを墓地に置いてもよい', 'かわりに持ち主の墓地に置かれる', 'かわりにそのクリーチャーをマナゾーンに置く', 'かわりに自分のマナゾーンにあるカードを', 'かわりにこのクロスギアを外してもよい', 'かわりに自分の山札の上から5枚を墓地に置いてもよい', 'かわりにカードを3枚、自分の墓地から山札の下に', 'かわりに自分の墓地にあるカードを5枚シャッフルし、山札の下に', 'かわりに他のアビスを1つ破壊してもよい', '墓地に置くかわりに手札に戻す', 'このクリーチャーのパワーを+', 'このクリーチャーのパワーを-', 'このクリーチャーのパワーを、', '自分のマナゾーンにあるカードを、すべての文明のカードとして扱う', '自分のマナゾーンにあるツインパクトカードは、すべての文明を持つ', '自分のシールドゾーンにあるコスト9以下の', '自分の他の多色クリーチャーすべてに', '相手は光ではない呪文を唱えられない', 'これが進化クリーチャーなら、自分のクリーチャーすべてに', 'これが進化クリーチャーなら、ブロック中', '自分のNEO進化クリーチャーは、カードが3枚以上含まれていて', 'このクリーチャーの下のカードが6枚以下なら、このクリーチャーはバトルを行えず、離れない', '相手のクリーチャーは、出たターンに攻撃できない', '自分または自分のクリーチャーを攻撃できない', '相手は各ターン1回しか呪文を唱えられない', '相手は各ターン1体しかクリーチャーを出せない', '攻撃できない能力を無視する', 'シールド・フォース', 'キズナ', 'バズレンダ')
+    static_substrings = ('相手プレイヤーを攻撃できない', 'プレイヤーを攻撃できない', '自分のターンの終わりに、このクリーチャーをアンタップする', '自分のターンの終わりに、このクリーチャーをアンタップしてもよい', '攻撃できない効果を受けない', 'に「エスケープ」を与える', '相手は各ターン、クリーチャーを', '相手は各ターン、1体しかクリーチャーを出せない', '相手は各ターン、呪文を', '相手は各ターン、1回しか呪文を唱えられない', 'クリーチャーに攻撃される以外でゲームに負けない', '相手はゲームに勝てない', '自分がゲームに負ける時、かわりに', '相手のクリーチャーとバトルする時、かわりにそれを深淵送りにする', '自分のアビスが離れる時、かわりに自分の手札を2枚捨ててもよい', '自分のクリーチャーすべてに「スピードアタッカー」を与える', '自分の手札は捨てられない', 'このクリーチャーは攻撃されない', '手札がないプレイヤー1人につき、このクリーチャーのパワーを+', 'このクリーチャーの召喚コストを、クリーチャー1体につき', '自分の墓地にあるコストが異なるクリーチャー1体につき', 'シンパシー:自分の墓地またはマナゾーンにあるカード', '出たターンに相手プレイヤーを攻撃できる', '自分の山札の上から1枚を表向きでシールド化する', 'マナゾーンにある裏向きのカード1枚につき', '各ターンに1度、クリーチャーを自分のマナゾーンから召喚してもよい', 'このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分のマナゾーンにあるカードを5枚、墓地に置いてもよい', 'このクリーチャーが離れる時または自分がゲームに負ける時、かわりに自分の墓地にあるカードを4枚', '相手のクリーチャーが手札以外から出た時、それを持ち主のマナゾーンに置く', '自分のシールドを1つ墓地に置いてもよい', '自分のアビス・クリーチャーを召喚する時、コストを2少なくしてもよい', '「パワード・ブレイカー」を与える', 'このクリーチャーは攻撃できない', 'このクリーチャーはブロックされない', 'ブロックされず、相手に選ばれない', 'パワーが小さいクリーチャーにブロックされない', '相手に選ばれない', '可能なら毎ターン攻撃する', '可能ならこのクリーチャーを攻撃する', 'このクリーチャーをタップして出してもよい', 'このクリーチャーを自分の墓地から召喚してもよい', 'このクリーチャーを自分のマナゾーンから召喚してもよい', 'NEO進化クリーチャーとして召喚するなら、このクリーチャーの召喚コストを', 'バトル中、このクリーチャーのパワーを+', 'このクリーチャーの下にあるカード', '相手のクリーチャーは、相手の手札以外から出ない', '相手のエレメントは、相手の手札以外から出ない', '相手のエレメントは、実行以外の方法で出ない', '相手はコスト', '自分のターン中、自分の山札の上から', '輪廻∞', 'このクリーチャーが破壊される時、墓地のかわりに', '自分のクリーチャーが破壊される時、かわりに', '自分の進化クリーチャーが破壊される時、墓地に置くかわりに', '召喚コストを', '唱えるコストを', 'すべての文明を持つかのようにタップしてもよい', '攻撃できない効果を無視して攻撃できる', '「攻撃できない」効果を無視して攻撃できる', '出たターン、攻撃できない', '自分のシールドゾーンにあるこの', 'この呪文を自分のマナゾーンから唱えてもよい', 'このクリーチャーはすべてのバトルに勝つ', '可能ならこのクリーチャーを選ぶ', '相手のクリーチャーは自分を攻撃できない', '相手はクリーチャーを出せない', '自分の山札の上から召喚してもよい', 'パワーが0以下の間離れない', 'このクリーチャーだけなら、このクリーチャーは離れない', '自分の「EXライフ」シールドすべてに「S・トリガー」を与える', 'に「スピードアタッカー」を与える', 'に「ブロッカー」を与え', 'に「J・O・E', 'に「W・シンパシー', '自分のマナゾーンにあるカードは、すべての文明を持つ', '支払ってこの呪文を唱えてもよい', 'マナ武装', 'スペース・チャージ', 'このクリーチャーのパワーを+5000', 'パワーを∞にする', '攻撃先をこのクリーチャーまたは自分のタップしているクリーチャーに変更', 'かわりに自分のシールドを1つ手札に加えてもよい', 'かわりにそれを相手の超次元ゾーンに置く', 'かわりにそのカードを持ち主の山札の下に置く', '自分のターンに1度、ディスペクター・クリーチャーを自分の墓地から召喚', '自分のターンに1度、クリーチャーを1体、自分の墓地から召喚', '各ターンに1度、クリーチャーを自分の墓地から召喚', '自分のターン中、クリーチャーを1体、自分の墓地から召喚', '各ターン、クリーチャーを1体、自分のマナゾーンから召喚', '自分のターン中、タマシードを1つ、自分のマナゾーンから実行', '自分の山札の上からコストを支払わずに召喚してもよい', '支払って召喚してもよい', '支払って自分のマナゾーンから召喚してもよい', 'コストを支払う代わりに、呪文を', '実行するコストを', '進化するクリーチャーのコストを', 'D・D・D」コストを', '相手のクリーチャーはタップして出る', '相手のカードは、マナゾーンにタップして置かれ', '相手のカードはマナゾーンにタップして置かれる', 'このクリーチャーよりパワーが小さい相手のクリーチャーはタップして出る', 'このクリーチャーはタップして出る', 'このクリーチャーはタップして出て、自分のターンのはじめにアンタップしない', 'アンタップしているクリーチャーを攻撃できる', '相手のクリーチャーは可能なら攻撃する', '相手のクリーチャーが攻撃する時、可能ならクリーチャーを攻撃する', 'このクリーチャーはバトル中破壊されない', 'かわりにその能力はトリガーしない', '自身の山札を見れず、表向きにできない', '自身の山札から手札以外のゾーンにカードを置けない', '相手の墓地またはマナゾーンを離れず', '1度につき最大1つしかシールドをブレイクできない', '相手のクリーチャーの「ブレイカー」能力を無視する', '相手のターン中、', 'そのシールドを手札に加えるかわりに', '相手はそのシールドを手札に加えるかわりに墓地に置く', 'マナチャージステップのマナチャージを墓地から行ってもよい', '自分のタップしているクリーチャーすべてに「スレイヤー」を与える', '自分のクリーチャーすべてに「シールド・セイバー」を与える', 'すべての文明を持つかのように、その上に進化クリーチャーを置いてもよい', 'マナの数字を2にする', '自分がカードを引く時、かわりに', '自分がカードを引く時、自分の山札が3枚以下なら、かわりに', '自分の手札から捨てられる時、墓地に置くかわりに出してもよい', '相手がクリーチャーを選ぶ時、かわりに自分が選ぶ', '自分の他のクリーチャーがバトルする時、かわりにこのクリーチャーにバトルさせてもよい', '実行していなければ召喚できない', '含まれていなければ攻撃できない', 'かわりにこのシールドをブレイクさせてもよい', 'かわりにマナゾーンに置く', 'かわりにそのクリーチャーを墓地に置いてもよい', 'かわりに持ち主の墓地に置かれる', 'かわりにそのクリーチャーをマナゾーンに置く', 'かわりに自分のマナゾーンにあるカードを', 'かわりにこのクロスギアを外してもよい', 'かわりに自分の山札の上から5枚を墓地に置いてもよい', 'かわりにカードを3枚、自分の墓地から山札の下に', 'かわりに自分の墓地にあるカードを5枚シャッフルし、山札の下に', 'かわりに他のアビスを1つ破壊してもよい', 'かわりに自分の他のアビスを1つ破壊してもよい', 'コストを支払うかわりに、呪文を6枚、自分の墓地から好きな順序で山札の下に置いて', '墓地に置くかわりに手札に戻す', 'このクリーチャーのパワーを+', 'このクリーチャーのパワーを-', 'このクリーチャーのパワーを、', '自分のマナゾーンにあるカードを、すべての文明のカードとして扱う', '自分のマナゾーンにあるツインパクトカードは、すべての文明を持つ', '自分のシールドゾーンにあるコスト9以下の', '自分の他の多色クリーチャーすべてに', '相手は光ではない呪文を唱えられない', 'これが進化クリーチャーなら、自分のクリーチャーすべてに', 'これが進化クリーチャーなら、ブロック中', '自分のNEO進化クリーチャーは、カードが3枚以上含まれていて', 'このクリーチャーの下のカードが6枚以下なら、このクリーチャーはバトルを行えず、離れない', '相手のクリーチャーは、出たターンに攻撃できない', '自分または自分のクリーチャーを攻撃できない', '相手は各ターン1回しか呪文を唱えられない', '相手は各ターン1体しかクリーチャーを出せない', '攻撃できない能力を無視する', 'シールド・フォース', 'キズナ', 'バズレンダ')
     if any((sub in c for sub in static_substrings)):
         return True
     if card_type == 'CROSS_GEAR' and ('「スピードアタッカー」を与え' in c or 'コストを支払わずにそのクリーチャーにクロス' in c or '他のクリーチャー1体にコストを支払わずにクロス' in c):
@@ -1857,24 +1860,39 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
     cross_gear_recross_on_attack = card_type == 'CROSS_GEAR' and '他のクリーチャー１体にコストを支払わずにクロス' in _normalize(text)
     grant_grave_abyss_night_rush_cost: int | None = None
     grant_grave_abyss_night_rush_civs = Civ.NONE
-    m_grant_nr = _GRANT_GRAVE_ABYSS_NIGHT_RUSH_RE.search(combined_norm)
-    if m_grant_nr:
-        grant_grave_abyss_night_rush_civs = _parse_jp_civs(m_grant_nr.group(1))
-        grant_grave_abyss_night_rush_cost = int(m_grant_nr.group(2))
+    m_grant_nr_code = _GRANT_GRAVE_ABYSS_NIGHT_RUSH_CODE_RE.search(combined_norm)
+    if m_grant_nr_code:
+        grant_grave_abyss_night_rush_civs = _parse_ddd_civ_code(m_grant_nr_code.group(1))
+        grant_grave_abyss_night_rush_cost = int(m_grant_nr_code.group(2))
+    else:
+        m_grant_nr = _GRANT_GRAVE_ABYSS_NIGHT_RUSH_RE.search(combined_norm)
+        if m_grant_nr:
+            grant_grave_abyss_night_rush_civs = _parse_jp_civs(m_grant_nr.group(1))
+            grant_grave_abyss_night_rush_cost = int(m_grant_nr.group(2))
     night_rush_cost: int | None = None
     night_rush_civs = Civ.NONE
-    nr_scan = _GRANT_GRAVE_ABYSS_NIGHT_RUSH_RE.sub('', combined_norm)
-    m_nr = _NIGHT_RUSH_RE.search(nr_scan)
-    if m_nr:
-        night_rush_civs = _parse_jp_civs(m_nr.group(1))
-        night_rush_cost = int(m_nr.group(2))
+    nr_scan = _GRANT_GRAVE_ABYSS_NIGHT_RUSH_CODE_RE.sub('', _GRANT_GRAVE_ABYSS_NIGHT_RUSH_RE.sub('', combined_norm))
+    m_nr_code = _NIGHT_RUSH_CODE_RE.search(nr_scan)
+    if m_nr_code:
+        night_rush_civs = _parse_ddd_civ_code(m_nr_code.group(1))
+        night_rush_cost = int(m_nr_code.group(2))
+    else:
+        m_nr = _NIGHT_RUSH_RE.search(nr_scan)
+        if m_nr:
+            night_rush_civs = _parse_jp_civs(m_nr.group(1))
+            night_rush_cost = int(m_nr.group(2))
     stay_burst = bool(_STAY_BURST_RE.search(base_kw_text))
     counterattack_cost: int | None = None
     counterattack_civs = Civ.NONE
-    m_ca = _COUNTERATTACK_RE.search(combined_norm)
-    if m_ca:
-        counterattack_civs = _parse_jp_civs(m_ca.group(1))
-        counterattack_cost = int(m_ca.group(2))
+    m_ca_code = _COUNTERATTACK_CODE_RE.search(combined_norm)
+    if m_ca_code:
+        counterattack_civs = _parse_ddd_civ_code(m_ca_code.group(1))
+        counterattack_cost = int(m_ca_code.group(2))
+    else:
+        m_ca = _COUNTERATTACK_RE.search(combined_norm)
+        if m_ca:
+            counterattack_civs = _parse_jp_civs(m_ca.group(1))
+            counterattack_cost = int(m_ca.group(2))
     shield_trigger_plus = bool(_SHIELD_TRIGGER_PLUS_RE.search(combined_clean))
     battle_send_to_abyss = '相手のクリーチャーとバトルする時、かわりにそれを深淵送りにする' in combined_clean
     abyss_leave_discard_2 = '自分のアビスが離れる時、かわりに自分の手札を2枚捨ててもよい' in combined_clean
@@ -1923,9 +1941,9 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
             civil_count_civ |= Civ.NATURE
         if '相手のクリーチャーはタップして出る' in cc_body:
             cc_opp_enters_tapped = True
-        if '相手のタップされているクリーチャーのパワーを-' in cc_body:
-            m_pm = re.search('パワーを[-−ー](\\d+)', cc_body)
-            cc_opp_tapped_power_minus = int(m_pm.group(1)) if m_pm else 5000
+        m_pm = re.search('相手のタップ(?:されている|している)クリーチャー(?:すべて)?のパワーを[-−ー](\\d+)', cc_body)
+        if m_pm:
+            cc_opp_tapped_power_minus = int(m_pm.group(1))
         if 'シールドを1つ少なくブレイクする' in cc_body:
             cc_opp_tapped_breakers_minus = 1
         if '自分がカードを引いた時' in cc_body and '手札を1枚選び、捨てる' in cc_body:
@@ -2219,17 +2237,18 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
         scan_norm = _HYPER_BLOCK_RE.sub('', s_norm) if not is_hyper_side and s_type == 'CREATURE' and hyper_mode else s_norm
         if dimension_cell_part and name != '境界主クゥオーン・ゲルド' and ('[境界主クゥオーン・ゲルド]' in scan_norm):
             scan_norm = scan_norm.split('[境界主クゥオーン・ゲルド]', 1)[0]
+        _eff_s_type = 'SPELL' if dimension_cell_part and name != '境界主クゥオーン・ゲルド' and (s_type != 'SPELL') else s_type
         clause_pairs: list[tuple[str, str]] = []
         _tp_hdr_re = '\\n\\s*\\[[^\\]]+\\]\\s*(?:\\n|$)' if is_twinpact else '\\n\\s*\\[[^\\]]+/[^\\]]+\\]\\s*(?:\\n|$)'
-        if s_type != 'SPELL' and (not hyper_mode) and re.search(_tp_hdr_re, scan_norm):
+        if _eff_s_type != 'SPELL' and (not hyper_mode) and re.search(_tp_hdr_re, scan_norm):
             _tp_parts = re.split(_tp_hdr_re, scan_norm, maxsplit=1)
             for _cl in _split_clauses(_tp_parts[0]):
-                clause_pairs.append((s_type, _cl))
+                clause_pairs.append((_eff_s_type, _cl))
             for _cl in _split_clauses(_tp_parts[1]):
                 clause_pairs.append(('SPELL', _cl))
         else:
             for _cl in _split_clauses(scan_norm):
-                clause_pairs.append((s_type, _cl))
+                clause_pairs.append((_eff_s_type, _cl))
         for cur_s_type, clause in clause_pairs:
             if clause.startswith('超魂X'):
                 in_ssx = True
@@ -2344,8 +2363,8 @@ def compile_card_effect_spec(name: str, card_type: str, text: str, sides: list[d
                 continue
             if dimension_cell_part and name != '境界主クゥオーン・ゲルド' and ('境界主クゥオーン・ゲルド' in clause_clean or '自身のエレメントを1つと、手札とマナゾーン' in clause_clean or 'かわりに自分の墓地にあるカードを4枚' in clause_clean):
                 continue
-            if shield_trigger_plus and re.match('^P[-−ー]', clause_clean) or (super_shield_trigger and '{xB}' in clause_clean):
-                p_body = re.sub('^(?:P[-−ー]|\\{xB\\})\\s*', '', clause_clean)
+            if shield_trigger_plus and re.match('^(?:P[-−ー]|\\{x\\+\\})', clause_clean) or (super_shield_trigger and '{xB}' in clause_clean):
+                p_body = re.sub('^(?:P[-−ー]|\\{x\\+\\}|\\{xB\\})\\s*', '', clause_clean)
                 p_trigs = _detect_triggers(p_body, cur_s_type)
                 p_found = _parse_actions_from_clause(p_body, p_trigs)
                 for act in p_found:

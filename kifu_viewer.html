@@ -922,7 +922,12 @@
     const fp = Number(raw.fp ?? 0);
     const winner = raw.winner !== undefined ? Number(raw.winner) : -1;
     const winnerIsFirst = raw.winner_is_first !== undefined ? Boolean(raw.winner_is_first) : (winner === fp);
-    const reason = raw.reason || (log.some(l => l.includes("ライブラリアウト") || l.includes("山札が0")) ? "DECK_OUT" : "DIRECT_ATTACK");
+    const rawReason = raw.reason || raw.win_reason || "";
+    const reason = rawReason || (
+      log.some(l => l.includes("EXWIN") || l.includes("特殊勝利")) ? "EX_WIN" :
+      log.some(l => l.includes("山札切れ") || l.includes("山札が0") || l.includes("ライブラリアウト")) ? "DECK_OUT" :
+      (winner >= 0 ? "DIRECT_ATTACK" : "TIMEOUT")
+    );
     const gturn = Number(raw.gturn ?? (log.filter(l => l.startsWith("--- [Global Turn")).length + 1));
     const tags = Array.isArray(raw.tags) ? [...raw.tags] : [];
     if (!tags.length) {
@@ -996,7 +1001,7 @@
   function classifyLine(line) {
     const isSub = line.startsWith("  ->") || line.startsWith("->");
     if (line.includes("D・D・D不発")) return { type: "fizzle", badge: "⚠ D・D・D不発", rowCls: "ev-fizzle", cat: "anomaly", isSub };
-    if (line.includes("ライブラリアウト") || line.includes("山札が0") || line.includes("DECK_OUT")) return { type: "result", badge: "⚠ LO決着", rowCls: "ev-lo", cat: "anomaly", isSub };
+    if (line.includes("山札切れ") || line.includes("ライブラリアウト") || line.includes("山札が0") || line.includes("DECK_OUT")) return { type: "result", badge: "⚠ LO決着", rowCls: "ev-lo", cat: "anomaly", isSub };
     if (line.includes("の勝利") || line.includes("ダイレクトアタック") || line.includes("決着")) return { type: "result", badge: "勝敗", rowCls: "ev-win", cat: "combat", isSub };
     if (line.includes("S・トリガー") || line.includes("G・ストライク") || line.includes("シールド・トリガー")) return { type: "trigger", badge: "トリガー", rowCls: "ev-st", cat: "combat", isSub };
     if (line.includes("D・D・D")) return { type: "ddd", badge: "D・D・D", rowCls: "", cat: "play", isSub };
@@ -1162,7 +1167,17 @@
     }
     const winnerDeck = m.winner === 0 ? m.p0_name : (m.winner === 1 ? m.p1_name : "不明");
     const winLabel = m.winner < 0 ? "結果不明" : `${winnerDeck}（${m.winner_is_first ? "先攻" : "後攻"}）勝利`;
-    const reasonLabel = m.reason === "EX_WIN" ? "特殊勝利 (EXWIN)" : (m.reason === "DECK_OUT" ? "ライブラリアウト (LO)" : "ダイレクトアタック");
+    const _r = m.reason || m.win_reason || "";
+    const reasonLabel = (
+      _r === "EX_WIN" || _r === "ExtraWin" || _r === "GOLGY_EXWIN" ? "エクストラウィン" :
+      _r === "DECK_OUT" || _r === "DeckOut" || _r === "LO" ? "山札切れ" :
+      _r === "DIRECT_ATTACK" || _r === "DirectAttack" ? "ダイレクトアタック" :
+      _r === "LOSE_DECLINED" || _r === "LoseDeclined" ? "敗北置換拒否" :
+      _r === "CONCEDE" || _r === "Concede" ? "投了" :
+      _r === "Truncated" || _r === "TRUNCATED" ? "打ち切り" :
+      _r === "TIMEOUT" || _r === "DRAW_TIMEOUT" || _r === "TurnLimit" || _r === "TURN_LIMIT" ? "ターン上限" :
+      (_r || "不明")
+    );
     const alerts = [];
     if (m.batch_label) alerts.push(`<span class="chip chip-date">📅 ${escHtml(m.batch_label)}</span>`);
     for (const tg of m.tags) {
@@ -1293,7 +1308,7 @@
       if (target) target.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
   }
-  const elSidebar = document.getElementById("sidebar");
+   const elSidebar = document.getElementById("sidebar");
   const elBtnToggleSidebar = document.getElementById("btnToggleSidebar");
   const elMobileToggleText = document.getElementById("mobileToggleText");
   function setMobileSidebarOpen(open) {
@@ -1415,7 +1430,7 @@
     URL.revokeObjectURL(url);
     showToast("棋譜JSONをダウンロードしました");
   });
-  document.addEventListener("keydown", (e) => {
+   document.addEventListener("keydown", (e) => {
     if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
     if (e.key === "ArrowRight") {
       document.getElementById("btnNextTurn").click();
@@ -1434,7 +1449,7 @@
       renderSelectedMatch();
     }
   });
-  const modal = document.getElementById("importModal");
+   const modal = document.getElementById("importModal");
   const pasteArea = document.getElementById("pasteArea");
   const dropZone = document.getElementById("dropZone");
   const fileInput = document.getElementById("fileInput");
@@ -1557,7 +1572,7 @@
       elTimeline.innerHTML = `<div class="empty-state">代表棋譜の読み込みに失敗しました（${escHtml(err.message)}）。「棋譜を読込 / 貼付」から任意のログを読み込めます。</div>`;
     }
   }
-  const params = new URLSearchParams(window.location.search);
+   const params = new URLSearchParams(window.location.search);
   if (params.get("source") === "battle") {
     try {
       const raw = localStorage.getItem("dm_kifu_viewer_handoff_v1");

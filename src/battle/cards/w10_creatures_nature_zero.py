@@ -396,7 +396,7 @@ def _sasageru2_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card:
         return None
     if not _is_race(card.card_def, 'ディスペクター'):
         return None
-    if _w10_sasageru_declined(engine, hook_stack):
+    if _w10_sasageru_declined(engine, hook_stack) or getattr(card, '_skip_sasageru_destroy', False) or 'SASAGERU' in (getattr(card, '_decline_opt_cost_ids', set()) or set()):
         return None
     reduction = 2
     granted = _granted_sasageru2_map(engine)
@@ -424,7 +424,7 @@ def _sasageru2_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', so
         return True
     pending = getattr(engine.state, '_w10_sasageru2_pending', None) or {}
     from_zone = ctx.get('from_zone')
-    if _w10_sasageru_declined(engine, source_stack) or getattr(played_st, '_skip_sasageru_destroy', False) or ctx.get('is_summon') is False or (ctx.get('paid_mana') is False) or (from_zone is not None and from_zone not in ('HAND', 'HAND_SUMMON', 'MANA_SUMMON', 'GRAVE_SUMMON', 'DDD', 'ST_SUMMON')):
+    if _w10_sasageru_declined(engine, source_stack) or getattr(played_st, '_skip_sasageru_destroy', False) or 'SASAGERU' in (getattr(played_st, '_decline_opt_cost_ids', set()) or set()) or (ctx.get('is_summon') is False) or (ctx.get('paid_mana') is False) or (from_zone is not None and from_zone not in ('HAND', 'HAND_SUMMON', 'MANA_SUMMON', 'GRAVE_SUMMON', 'DDD', 'ST_SUMMON')):
         pending.pop(source_stack.instance_id, None)
         return True
     rec = pending.get(source_stack.instance_id)
@@ -432,6 +432,14 @@ def _sasageru2_on_ally_play(engine: 'BattleEngine', owner: 'PlayerZoneState', so
         pending.pop(source_stack.instance_id, None)
         engine.state.event_log.append(f'  -> ササゲール2: 《{played_st.top_card.name}》召喚のため《{source_stack.top_card.name}》を破壊')
         engine._destroy_stack(owner, source_stack)
+        granted = _granted_sasageru2_map(engine)
+        gturn = engine.state.global_turn
+        for other in list(owner.battle_zone):
+            if other is played_st or other.is_sealed:
+                continue
+            if granted.get((owner.player_id, other.instance_id)) == gturn:
+                granted.pop((owner.player_id, other.instance_id), None)
+                engine._destroy_stack(owner, other)
     return True
 
 def _kondama_on_mana_put(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -539,6 +547,8 @@ register_replacement_hook('dm26rp3_047', 'ON_DESTROY', _qji_on_destroy_replace, 
 register_trigger_handler('dm26rp3_047', 'ON_ATTACK', _make_j_change_on_attack(6), workstream=WS)
 
 def _watan_on_leave(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if ctx.get('trigger') == 'ON_LEAVE' and ctx.get('reason') == 'DESTROY':
+        return True
     cands = [s for s in owner.battle_zone if _is_creature_stack(engine, owner, s)]
     if not cands:
         return True
@@ -1237,7 +1247,7 @@ def _yupibukka_saber_multicolor(engine: 'BattleEngine', owner: 'PlayerZoneState'
         setattr(engine.state, '_w10_saber_guard_ids', guard_set)
     guard_set.add(hook_stack.instance_id)
     try:
-        engine._destroy_stack(owner, hook_stack, defer_triggers=True)
+        engine._destroy_stack(owner, hook_stack, defer_triggers=True, by_replacement=True)
     finally:
         guard_set.discard(hook_stack.instance_id)
     engine.state.event_log.append(f'  -> セイバー：多色エレメント(看護妖精ユピブッカ): 身代わりに破壊し《{stack.top_card.name}》は場にとどまる')
@@ -1253,7 +1263,7 @@ def _yupibukka_saber_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 
     if not _is_pass_act(act) and int(act.get('index', 1)) == 0 and (hs is not None):
         guard_set.add(hs.instance_id)
         try:
-            engine._destroy_stack(me, hs, defer_triggers=True)
+            engine._destroy_stack(me, hs, defer_triggers=True, by_replacement=True)
         finally:
             guard_set.discard(hs.instance_id)
         if tgt is not None:
@@ -1386,6 +1396,9 @@ register_replacement_hook('dm25rp3_074', 'ON_DESTROY', _aqrotation_on_destroy_re
 register_choice_handler('W10_AQROTATION_REPLACE', _aqrotation_replace_choice)
 
 def _korai_on5_on_destroy(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    left_uid = ctx.get('left_card_uid')
+    if left_uid is not None and source_card is not None and (int(left_uid) != source_card.uid):
+        return True
     opp = _opp(engine, owner)
     cands = _targetable_opp_elements(engine, opp, max_cost=5)
     if not cands:
@@ -1409,6 +1422,7 @@ def _korai_on5_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Playe
 register_spec_override('dm25rp2_075', lambda cd, sp: patch_spec(sp, guardman=True, actions=()), workstream=WS)
 register_trigger_handler('dm25rp2_075', 'ON_DESTROY', _korai_on5_on_destroy, workstream=WS)
 register_trigger_handler('dm25rp2_075', 'ON_BZ_TO_GRAVE', _korai_on5_on_destroy, workstream=WS)
+register_trigger_handler('dm25rp2_075', 'ON_SELF_BZ_TO_GRAVE', _korai_on5_on_destroy, workstream=WS)
 register_choice_handler('W10_KORAI_ON5_MANA', _korai_on5_choice)
 
 def _across_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo_target: ElementStack | None, cost: int, req_civs: Civ, hook_owner: 'PlayerZoneState', hook_stack: ElementStack | None) -> int | None:
@@ -1753,10 +1767,11 @@ def _golf_on_destroy_replace(engine: 'BattleEngine', owner: 'PlayerZoneState', s
 def _golf_on_lose_replace(engine: 'BattleEngine', loser: 'PlayerZoneState', hook_stack: ElementStack | None, *, by_creature_attack: bool=False) -> bool:
     if hook_stack is None or hook_stack not in loser.battle_zone or hook_stack.is_sealed:
         return False
-    if len(loser.mana_zone) < 5 or getattr(engine.state, '_w10_golf_decline', False):
+    declined_lose = getattr(engine.state, '_w10_golf_lose_declined_ids', None) or set()
+    if len(loser.mana_zone) < 5 or getattr(engine.state, '_w10_golf_decline', False) or hook_stack.instance_id in declined_lose:
         return False
     if _should_open_replace_choice(engine):
-        _open_choice(engine, loser.player_id, 'W10_GOLF_REPLACE', 'CARD', hook_stack.top_card.name, 'ゴルフ＝ゴルファンタジスタ敗北置換: 墓地に置くマナを選んでください（1/5枚目・任意）', candidates=list(loser.mana_zone), allow_pass=True, pass_label='置換しない（敗北する）', meta={'mode': 'LOSE', 'stack_id': hook_stack.instance_id, 'picked_uids': [], 'remaining': 5})
+        _open_choice(engine, loser.player_id, 'W10_GOLF_REPLACE', 'CARD', hook_stack.top_card.name, 'ゴルフ＝ゴルファンタジスタ敗北置換: 墓地に置くマナを選んでください（1/5枚目・任意）', candidates=list(loser.mana_zone), allow_pass=True, pass_label='置換しない（敗北する）', meta={'mode': 'LOSE', 'stack_id': hook_stack.instance_id, 'picked_uids': [], 'remaining': 5, 'by_creature_attack': bool(by_creature_attack)})
         return True
     return _golf_drop_5_mana(engine, loser, '敗北を回避した')
 
@@ -1779,8 +1794,22 @@ def _golf_replace_choice(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'Pl
                 finally:
                     declined.discard(st_obj.instance_id)
         else:
-            engine.state.winner = 1 - me.player_id
-            engine.state.phase = 'GAME_OVER'
+            declined_lose = getattr(engine.state, '_w10_golf_lose_declined_ids', None)
+            if declined_lose is None:
+                declined_lose = set()
+                setattr(engine.state, '_w10_golf_lose_declined_ids', declined_lose)
+            if sid is not None:
+                declined_lose.add(sid)
+            try:
+                engine._finish_effect_choice(pc)
+                prevented = engine._try_lose_replacement(me, by_creature_attack=bool(pc.meta.get('by_creature_attack', False)))
+            finally:
+                if sid is not None:
+                    declined_lose.discard(sid)
+            if not prevented and engine.state.phase != 'EFFECT_CHOICE':
+                engine.state.winner = 1 - me.player_id
+                engine.state.win_reason = engine.state.win_reason or 'LOSE_DECLINED'
+                engine.state.phase = 'GAME_OVER'
             return True
         engine._finish_effect_choice(pc)
         return True

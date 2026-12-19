@@ -1087,8 +1087,7 @@ function renderDeckPanel() {
   }
   document.getElementById("btnSendP0").disabled = total !== 40;
   document.getElementById("btnSendP1").disabled = total !== 40;
-  const buckets = [0, 0, 0, 0, 0, 0, 0, 0];
-  const civCounts = { L: 0, W: 0, D: 0, F: 0, N: 0, Z: 0 };
+   const buckets = [0, 0, 0, 0, 0, 0, 0, 0];  const civCounts = { L: 0, W: 0, D: 0, F: 0, N: 0, Z: 0 };
   let totalCost = 0;
   let multiCount = 0;
   const entries = [];
@@ -1173,7 +1172,7 @@ function renderDeckPanel() {
     });
     return item;
   };
-  const listEl = document.getElementById("deckCardList");
+   const listEl = document.getElementById("deckCardList");
   const quickListEl = document.getElementById("quickDeckList");
   if (!entries.length) {
     listEl.innerHTML = `<div class="empty-state">左のカード一覧で「+」ボタンを押すか、上のプリセットからデッキを読み込んでください。</div>`;

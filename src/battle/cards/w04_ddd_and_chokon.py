@@ -10,6 +10,10 @@ if TYPE_CHECKING:
     from src.battle.battle_engine import BattleEngine
     from src.battle.battle_state import PlayerZoneState
 WS = 'W04_ddd_and_chokon'
+
+def _until_my_next_turn_w04(engine: 'BattleEngine', owner: 'PlayerZoneState') -> int:
+    st = engine.state
+    return st.global_turn + 1 if owner.player_id == st.turn_player else st.global_turn
 MAX_BZ_SLOTS = 7
 
 def _opp(engine: 'BattleEngine', owner: 'PlayerZoneState') -> 'PlayerZoneState':
@@ -412,25 +416,44 @@ register_choice_handler('W04_RIRING_REVIVE', _resolve_riring_revive)
 register_spec_override('dm25rp2_005', lambda cd, sp: _replace_chokon_raid_spec(sp, neo_evolution=True, powered_breaker=True, power_bonus_per_under_card=8000), workstream=WS)
 
 def _dm25rp2_005_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
-    setattr(owner, '_baruga_protect_until_turn', owner.turn_count + 1)
+    gt = engine.state.global_turn
+    baruga_pw = engine._stack_effective_power(owner, source_stack) if source_stack is not None else source_card.card_def.power or 0 if source_card is not None else 0
+    prev_gt = getattr(owner, '_baruga_protect_gt', -1)
+    prev_pw = getattr(owner, '_baruga_power_threshold', 0) if prev_gt == gt else 0
+    threshold = max(prev_pw, baruga_pw)
+    setattr(owner, '_baruga_protect_gt', gt)
+    setattr(owner, '_baruga_power_threshold', threshold)
     if source_stack is not None:
         setattr(owner, '_baruga_stack_id', source_stack.instance_id)
+    opp = _opp(engine, owner)
+    for os_ in opp.battle_zone:
+        if _is_creature_stack(engine, opp, os_) and engine._stack_effective_power(opp, os_) < threshold:
+            setattr(os_, 'w03_cant_attack_players_turn', gt)
     _run_chokon_raid_then_followup(engine, owner, source_stack, 'BARUGA-雷増88', ctx)
     return True
+
+def _dm25rp2_005_can_attack_player(engine: 'BattleEngine', player: 'PlayerZoneState', target: ElementStack, holder_owner: 'PlayerZoneState', holder_stack: ElementStack) -> bool | None:
+    if player.player_id == holder_owner.player_id:
+        return None
+    gt = engine.state.global_turn
+    if getattr(holder_owner, '_baruga_protect_gt', -1) == gt:
+        baruga_pw = max(engine._stack_effective_power(holder_owner, holder_stack), int(getattr(holder_owner, '_baruga_power_threshold', 0)))
+        if engine._stack_effective_power(player, target) < baruga_pw:
+            return False
+    return None
 
 def _dm25rp2_005_can_attack(engine: 'BattleEngine', player: 'PlayerZoneState', target: ElementStack, holder_owner: 'PlayerZoneState', holder_stack: ElementStack) -> bool | None:
     if player.player_id == holder_owner.player_id:
         return None
-    until = getattr(holder_owner, '_baruga_protect_until_turn', -1)
-    if holder_owner.turn_count < until:
-        baruga_pw = engine._stack_effective_power(holder_owner, holder_stack)
-        atk_pw = engine._stack_effective_power(player, target)
-        has_tapped = any((s.tapped and _is_creature_stack(engine, holder_owner, s) for s in holder_owner.battle_zone))
-        if atk_pw < baruga_pw and (not has_tapped):
-            return False
+    gt = engine.state.global_turn
+    if getattr(holder_owner, '_baruga_protect_gt', -1) == gt:
+        baruga_pw = max(engine._stack_effective_power(holder_owner, holder_stack), int(getattr(holder_owner, '_baruga_power_threshold', 0)))
+        if engine._stack_effective_power(player, target) < baruga_pw:
+            setattr(target, 'w03_cant_attack_players_turn', gt)
     return None
 register_trigger_handler('dm25rp2_005', 'ON_PLAY', _dm25rp2_005_on_play, workstream=WS)
 register_static_hook('dm25rp2_005', 'CAN_ATTACK', _dm25rp2_005_can_attack, workstream=WS)
+register_static_hook('dm25rp2_005', 'CAN_ATTACK_PLAYER', _dm25rp2_005_can_attack_player, workstream=WS)
 register_spec_override('dm25rp2_014', lambda cd, sp: _replace_chokon_raid_spec(sp, neo_evolution=True, breakers=2), workstream=WS)
 
 def _dm25rp2_014_on_attack_end(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -467,7 +490,11 @@ register_trigger_handler('dm25rp2_014', 'ON_ATTACK_END', _dm25rp2_014_on_attack_
 register_choice_handler('W04_DM25RP2_014_MOVE_UNDER', _resolve_dm25rp2_014_move_under)
 for _cid, _extra in (('dm25rp2_032', {'neo_evolution': True, 'just_diver': True}), ('dm25rp2_036', {'neo_evolution': True, 'summon_from_grave': True, 'breakers': 2}), ('dm25rp2_042', {'neo_evolution': True}), ('dm25rp2_045', {'neo_evolution': True, 'breakers': 2})):
     register_spec_override(_cid, lambda cd, sp, ex=_extra: _replace_chokon_raid_spec(sp, **ex), workstream=WS)
-register_spec_override('dm25rp2_050', lambda cd, sp: _replace_chokon_raid_spec(sp, neo_evolution=True, alt_summon_cost=3, alt_summon_civs=Civ.LIGHT | Civ.FIRE | Civ.NATURE, summon_from_mana=True), workstream=WS)
+register_spec_override('dm25rp2_050', lambda cd, sp: _replace_chokon_raid_spec(sp, neo_evolution=True, alt_summon_cost=3, alt_summon_civs=Civ.LIGHT | Civ.FIRE | Civ.NATURE, summon_from_mana=False), workstream=WS)
+
+def _dm25rp2_050_can_summon_from_mana(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, holder_owner: 'PlayerZoneState', holder_stack: ElementStack | None) -> bool:
+    return card.card_id == 'dm25rp2_050' and len(player.battle_zone) == 0
+register_static_hook('dm25rp2_050', 'CAN_SUMMON_FROM_MANA', _dm25rp2_050_can_summon_from_mana, workstream=WS)
 
 def _dm25rp2_050_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo_target: ElementStack | None, cost: int, req_civs: Civ, holder_owner: 'PlayerZoneState', holder_stack: ElementStack | None) -> tuple[int, Civ] | None:
     if holder_stack is None and card.card_id == 'dm25rp2_050' and (len(player.battle_zone) == 0):
@@ -483,9 +510,13 @@ def _dm25rp2_dm1_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', car
             return (5, Civ.LIGHT | Civ.WATER | Civ.NATURE)
     return None
 
-def _dm25rp2_dm1_can_cast_spell(engine: 'BattleEngine', player: 'PlayerZoneState', holder_owner: 'PlayerZoneState', holder_stack: ElementStack, spell_cost: int | None=None) -> bool | None:
+def _dm25rp2_dm1_can_cast_spell(engine: 'BattleEngine', player: 'PlayerZoneState', holder_owner: 'PlayerZoneState', holder_stack: ElementStack, spell_cost: int | None=None, spell_card: CardInstance | None=None) -> bool | None:
     if player.player_id == holder_owner.player_id:
         return None
+    if spell_card is not None:
+        cd = spell_card.card_def if isinstance(spell_card, CardInstance) else spell_card
+        sp_civs = cd.spell_side_civs if getattr(cd, 'spell_side_civs', Civ.NONE) else cd.civs
+        return bool(sp_civs & Civ.LIGHT)
 
     def _is_light_spell(c: CardInstance) -> bool:
         if not _is_spell_card(c.card_def):
@@ -556,7 +587,7 @@ def _russell_trigger(engine: 'BattleEngine', owner: 'PlayerZoneState', source_ca
         for mc in opp.mana_zone:
             if not mc.tapped:
                 mc.tapped = True
-                setattr(mc, 'cannot_untap_until_global_turn', engine.state.global_turn + 2)
+                setattr(mc, 'cannot_untap_until_global_turn', _until_my_next_turn_w04(engine, owner))
                 break
     if is_evo or opp.shields:
         if opp.shields:
@@ -573,7 +604,7 @@ def _resolve_russell_mode(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'P
             return True
         target_mc = opp.mana_zone[0]
         target_mc.tapped = True
-        setattr(target_mc, 'cannot_untap_until_global_turn', engine.state.global_turn + 2)
+        setattr(target_mc, 'cannot_untap_until_global_turn', _until_my_next_turn_w04(engine, me))
     engine._finish_effect_choice(pc)
     if do_break and opp.shields:
         engine._break_shields(me, opp, 1)
@@ -585,7 +616,7 @@ def _resolve_russell_mana_tap(engine: 'BattleEngine', me: 'PlayerZoneState', opp
         target_mc = pc.candidates[idx]
         if target_mc in opp.mana_zone:
             target_mc.tapped = True
-            setattr(target_mc, 'cannot_untap_until_global_turn', engine.state.global_turn + 2)
+            setattr(target_mc, 'cannot_untap_until_global_turn', _until_my_next_turn_w04(engine, me))
     do_break = bool(pc.meta.get('do_break', False))
     engine._finish_effect_choice(pc)
     if do_break and opp.shields:
@@ -606,7 +637,13 @@ def _fumigardo_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card:
             return max(1, cost - 2 * atk_cnt)
     return None
 register_static_hook('dm25rp4_s04', 'COST_MOD', _fumigardo_cost_mod, workstream=WS)
-register_spec_override('dm25rp4_s05', lambda cd, sp: patch_spec(sp, mach_fighter=True, breakers=3, ddd_cost=12, ddd_civs=Civ.NATURE, must_be_attacked=False), workstream=WS)
+register_spec_override('dm25rp4_s05', lambda cd, sp: patch_spec(sp, mach_fighter=True, breakers=3, ddd_cost=12, ddd_civs=Civ.NATURE, must_be_attacked=True), workstream=WS)
+
+def _k999_must_be_attacked(engine: 'BattleEngine', attacker_owner: 'PlayerZoneState', attacker_stack: ElementStack, holder_owner: 'PlayerZoneState', holder_stack: ElementStack) -> bool:
+    if attacker_owner.player_id == holder_owner.player_id:
+        return False
+    return getattr(attacker_owner, 'attacks_this_turn', 0) == 0
+register_static_hook('dm25rp4_s05', 'MUST_BE_ATTACKED', _k999_must_be_attacked, workstream=WS)
 
 def _k999_eligible_mana_creatures(owner: 'PlayerZoneState') -> list[CardInstance]:
     return [c for c in owner.mana_zone if c.uid not in owner.face_down_mana_uids and c.card_def.card_type == CardType.CREATURE and (not c.card_def.is_pure_evolution())]
@@ -653,6 +690,14 @@ register_trigger_handler('dm25rp4_s05', 'ON_PLAY', _k999_on_play, workstream=WS)
 register_trigger_handler('dm25rp4_s05', 'ON_ATTACK', _k999_on_attack, workstream=WS)
 register_choice_handler('W04_K999_MANA_DEPLOY', _resolve_k999_mana_deploy)
 register_spec_override('dm25rp4_005', lambda cd, sp: patch_spec(sp, ddd_cost=5, ddd_civs=Civ.FIRE, neo_cost_minus=0, cost_reduction_amount=0, cost_reduction_target='', peek_top_deck=1, summon_from_deck_top=True), workstream=WS)
+
+def _muroku_deck_top_summon_grant(engine: 'BattleEngine', player: 'PlayerZoneState', holder_owner: 'PlayerZoneState', holder_stack: ElementStack, card: CardInstance | None=None) -> bool:
+    if player.player_id != holder_owner.player_id or engine.state.turn_player != holder_owner.player_id:
+        return False
+    if card is not None:
+        return card.card_def.is_neo_creature()
+    return bool(player.deck and player.deck[0].card_def.is_neo_creature())
+register_static_hook('dm25rp4_005', 'DECK_TOP_SUMMON_GRANT', _muroku_deck_top_summon_grant, workstream=WS)
 
 def _muroku_cost_mod(engine: 'BattleEngine', player: 'PlayerZoneState', card: CardInstance, evo_target: ElementStack | None, cost: int, req_civs: Civ, holder_owner: 'PlayerZoneState', holder_stack: ElementStack | None) -> int | None:
     if holder_stack is not None and player.player_id == holder_owner.player_id and card.card_def.is_neo_creature():
@@ -944,9 +989,15 @@ register_spec_override('dm25rp4_070', lambda cd, sp: patch_spec(sp, speed_attack
 register_spec_override('dm25rp4_dm1', lambda cd, sp: patch_spec(sp, g_neo=True, breakers=3, mach_fighter=False, speed_attacker=False, ddd_cost=8, ddd_civs=Civ.NONE, ddd_requires_mana_civs=Civ.LIGHT | Civ.FIRE | Civ.NATURE, ddd_cost_reduce_by_attacker_cost=True, actions=()), workstream=WS)
 
 def _dogiragon_oudo_can_attack(engine: 'BattleEngine', player: 'PlayerZoneState', target: ElementStack, holder_owner: 'PlayerZoneState', holder_stack: ElementStack) -> bool | None:
-    if player.player_id == holder_owner.player_id and target is not holder_stack and _is_creature_stack(engine, player, target) and target.top_card.card_def.is_multicolor() and (not target.tapped):
-        return True
+    if player.player_id == holder_owner.player_id and target is not holder_stack and _is_creature_stack(engine, player, target) and target.top_card.card_def.is_multicolor():
+        if target.entered_turn == player.turn_count:
+            target.granted_mf_until_turn = max(getattr(target, 'granted_mf_until_turn', -1), engine.state.global_turn)
+        if not target.tapped:
+            return True
     return None
+
+def _dogiragon_oudo_grant_mf(engine: 'BattleEngine', player: 'PlayerZoneState', target: ElementStack, holder_owner: 'PlayerZoneState', holder_stack: ElementStack) -> bool:
+    return player.player_id == holder_owner.player_id and target is not holder_stack and _is_creature_stack(engine, player, target) and target.top_card.card_def.is_multicolor()
 
 def _dogiragon_oudo_escape_repl(engine: 'BattleEngine', owner: 'PlayerZoneState', target: ElementStack, holder_stack: ElementStack) -> bool:
     if getattr(engine, '_skip_escape_active', False):
@@ -987,6 +1038,7 @@ def _resolve_dogiragon_oudo_play(engine: 'BattleEngine', me: 'PlayerZoneState', 
     engine._finish_effect_choice(pc)
     return True
 register_static_hook('dm25rp4_dm1', 'CAN_ATTACK', _dogiragon_oudo_can_attack, workstream=WS)
+register_static_hook('dm25rp4_dm1', 'GRANT_MACH_FIGHTER', _dogiragon_oudo_grant_mf, workstream=WS)
 register_replacement_hook('dm25rp4_dm1', 'ON_DESTROY', _dogiragon_oudo_escape_repl, workstream=WS)
 register_trigger_handler('dm25rp4_dm1', 'ON_PLAY', _dogiragon_oudo_play_or_attack, workstream=WS)
 register_trigger_handler('dm25rp4_dm1', 'ON_ATTACK', _dogiragon_oudo_play_or_attack, workstream=WS)
@@ -1018,7 +1070,14 @@ def _magic_chaos_maybe_shieldize(engine: 'BattleEngine', owner: 'PlayerZoneState
 
 def _magic_chaos_on_turn_start(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = _opp(engine, owner)
-    untapped_mine = sum((1 for s in owner.battle_zone if _is_creature_stack(engine, owner, s) and (not s.tapped)))
+    gt = engine.state.global_turn
+    tracked_ids = getattr(owner, 'untapped_stack_ids_this_turn', None)
+    if tracked_ids is not None and getattr(owner, 'untapped_stack_ids_turn', -1) == gt:
+        untapped_mine = sum((1 for s in owner.battle_zone if _is_creature_stack(engine, owner, s) and s.instance_id in tracked_ids))
+    elif any((getattr(s, 'untapped_on_turn', None) is not None or getattr(s, 'last_untapped_global_turn', None) is not None for s in owner.battle_zone)):
+        untapped_mine = sum((1 for s in owner.battle_zone if _is_creature_stack(engine, owner, s) and (getattr(s, 'untapped_on_turn', -1) == gt or getattr(s, 'last_untapped_global_turn', -1) == gt)))
+    else:
+        untapped_mine = sum((1 for s in owner.battle_zone if _is_creature_stack(engine, owner, s) and (not s.tapped)))
     opp_untapped = [s for s in opp.battle_zone if _is_creature_stack(engine, opp, s) and (not s.tapped)]
     if untapped_mine > 0 and opp_untapped:
         if ctx.get('allow_interactive', True):
@@ -1128,7 +1187,7 @@ register_trigger_handler('dm25rp3_s04', 'ON_BREAK', _grateful_dead_on_break, wor
 register_choice_handler('W04_GRATEFUL_DESTROY_BLK', _resolve_grateful_destroy_blk)
 register_spec_override('dm25rp3_s05', lambda cd, sp: patch_spec(sp, g_neo=True, mach_fighter=True, breakers=3, ddd_cost=6, ddd_civs=Civ.NATURE, actions=()), workstream=WS)
 
-def _k99_on_attack_end(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+def _k99_do_boost_and_play(engine: 'BattleEngine', owner: 'PlayerZoneState', ctx: dict[str, Any]) -> bool:
     boosted: list[CardInstance] = []
     for _ in range(min(3, len(owner.deck))):
         c = owner.deck.pop(0)
@@ -1137,11 +1196,30 @@ def _k99_on_attack_end(engine: 'BattleEngine', owner: 'PlayerZoneState', source_
     mana_cnt = len(owner.mana_zone)
     cands = [c for c in boosted if c in owner.mana_zone and c.card_def.card_type == CardType.CREATURE and (c.card_def.cost < mana_cnt)]
     if not cands:
-        return True
+        return False
     if ctx.get('allow_interactive', True):
         _open_choice(engine, owner, effect_id='W04_K99_PLAY_BOOSTED', choice_kind='CARD', source_name='「K」-9+9', prompt=f'マナに置いた3枚からコスト{mana_cnt - 1}以下のクリーチャーを1体出してもよい（任意）', candidates=cands, allow_pass=True, ctx=ctx)
         return True
     _deploy_card_to_bz(engine, owner, max(cands, key=lambda c: c.card_def.cost), owner.mana_zone, 'MANA', ctx)
+    return False
+
+def _k99_on_attack_end(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    if not owner.deck:
+        return True
+    if ctx.get('allow_interactive', True):
+        top = owner.deck[0]
+        _open_choice(engine, owner, effect_id='W04_K99_OPT_BOOST', choice_kind='MODE', source_name='「K」-9+9', prompt='山札の上から3枚をマナゾーンに置きますか？（任意）', candidates=[top], candidate_labels=[f'山札の上から{min(3, len(owner.deck))}枚をマナゾーンに置く'], allow_pass=True, pass_label='置かない', ctx=ctx)
+        return True
+    _k99_do_boost_and_play(engine, owner, ctx)
+    return True
+
+def _resolve_k99_opt_boost(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
+    if act.get('kind') == 'PASS':
+        engine._finish_effect_choice(pc)
+        return True
+    opened = _k99_do_boost_and_play(engine, me, {'allow_interactive': True, 'return_phase': pc.return_phase, 'return_decision_player': pc.return_decision_player})
+    if not opened:
+        engine._finish_effect_choice(pc)
     return True
 
 def _resolve_k99_play_boosted(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
@@ -1153,6 +1231,7 @@ def _resolve_k99_play_boosted(engine: 'BattleEngine', me: 'PlayerZoneState', opp
     return True
 register_trigger_handler('dm25rp3_s05', 'ON_ATTACK_END', _k99_on_attack_end, workstream=WS)
 register_choice_handler('W04_K99_PLAY_BOOSTED', _resolve_k99_play_boosted)
+register_choice_handler('W04_K99_OPT_BOOST', _resolve_k99_opt_boost)
 register_spec_override('dm25rp3_s09', lambda cd, sp: patch_spec(sp, neo_evolution=True, breakers=4, ddd_cost=7, ddd_civs=Civ.LIGHT | Civ.FIRE | Civ.NATURE, opp_trigger_lock=True), workstream=WS)
 register_spec_override('dm25rp3_s10', lambda cd, sp: patch_spec(sp, neo_evolution=True, just_diver=True, breakers=3, ddd_cost=5, ddd_civs=Civ.WATER | Civ.DARKNESS | Civ.FIRE, lose_replacement=False, leave_or_lose_replace_grave_to_deck_bottom=0, actions=()), workstream=WS)
 
@@ -1679,16 +1758,18 @@ def _sozohakai_on_play(engine: 'BattleEngine', owner: 'PlayerZoneState', source_
         _open_choice(engine, owner, effect_id='W04_LOCK_NO_TAP', choice_kind='STACK', source_name='～創造、破壊、そして絶望～', prompt='次の自分のターンのはじめまで攻撃もブロックもできない相手クリーチャーを1体選ぶ', candidates=[s.top_card for s in cands], target_instance_ids=[s.instance_id for s in cands], allow_pass=False, ctx=ctx)
         return True
     tgt = cands[0]
-    tgt.cannot_attack_until_global_turn = max(tgt.cannot_attack_until_global_turn, engine.state.global_turn + 2)
-    tgt.freeze_until_global_turn = max(tgt.freeze_until_global_turn, engine.state.global_turn + 2)
+    until_t = _until_my_next_turn_w04(engine, owner)
+    tgt.cannot_attack_until_global_turn = max(tgt.cannot_attack_until_global_turn, until_t)
+    tgt.freeze_until_global_turn = max(tgt.freeze_until_global_turn, until_t)
     return True
 
 def _resolve_lock_no_tap(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: PendingChoice, act: dict[str, Any]) -> bool:
     tid = pc.target_instance_ids[int(act['index'])]
     stk = opp.find_stack(int(tid)) if tid is not None else None
     if stk is not None:
-        stk.cannot_attack_until_global_turn = max(stk.cannot_attack_until_global_turn, engine.state.global_turn + 2)
-        stk.freeze_until_global_turn = max(stk.freeze_until_global_turn, engine.state.global_turn + 2)
+        until_t = _until_my_next_turn_w04(engine, me)
+        stk.cannot_attack_until_global_turn = max(stk.cannot_attack_until_global_turn, until_t)
+        stk.freeze_until_global_turn = max(stk.freeze_until_global_turn, until_t)
     engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm25rp3_002', 'ON_PLAY', _sozohakai_on_play, workstream=WS)
@@ -2009,7 +2090,7 @@ def _resolve_fadioal_leave_repl(engine: 'BattleEngine', me: 'PlayerZoneState', o
     if sh_idx is not None:
         if holder_stk is not None:
             setattr(holder_stk, '_w04_fadioal_used_gt', engine.state.global_turn)
-        engine._pop_shield_card(owner, sh_idx, to_hand=True, allow_st=False)
+        engine._pop_shield_card(owner, sh_idx, to_hand=True, allow_st=False, by_replacement=True)
     engine._finish_effect_choice(pc)
     return True
 register_trigger_handler('dm25rp2_006', 'ON_PLAY', _fadioal_on_play, workstream=WS)
@@ -2048,6 +2129,9 @@ def _resolve_argen_play_pick(engine: 'BattleEngine', me: 'PlayerZoneState', opp:
     return True
 
 def _argen_on_break(engine: 'BattleEngine', owner: 'PlayerZoneState', source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    pending_attacker_id = ctx.get('attacker_id', getattr(engine.state, 'pending_attacker_id', None))
+    if source_stack is not None and pending_attacker_id is not None and (source_stack.instance_id != pending_attacker_id):
+        return True
     if not owner.deck:
         return True
     top = owner.deck[0]

@@ -329,8 +329,18 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
         return drawn > 0
     if op == 'DISCARD_SELF':
         discarded_cards: list[CardInstance] = []
+        replaced_any = False
         for _ in range(min(action.count, len(me.hand))):
-            c = me.hand.pop()
+            if not me.hand:
+                break
+            c = me.hand[-1]
+            if hasattr(engine, '_try_discard_replacement') and engine._try_discard_replacement(me, c):
+                replaced_any = True
+                if engine._has_active_choice_or_game_over():
+                    break
+                continue
+            if c in me.hand:
+                me.hand.remove(c)
             c.tapped = False
             me.graveyard.append(c)
             discarded_cards.append(c)
@@ -338,7 +348,9 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             st.event_log.append(f'  -> {source_name}効果: 自分の手札を{len(discarded_cards)}枚捨てた')
             if hasattr(engine, '_on_cards_put_to_grave'):
                 engine._on_cards_put_to_grave(me, discarded_cards)
-        return len(discarded_cards) > 0
+            if hasattr(engine, '_on_self_cards_discarded'):
+                engine._on_self_cards_discarded(me, discarded_cards)
+        return len(discarded_cards) > 0 or replaced_any
     if op == 'MANA_BOOST':
         boosted = 0
         for _ in range(min(action.count, len(me.deck))):
@@ -381,9 +393,19 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
             st.event_log.append(f'  -> {source_name}効果: 相手の手札は効果で捨てられない')
             return False
         discarded_cards: list[CardInstance] = []
+        replaced_any = False
         for _ in range(min(action.count, len(opp.hand))):
+            if not opp.hand:
+                break
             idx = random.Random(st.seed + st.global_turn * 131 + len(opp.hand)).randrange(len(opp.hand)) if action.random_discard else 0
-            c = opp.hand.pop(idx)
+            c = opp.hand[idx]
+            if hasattr(engine, '_try_discard_replacement') and engine._try_discard_replacement(opp, c):
+                replaced_any = True
+                if engine._has_active_choice_or_game_over():
+                    break
+                continue
+            if c in opp.hand:
+                opp.hand.remove(c)
             c.tapped = False
             opp.graveyard.append(c)
             discarded_cards.append(c)
@@ -393,7 +415,7 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
                 engine._on_opp_cards_discarded(me, opp, discarded_cards)
             if hasattr(engine, '_on_cards_put_to_grave'):
                 engine._on_cards_put_to_grave(opp, discarded_cards)
-        return len(discarded_cards) > 0
+        return len(discarded_cards) > 0 or replaced_any
     if op == 'UNTAP_SELF':
         if source_stack is not None and source_stack in me.battle_zone:
             engine._set_stack_tapped(me, source_stack, False)
@@ -716,11 +738,12 @@ def _run_immediate_op(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZone
     if op == 'EXTRA_WIN':
         if not engine._try_lose_replacement(opp, by_creature_attack=False):
             st.winner = me.player_id
+            st.win_reason = 'EX_WIN'
             st.phase = 'GAME_OVER'
             st.event_log.append(f'  -> {source_name}効果: {me.name} が特殊勝利！')
         return True
     if op == 'EXTRA_TURN':
-        st.extra_turns_queued = getattr(st, 'extra_turns_queued', 0) + 1
+        me.extra_turns_queued = getattr(me, 'extra_turns_queued', 0) + 1
         st.event_log.append(f'  -> {source_name}効果: 追加ターンを獲得')
         return True
     if op == 'LOOK_TOP_MANA_AND_MILL':

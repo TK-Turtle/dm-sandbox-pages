@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from src.battle.battle_state import PlayerZoneState
 WS = 'W01_non_creature_elements'
 ALL_FIVE_CIVS = Civ.LIGHT | Civ.WATER | Civ.DARKNESS | Civ.FIRE | Civ.NATURE
-DIMENSION_CELL_IDS: frozenset[str] = frozenset({'dm26rp4_sp002', 'dm26rp4_sp003', 'dm26rp4_sp004', 'dm26rp4_sp005'})
+DIMENSION_CELL_IDS: frozenset[str] = frozenset({'dm26rp4_spr002', 'dm26rp4_spr003', 'dm26rp4_spr004', 'dm26rp4_spr005'})
 
 def _ret_phase(engine: BattleEngine, ctx: dict[str, Any]) -> str:
     return str(ctx.get('return_phase') or engine.state.phase or 'MAIN')
@@ -242,10 +242,21 @@ def _powered_breaker_hook(engine: BattleEngine, owner: PlayerZoneState, target: 
         return max(base, pb)
     return base
 
+def _w01_sasageru_declined(engine: BattleEngine, stack: ElementStack) -> bool:
+    declined = getattr(engine, '_decline_opt_cost_ids', None) or getattr(engine.state, '_decline_opt_cost_ids', None)
+    if declined and 'SASAGERU' in declined:
+        return True
+    active_uids = getattr(engine, '_active_sasageru_uids', None)
+    if active_uids is not None and stack.instance_id not in active_uids and (stack.top_card.uid not in active_uids):
+        return True
+    return False
+
 def _make_sasageru_cost_mod(reduction: int):
 
     def _cost_mod(engine: BattleEngine, player: PlayerZoneState, card: CardInstance, evo_target: ElementStack | None, cost: int, civs: Civ, h_owner: PlayerZoneState, h_stack: ElementStack | None) -> int:
         if h_stack is None or player.player_id != h_owner.player_id:
+            return cost
+        if _w01_sasageru_declined(engine, h_stack) or getattr(card, '_skip_sasageru_destroy', False):
             return cost
         cd = card.card_def
         if cd.card_type == CardType.CREATURE and any(('ディスペクター' in r for r in cd.races)):
@@ -261,7 +272,7 @@ def _make_sasageru_on_ally_play(card_id: str, reduction: int):
         entered = _resolve_played_stack(owner, ctx)
         if entered is None or entered is source_stack or (not entered.is_creature):
             return True
-        if getattr(entered, '_skip_sasageru_destroy', False) or ctx.get('is_summon') is False or ctx.get('paid_mana') is False:
+        if _w01_sasageru_declined(engine, source_stack) or ctx.get('skip_sasageru') or getattr(entered, '_skip_sasageru_destroy', False) or (ctx.get('is_summon') is False) or (ctx.get('paid_mana') is False):
             return True
         if not any(('ディスペクター' in r for r in entered.top_card.card_def.races)):
             return True
@@ -341,7 +352,8 @@ register_trigger_handler('dm26rp3_035', 'ON_PLAY', _aarkaite_on_play, workstream
 register_trigger_handler('dm26rp3_035', 'ON_DESTROY', _aarkaite_on_destroy, workstream=WS)
 register_choice_handler('W01_AARKAITE_LOOK4', _choice_aarkaite_look4)
 register_choice_handler('W01_AARKAITE_ON_DESTROY', _choice_aarkaite_on_destroy)
-register_spec_override('dm26rp3_040', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, summon_from_grave=True, actions=()), workstream=WS)
+register_spec_override('dm26rp3_040', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, summon_from_grave=False, actions=()), workstream=WS)
+register_static_hook('dm26rp3_040', 'GRAVE_SUMMON_GRANT', lambda e, player, h_owner, h_stack, card=None: player.player_id == h_owner.player_id and e.state.turn_player == player.player_id and (h_stack is None or (not h_stack.is_sealed and h_stack.used_once_per_turn.get('grave_summon_grant') != e.state.global_turn)) and (card is None or any(('ディスペクター' in r for r in card.card_def.races or ()))), workstream=WS)
 register_static_hook('dm26rp3_040', 'COST_MOD', _make_sasageru_cost_mod(3), workstream=WS)
 register_trigger_handler('dm26rp3_040', 'ON_ALLY_PLAY', _make_sasageru_on_ally_play('dm26rp3_040', 3), workstream=WS)
 
@@ -386,7 +398,7 @@ def _choice_astra_seele_discard(engine: BattleEngine, me: PlayerZoneState, opp: 
     return True
 register_trigger_handler('dm26rp3_040', 'ON_PLAY', _astra_seele_on_play, workstream=WS)
 register_choice_handler('W01_ASTRA_SEELE_DISCARD', _choice_astra_seele_discard)
-register_spec_override('dm26rp3_057', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, shield_trigger=True, is_twinpact=True), workstream=WS)
+register_spec_override('dm26rp3_057', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, shield_trigger=False, is_twinpact=True), workstream=WS)
 register_static_hook('dm26rp3_057', 'COST_MOD', _make_sasageru_cost_mod(2), workstream=WS)
 register_trigger_handler('dm26rp3_057', 'ON_ALLY_PLAY', _make_sasageru_on_ally_play('dm26rp3_057', 2), workstream=WS)
 
@@ -429,7 +441,7 @@ register_choice_handler('W01_REMOVE_OPP_SINGLE', _choice_remove_opp_single)
 register_trigger_handler('dm26rp3_057', 'SPELL_RESOLVE', _crysta_spell_resolve, workstream=WS)
 register_trigger_handler('dm26rp3_057__spell', 'SPELL_RESOLVE', _crysta_spell_resolve, workstream=WS)
 register_trigger_handler('dm26rp3_057__spell_side', 'SPELL_RESOLVE', _crysta_spell_resolve, workstream=WS)
-register_spec_override('dm26rp3_061', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, shield_trigger=True, is_twinpact=True, actions=(EffectAction(trigger='SPELL_RESOLVE', op='BOUNCE_OPP', count=1, element_target=True),)), workstream=WS)
+register_spec_override('dm26rp3_061', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, shield_trigger=False, is_twinpact=True, actions=(EffectAction(trigger='SPELL_RESOLVE', op='BOUNCE_OPP', count=1, element_target=True),)), workstream=WS)
 register_static_hook('dm26rp3_061', 'COST_MOD', _make_sasageru_cost_mod(2), workstream=WS)
 register_trigger_handler('dm26rp3_061', 'ON_ALLY_PLAY', _make_sasageru_on_ally_play('dm26rp3_061', 2), workstream=WS)
 
@@ -448,7 +460,7 @@ def _zaessa_spell_resolve(engine: BattleEngine, owner: PlayerZoneState, source_c
 register_trigger_handler('dm26rp3_061', 'SPELL_RESOLVE', _zaessa_spell_resolve, workstream=WS)
 register_trigger_handler('dm26rp3_061__spell', 'SPELL_RESOLVE', _zaessa_spell_resolve, workstream=WS)
 register_trigger_handler('dm26rp3_061__spell_side', 'SPELL_RESOLVE', _zaessa_spell_resolve, workstream=WS)
-register_spec_override('dm26rp3_066', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, shield_trigger=True, is_twinpact=True), workstream=WS)
+register_spec_override('dm26rp3_066', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, shield_trigger=False, is_twinpact=True), workstream=WS)
 register_static_hook('dm26rp3_066', 'COST_MOD', _make_sasageru_cost_mod(2), workstream=WS)
 register_trigger_handler('dm26rp3_066', 'ON_ALLY_PLAY', _make_sasageru_on_ally_play('dm26rp3_066', 2), workstream=WS)
 
@@ -467,7 +479,7 @@ def _bagin_spell_resolve(engine: BattleEngine, owner: PlayerZoneState, source_ca
 register_trigger_handler('dm26rp3_066', 'SPELL_RESOLVE', _bagin_spell_resolve, workstream=WS)
 register_trigger_handler('dm26rp3_066__spell', 'SPELL_RESOLVE', _bagin_spell_resolve, workstream=WS)
 register_trigger_handler('dm26rp3_066__spell_side', 'SPELL_RESOLVE', _bagin_spell_resolve, workstream=WS)
-register_spec_override('dm26rp3_071', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, shield_trigger=True, is_twinpact=True, actions=(EffectAction(trigger='SPELL_RESOLVE', op='DESTROY_OPP', count=1, max_power=6000),)), workstream=WS)
+register_spec_override('dm26rp3_071', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, shield_trigger=False, is_twinpact=True, actions=(EffectAction(trigger='SPELL_RESOLVE', op='DESTROY_OPP', count=1, max_power=6000),)), workstream=WS)
 register_static_hook('dm26rp3_071', 'COST_MOD', _make_sasageru_cost_mod(2), workstream=WS)
 register_trigger_handler('dm26rp3_071', 'ON_ALLY_PLAY', _make_sasageru_on_ally_play('dm26rp3_071', 2), workstream=WS)
 
@@ -486,7 +498,7 @@ def _chuchuris_spell_resolve(engine: BattleEngine, owner: PlayerZoneState, sourc
 register_trigger_handler('dm26rp3_071', 'SPELL_RESOLVE', _chuchuris_spell_resolve, workstream=WS)
 register_trigger_handler('dm26rp3_071__spell', 'SPELL_RESOLVE', _chuchuris_spell_resolve, workstream=WS)
 register_trigger_handler('dm26rp3_071__spell_side', 'SPELL_RESOLVE', _chuchuris_spell_resolve, workstream=WS)
-register_spec_override('dm26rp3_075', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, shield_trigger=True, is_twinpact=True), workstream=WS)
+register_spec_override('dm26rp3_075', lambda cd, sp: patch_spec(sp, breakers=0, sasageru=0, shield_trigger=False, is_twinpact=True), workstream=WS)
 register_static_hook('dm26rp3_075', 'COST_MOD', _make_sasageru_cost_mod(2), workstream=WS)
 register_trigger_handler('dm26rp3_075', 'ON_ALLY_PLAY', _make_sasageru_on_ally_play('dm26rp3_075', 2), workstream=WS)
 
@@ -1178,12 +1190,31 @@ def _rose_castle_on_battle(engine: BattleEngine, owner: PlayerZoneState, source_
     if opp_stack is None:
         return True
     opp_stack.power_mod_turn -= 4000
-    engine.state.event_log.append(f'  -> 《我竜塔最高層 ローズ・キャッスル》: バトル相手の《{opp_stack.top_card.name}》をパワー-4000')
+    debuffs = getattr(engine.state, '_w01_rose_castle_battle_debuffs', None)
+    if debuffs is None:
+        debuffs = []
+        setattr(engine.state, '_w01_rose_castle_battle_debuffs', debuffs)
+    debuffs.append((opp.player_id, opp_stack.instance_id, 4000))
+    engine.state.event_log.append(f'  -> 《我竜塔最高層 ローズ・キャッスル》: そのバトルの終わりまでバトル相手の《{opp_stack.top_card.name}》をパワー-4000')
     if engine._stack_effective_power(opp, opp_stack) <= 0:
         engine._destroy_stack(opp, opp_stack, ignore_opp_leave_immunity=True)
     return True
+
+def _rose_castle_on_battle_end(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    debuffs = getattr(engine.state, '_w01_rose_castle_battle_debuffs', None)
+    if not debuffs:
+        return True
+    for pid, iid, amt in list(debuffs):
+        pl = engine.state.players[pid]
+        stk = pl.find_stack(iid)
+        if stk is not None:
+            stk.power_mod_turn += amt
+    debuffs.clear()
+    return True
 register_static_hook('dm26rp1_039', 'BREAKERS_MOD', _rose_castle_breakers_mod, workstream=WS)
 register_trigger_handler('dm26rp1_039', 'ON_BATTLE', _rose_castle_on_battle, workstream=WS)
+register_trigger_handler('dm26rp1_039', 'ON_BATTLE_END', _rose_castle_on_battle_end, workstream=WS)
+register_trigger_handler('dm26rp1_039', 'ON_ATTACK_END', _rose_castle_on_battle_end, workstream=WS)
 register_spec_override('dm26rp1_043', lambda cd, sp: patch_spec(sp, breakers=0, actions=()), workstream=WS)
 
 def _balzaak_on_self_discard(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
@@ -1241,7 +1272,7 @@ def _choice_w01_saint_castle_repl(engine: BattleEngine, me: PlayerZoneState, opp
     castle_card = pc.pool[0] if pc.pool else None
     if act.get('kind') != 'PASS' and castle_card is not None and (castle_card in me.shields):
         idx = me.shields.index(castle_card)
-        popped = engine._pop_shield_card(me, idx, to_hand=False, allow_st=False)
+        popped = engine._pop_shield_card(me, idx, to_hand=False, allow_st=False, by_replacement=True)
         if popped is not None:
             popped.tapped = False
             me.graveyard.append(popped)
@@ -1570,6 +1601,18 @@ def _choice_kyoran_hand_to_mana(engine: BattleEngine, me: PlayerZoneState, opp: 
         return True
     engine._finish_effect_choice(pc)
     return True
+
+def _kyoran_mana_exec_grant(engine: BattleEngine, player: PlayerZoneState, card: CardInstance | None, h_owner: PlayerZoneState, h_stack: ElementStack | None) -> bool:
+    if h_stack is None or h_stack.is_sealed or player.player_id != h_owner.player_id:
+        return False
+    if engine.state.turn_player != player.player_id:
+        return False
+    if player.mana_summon_used_turn >= player.turn_count:
+        return False
+    if card is None:
+        return True
+    return any(('デーモン・コマンド' in r for r in card.card_def.races or ()))
+register_static_hook('dm25rp4_008', 'MANA_EXEC_GRANT', _kyoran_mana_exec_grant, workstream=WS)
 register_trigger_handler('dm25rp4_008', 'ON_PLAY', _kyoran_on_play, workstream=WS)
 register_choice_handler('W01_KYORAN_HAND_TO_MANA', _choice_kyoran_hand_to_mana)
 register_spec_override('dm25rp4_024', lambda cd, sp: patch_spec(sp, breakers=0, ssx_blocker=True, ssx_slayer=True, actions=()), workstream=WS)
@@ -1855,6 +1898,11 @@ def _choice_kiryu_power_minus(engine: BattleEngine, me: PlayerZoneState, opp: Pl
     return True
 
 def _kiryu_before_break(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
+    attacker_id = ctx.get('attacker_id')
+    if attacker_id is None:
+        attacker_id = getattr(engine.state, 'pending_attacker_id', None)
+    if attacker_id is not None and source_stack is not None and (source_stack.instance_id != int(attacker_id)):
+        return True
     if not owner.deck:
         return True
     break_count = max(1, int(ctx.get('break_count', 1)))
@@ -1881,7 +1929,6 @@ def _choice_kiryu_break_boost(engine: BattleEngine, me: PlayerZoneState, opp: Pl
     return True
 register_trigger_handler('dm25rp4_028', 'ON_PLAY', _kiryu_on_play, workstream=WS)
 register_trigger_handler('dm25rp4_028', 'ON_BEFORE_BREAK', _kiryu_before_break, workstream=WS)
-register_trigger_handler('dm25rp4_028', 'ON_BREAK', _kiryu_before_break, workstream=WS)
 register_choice_handler('W01_KIRYU_POWER_MINUS', _choice_kiryu_power_minus)
 register_choice_handler('W01_KIRYU_BREAK_BOOST', _choice_kiryu_break_boost)
 register_spec_override('dm25rp4_031', lambda cd, sp: patch_spec(sp, breakers=0, static_power_bonus=3000, ssx_power_bonus=3000, actions=()), workstream=WS)
@@ -2332,7 +2379,7 @@ def _choice_row_slayer(engine: BattleEngine, me: PlayerZoneState, opp: PlayerZon
 register_trigger_handler('dm26rp4_077', 'ON_PLAY', _row_trigger, workstream=WS)
 register_trigger_handler('dm26rp4_077', 'ON_LEAVE', _row_trigger, workstream=WS)
 register_choice_handler('W01_ROW_SLAYER', _choice_row_slayer)
-register_spec_override('dm26rp4_sp001', lambda cd, sp: patch_spec(sp, breakers=0, actions=()), workstream=WS)
+register_spec_override('dm26rp4_spr001', lambda cd, sp: patch_spec(sp, breakers=0, actions=()), workstream=WS)
 
 def _kuon_moon_mana_civs_mod(engine: BattleEngine, owner: PlayerZoneState, mana_card: CardInstance, h_owner: PlayerZoneState, h_stack: ElementStack | None) -> Civ:
     from src.battle.effect_executor import get_compiled_spec
@@ -2375,10 +2422,10 @@ def _choice_kuon_moon_discard(engine: BattleEngine, me: PlayerZoneState, opp: Pl
         engine._draw(me, cell_cnt)
     engine._finish_effect_choice(pc)
     return True
-register_static_hook('dm26rp4_sp001', 'MANA_CIVS_MOD', _kuon_moon_mana_civs_mod, workstream=WS)
-register_trigger_handler('dm26rp4_sp001', 'ON_PLAY', _kuon_moon_on_play, workstream=WS)
+register_static_hook('dm26rp4_spr001', 'MANA_CIVS_MOD', _kuon_moon_mana_civs_mod, workstream=WS)
+register_trigger_handler('dm26rp4_spr001', 'ON_PLAY', _kuon_moon_on_play, workstream=WS)
 register_choice_handler('W01_KUON_MOON_DISCARD', _choice_kuon_moon_discard)
-register_spec_override('dm26rp4_sp002', lambda cd, sp: patch_spec(sp, shield_trigger=True, dimension_cell_part=True, lose_replacement=False, can_attack_player_on_enter=False), workstream=WS)
+register_spec_override('dm26rp4_spr002', lambda cd, sp: patch_spec(sp, shield_trigger=True, dimension_cell_part=True, lose_replacement=False, can_attack_player_on_enter=False), workstream=WS)
 
 def _kuon_light_spell_resolve(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = _opp_of(engine, owner)
@@ -2389,8 +2436,8 @@ def _kuon_light_spell_resolve(engine: BattleEngine, owner: PlayerZoneState, sour
             tapped_cnt += 1
     engine.state.event_log.append(f'  -> 《久遠の本質の光芒》: 相手のクリーチャーすべて({tapped_cnt}体)をタップ')
     return True
-register_trigger_handler('dm26rp4_sp002', 'SPELL_RESOLVE', _kuon_light_spell_resolve, workstream=WS)
-register_spec_override('dm26rp4_sp003', lambda cd, sp: patch_spec(sp, shield_trigger=True, dimension_cell_part=True, lose_replacement=False, can_attack_player_on_enter=False), workstream=WS)
+register_trigger_handler('dm26rp4_spr002', 'SPELL_RESOLVE', _kuon_light_spell_resolve, workstream=WS)
+register_spec_override('dm26rp4_spr003', lambda cd, sp: patch_spec(sp, shield_trigger=True, dimension_cell_part=True, lose_replacement=False, can_attack_player_on_enter=False), workstream=WS)
 
 def _kuon_water_spell_resolve(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     engine._draw(owner, 2)
@@ -2403,8 +2450,8 @@ def _kuon_water_spell_resolve(engine: BattleEngine, owner: PlayerZoneState, sour
     pc = PendingChoice(effect_id='W01_OPP_SELF_DISCARD', choice_kind='CARD', owner_id=owner.player_id, source_card_name=name, prompt=f'《{name}》: 自分の手札を1枚選び捨てる', candidates=list(owner.hand), candidate_labels=[c.name for c in owner.hand], allow_pass=False, return_phase=_ret_phase(engine, ctx), return_decision_player=_ret_dp(engine, owner, ctx))
     engine._open_effect_choice(pc)
     return True
-register_trigger_handler('dm26rp4_sp003', 'SPELL_RESOLVE', _kuon_water_spell_resolve, workstream=WS)
-register_spec_override('dm26rp4_sp004', lambda cd, sp: patch_spec(sp, shield_trigger=True, dimension_cell_part=True, lose_replacement=False, can_attack_player_on_enter=False, actions=()), workstream=WS)
+register_trigger_handler('dm26rp4_spr003', 'SPELL_RESOLVE', _kuon_water_spell_resolve, workstream=WS)
+register_spec_override('dm26rp4_spr004', lambda cd, sp: patch_spec(sp, shield_trigger=True, dimension_cell_part=True, lose_replacement=False, can_attack_player_on_enter=False, actions=()), workstream=WS)
 
 def _kuon_fire_spell_resolve(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     opp = _opp_of(engine, owner)
@@ -2449,9 +2496,9 @@ def _choice_kuon_fire_destroy(engine: BattleEngine, me: PlayerZoneState, opp: Pl
             engine._destroy_stack(opp, t)
     engine._finish_effect_choice(pc)
     return True
-register_trigger_handler('dm26rp4_sp004', 'SPELL_RESOLVE', _kuon_fire_spell_resolve, workstream=WS)
+register_trigger_handler('dm26rp4_spr004', 'SPELL_RESOLVE', _kuon_fire_spell_resolve, workstream=WS)
 register_choice_handler('W01_KUON_FIRE_DESTROY', _choice_kuon_fire_destroy)
-register_spec_override('dm26rp4_sp005', lambda cd, sp: patch_spec(sp, shield_trigger=True, dimension_cell_part=True, lose_replacement=False, can_attack_player_on_enter=False), workstream=WS)
+register_spec_override('dm26rp4_spr005', lambda cd, sp: patch_spec(sp, shield_trigger=True, dimension_cell_part=True, lose_replacement=False, can_attack_player_on_enter=False), workstream=WS)
 
 def _kuon_nature_spell_resolve(engine: BattleEngine, owner: PlayerZoneState, source_card: CardInstance | None, source_stack: ElementStack | None, ctx: dict[str, Any]) -> bool:
     for _ in range(2):
@@ -2481,5 +2528,5 @@ def _choice_kuon_nature_mana_grave(engine: BattleEngine, me: PlayerZoneState, op
         engine.state.event_log.append(f'  -> 《{pc.source_card_name}》: マナから《{card.name}》を墓地へ')
     engine._finish_effect_choice(pc)
     return True
-register_trigger_handler('dm26rp4_sp005', 'SPELL_RESOLVE', _kuon_nature_spell_resolve, workstream=WS)
+register_trigger_handler('dm26rp4_spr005', 'SPELL_RESOLVE', _kuon_nature_spell_resolve, workstream=WS)
 register_choice_handler('W01_KUON_NATURE_MANA_GRAVE', _choice_kuon_nature_mana_grave)

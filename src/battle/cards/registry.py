@@ -110,7 +110,9 @@ def dispatch_trigger_handler(engine: 'BattleEngine', player_id: int, card_def: '
     if fn is None:
         return False
     owner = engine.state.players[player_id]
-    return bool(fn(engine, owner, source_card, source_stack, ctx or {}))
+    ctx_dict = dict(ctx) if ctx else {}
+    ctx_dict.setdefault('trigger', trigger_type)
+    return bool(fn(engine, owner, source_card, source_stack, ctx_dict))
 
 def dispatch_choice_handler(engine: 'BattleEngine', me: 'PlayerZoneState', opp: 'PlayerZoneState', pc: 'PendingChoice', act: dict[str, Any]) -> bool:
     ensure_card_handlers_loaded()
