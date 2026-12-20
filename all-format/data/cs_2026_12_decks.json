@@ -1,0 +1,2475 @@
+{
+  "schema_version": 1,
+  "generated_for": "all-format",
+  "period": "2026-12 CS (Original 12/12–12/18, Advance 12/12 + DMGP2026-1st TOP8)",
+  "deck_count": 15,
+  "decks": [
+    {
+      "deck_id": "orig_2026_12_akazero_jokers",
+      "name": "火ゼロジョーカーズ（赤零ジョーカーズ）",
+      "format": "original",
+      "archetype": "akazero_jokers",
+      "event": "第37回トレプラ上前津CS",
+      "date": "2026-12-18",
+      "placement": "優勝",
+      "player": "上原",
+      "source": "https://www.fumotcg.com/pages/dm-event-results/2026-12-18",
+      "meta_rank_note": "12/7–12/13 オリジナルCS入賞数1位 (84件 / 21.9%)",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 0,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "af_dmsd01-011",
+          "def_id": 813,
+          "official_id": "dmsd01-011",
+          "name": "ジョジョジョ・ジョーカーズ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex4-092",
+          "def_id": 814,
+          "official_id": "dm26ex4-092",
+          "name": "チキン・オドッ太",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp3_s003",
+          "def_id": 62,
+          "official_id": "dm26rp3-S003",
+          "name": "Dr.富士山ッピング",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp3_013",
+          "def_id": 83,
+          "official_id": "dm26rp3-013",
+          "name": "にやにYAH",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp3_s005",
+          "def_id": 64,
+          "official_id": "dm26rp3-S005",
+          "name": "“↑↑”ブランド",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmrp06-s01",
+          "def_id": 815,
+          "official_id": "dmrp06-s01",
+          "name": "キング・ザ・スロットン７ / 7777777",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex1-N002",
+          "def_id": 816,
+          "official_id": "dm26ex1-N002",
+          "name": "ジョギメラゴン＆メラビート ～Jの焔舞～",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm25ex2-008",
+          "def_id": 817,
+          "official_id": "dm25ex2-008",
+          "name": "メラベンチャー・ザ・ジョニー",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmex12-s03",
+          "def_id": 818,
+          "official_id": "dmex12-s03",
+          "name": "ジョギラゴン＆ジョニー ～Jの旅路～",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp3_dm001",
+          "def_id": 148,
+          "official_id": "dm26rp3-DM001",
+          "name": "勝敵逆夢王 モウジャキンガ",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmrp05-s08",
+          "def_id": 819,
+          "official_id": "dmrp05-s08",
+          "name": "アイアン・マンハッタン",
+          "count": 2
+        }
+      ],
+      "hyperspatial": [],
+      "super_gr": []
+    },
+    {
+      "deck_id": "orig_2026_12_treva_soseiryu",
+      "name": "光水自然創世竜ループ（トリーヴァ創世竜）",
+      "format": "original",
+      "archetype": "treva_soseiryu",
+      "event": "第37回トレプラ上前津CS",
+      "date": "2026-12-18",
+      "placement": "準優勝",
+      "player": "蝦蟇蛙",
+      "source": "https://www.fumotcg.com/pages/dm-event-results/2026-12-18",
+      "meta_rank_note": "12/7–12/13 オリジナルCS入賞数2位 (56件 / 14.6%)",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 0,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "af_dmrp20-055",
+          "def_id": 820,
+          "official_id": "dmrp20-055",
+          "name": "地龍神の魔陣",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmrp22-031",
+          "def_id": 821,
+          "official_id": "dmrp22-031",
+          "name": "エメラルの海幻",
+          "count": 1
+        },
+        {
+          "card_id": "great_blue_vision",
+          "def_id": 26,
+          "official_id": "dm25rp4-016",
+          "name": "グレートブルーの海幻",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmrp21-074",
+          "def_id": 822,
+          "official_id": "dmrp21-074",
+          "name": "トラップの地版",
+          "count": 3
+        },
+        {
+          "card_id": "af_dmrp22-044",
+          "def_id": 823,
+          "official_id": "dmrp22-044",
+          "name": "パーリ騎士の心絵",
+          "count": 4
+        },
+        {
+          "card_id": "hustle_castle_7th",
+          "def_id": 52,
+          "official_id": "dm26rp1-047",
+          "name": "我竜塔第七層 ハッスル・キャッスル",
+          "count": 4
+        },
+        {
+          "card_id": "drache_der_zen",
+          "def_id": 20,
+          "official_id": "dm25rp4-S07",
+          "name": "創世竜 Drache der’Zen",
+          "count": 4
+        },
+        {
+          "card_id": "akane_asagi_kohaku",
+          "def_id": 19,
+          "official_id": "dm25rp4-050",
+          "name": "大集合！アカネ&アサギ&コハク",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmrp22-013",
+          "def_id": 824,
+          "official_id": "dmrp22-013",
+          "name": "アトランティスの海幻",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmrp22-025",
+          "def_id": 825,
+          "official_id": "dmrp22-025",
+          "name": "レヴィヤの地版",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm24bd5-006",
+          "def_id": 826,
+          "official_id": "dm24bd5-006",
+          "name": "宇宙妖精エリンギ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm22rp1-8A",
+          "def_id": 827,
+          "official_id": "dm22rp1-8A",
+          "name": "轟廻！グランドスラム・スコーピオン",
+          "count": 1
+        },
+        {
+          "card_id": "af_dmrp22-024",
+          "def_id": 828,
+          "official_id": "dmrp22-024",
+          "name": "マンハッタンの心絵",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm26ex4-010",
+          "def_id": 829,
+          "official_id": "dm26ex4-010",
+          "name": "切札混成 光隼 蒼斬丸",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmd32-008",
+          "def_id": 830,
+          "official_id": "dmd32-008",
+          "name": "アルカディア・スパーク",
+          "count": 1
+        },
+        {
+          "card_id": "dm26rp1_s008",
+          "def_id": 247,
+          "official_id": "dm26rp1-S008",
+          "name": "暴龍のT ミリオンベジータ",
+          "count": 1
+        }
+      ],
+      "hyperspatial": [],
+      "super_gr": []
+    },
+    {
+      "deck_id": "orig_2026_12_lease_redzone",
+      "name": "光火自然レッドゾーン（リースバイク）",
+      "format": "original",
+      "archetype": "lease_redzone",
+      "event": "POWERCS in flat-工房 池袋店",
+      "date": "2026-12-13",
+      "placement": "優勝",
+      "player": "流れ星☆",
+      "source": "https://www.fumotcg.com/pages/dm-event-results/2026-12-13",
+      "meta_rank_note": "12/7–12/13 オリジナルCS入賞数3位 (42件 / 11.0%)",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 0,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "af_dmex16-068",
+          "def_id": 831,
+          "official_id": "dmex16-068",
+          "name": "カンゴク入道",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm22rp1-049",
+          "def_id": 832,
+          "official_id": "dm22rp1-049",
+          "name": "キャディ・ビートル",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm26bd1-ex019",
+          "def_id": 833,
+          "official_id": "dm26bd1-ex019",
+          "name": "奇石 ミクセル / ジャミング・チャフ",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm23ex3-012",
+          "def_id": 834,
+          "official_id": "dm23ex3-012",
+          "name": "神判のカルマ コットン / ジャッジ・水晶チャージャー",
+          "count": 4
+        },
+        {
+          "card_id": "pp_p",
+          "def_id": 2,
+          "official_id": "dm25rp3-006",
+          "name": "PP-「P」",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm24ex1-050",
+          "def_id": 835,
+          "official_id": "dm24ex1-050",
+          "name": "ハンプティ・ルピア",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm24ex1-051",
+          "def_id": 836,
+          "official_id": "dm24ex1-051",
+          "name": "ピザスターのアンティハムト",
+          "count": 4
+        },
+        {
+          "card_id": "dagura_japanikan",
+          "def_id": 38,
+          "official_id": "dm26rp1-S009",
+          "name": "轟腕のR ダグラジャパニカン",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp1_s002",
+          "def_id": 241,
+          "official_id": "dm26rp1-S002",
+          "name": "世界のY チャクラ・デル・フィン",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmd27-003",
+          "def_id": 837,
+          "official_id": "dmd27-003",
+          "name": "単騎連射 マグナム",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm22ex1-037",
+          "def_id": 838,
+          "official_id": "dm22ex1-037",
+          "name": "キユリのASMラジオ",
+          "count": 4
+        },
+        {
+          "card_id": "jado_redzone",
+          "def_id": 5,
+          "official_id": "dm25rp3-DM1",
+          "name": "轟く邪道 レッドゾーン",
+          "count": 4
+        }
+      ],
+      "hyperspatial": [],
+      "super_gr": []
+    },
+    {
+      "deck_id": "orig_2026_12_ana_seitokai",
+      "name": "水闇自然生徒会組（アナカラー生徒会組）",
+      "format": "original",
+      "archetype": "ana_seitokai",
+      "event": "遊INGDMCS オリジナル",
+      "date": "2026-12-18",
+      "placement": "優勝",
+      "player": "なかちょり",
+      "source": "https://www.fumotcg.com/pages/dm-event-results/2026-12-18",
+      "meta_rank_note": "12/7–12/13 オリジナルCS入賞数4位 (33件 / 8.6%)",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 0,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "hustle_castle_7th",
+          "def_id": 52,
+          "official_id": "dm26rp1-047",
+          "name": "我竜塔第七層 ハッスル・キャッスル",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex3-007",
+          "def_id": 839,
+          "official_id": "dm26ex3-007",
+          "name": "流星アーシュ＜私が主役⁉＞",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex3-057",
+          "def_id": 840,
+          "official_id": "dm26ex3-057",
+          "name": "熊田すず＜わらわは天才！＞",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm24rp3-005",
+          "def_id": 841,
+          "official_id": "dm24rp3-005",
+          "name": "深淵の逆転撃",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex1-N004",
+          "def_id": 842,
+          "official_id": "dm26ex1-N004",
+          "name": "邪幽 ジャヴェール / 「ヤベーのを見たいか？」",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm25ex2-081",
+          "def_id": 843,
+          "official_id": "dm25ex2-081",
+          "name": "青寂の精霊龍 カーネル / サイレント・ジェラシー",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex3-033",
+          "def_id": 844,
+          "official_id": "dm26ex3-033",
+          "name": "地封院ギャイ＜まかしとき！＞",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex4-010",
+          "def_id": 829,
+          "official_id": "dm26ex4-010",
+          "name": "切札混成 光隼 蒼斬丸",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm25ex1-006",
+          "def_id": 845,
+          "official_id": "dm25ex1-006",
+          "name": "天革の騎令嬢 ミラクルステラ",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmex17-021",
+          "def_id": 846,
+          "official_id": "dmex17-021",
+          "name": "流星のガイアッシュ・カイザー",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmr17-006",
+          "def_id": 847,
+          "official_id": "dmr17-006",
+          "name": "悪魔龍 ダークマスターズ",
+          "count": 1
+        },
+        {
+          "card_id": "dm26rp2_dm001",
+          "def_id": 238,
+          "official_id": "dm26rp2-DM001",
+          "name": "烈しき切札 ドギラゴン逆",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmx13-s02",
+          "def_id": 848,
+          "official_id": "dmx13-s02",
+          "name": "「修羅」の頂 VAN・ベートーベン",
+          "count": 1
+        }
+      ],
+      "hyperspatial": [],
+      "super_gr": []
+    },
+    {
+      "deck_id": "orig_2026_12_wg_zazezen",
+      "name": "光自然ザゼゼーン（白緑ウィリデ＆ザゼゼーン）",
+      "format": "original",
+      "archetype": "wg_zazezen",
+      "event": "カードショップNEM 千葉 NEMCS",
+      "date": "2026-12-12",
+      "placement": "優勝",
+      "player": "な〜まちゃ",
+      "source": "https://www.fumotcg.com/pages/dm-event-results/2026-12-12",
+      "meta_rank_note": "12/7–12/13 オリジナルCS入賞数5位 (26件 / 6.8%)",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 0,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "dm26rp1_057",
+          "def_id": 307,
+          "official_id": "dm26rp1-057",
+          "name": "我竜塔第一層 セイント・キャッスル",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm25ex1-065",
+          "def_id": 849,
+          "official_id": "dm25ex1-065",
+          "name": "クイーン&かぼちゃうちゃう",
+          "count": 4
+        },
+        {
+          "card_id": "one_on_fairy",
+          "def_id": 18,
+          "official_id": "dm25rp2-012",
+          "name": "一音の妖精",
+          "count": 1
+        },
+        {
+          "card_id": "dm26rp1_024",
+          "def_id": 274,
+          "official_id": "dm26rp1-024",
+          "name": "魂が休む庭園 グリーン・グランドクロス",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm24rp3-S02",
+          "def_id": 850,
+          "official_id": "dm24rp3-S02",
+          "name": "楯教の求道者 ザゼ・ゼーン",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm23ex3-012",
+          "def_id": 834,
+          "official_id": "dm23ex3-012",
+          "name": "神判のカルマ コットン / ジャッジ・水晶チャージャー",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmrp22-027",
+          "def_id": 851,
+          "official_id": "dmrp22-027",
+          "name": "煌ノ裁徒 ダイヤモン星",
+          "count": 3
+        },
+        {
+          "card_id": "hustle_castle_7th",
+          "def_id": 52,
+          "official_id": "dm26rp1-047",
+          "name": "我竜塔第七層 ハッスル・キャッスル",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp1_s002",
+          "def_id": 241,
+          "official_id": "dm26rp1-S002",
+          "name": "世界のY チャクラ・デル・フィン",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex3-033",
+          "def_id": 844,
+          "official_id": "dm26ex3-033",
+          "name": "地封院ギャイ＜まかしとき！＞",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm24rp1-S02",
+          "def_id": 852,
+          "official_id": "dm24rp1-S02",
+          "name": "ウィリデ・ゴル・ゲルス",
+          "count": 3
+        },
+        {
+          "card_id": "dm26rp1_s001",
+          "def_id": 240,
+          "official_id": "dm26rp1-S001",
+          "name": "叡智のW インビンシブル・ギャラクシー",
+          "count": 1
+        },
+        {
+          "card_id": "everlast_v",
+          "def_id": 55,
+          "official_id": "dm26rp2-S002",
+          "name": "天V王 エバーラスト",
+          "count": 2
+        },
+        {
+          "card_id": "dm26rp2_dm001",
+          "def_id": 238,
+          "official_id": "dm26rp2-DM001",
+          "name": "烈しき切札 ドギラゴン逆",
+          "count": 4
+        }
+      ],
+      "hyperspatial": [],
+      "super_gr": []
+    },
+    {
+      "deck_id": "orig_2026_12_ana_fiona",
+      "name": "水闇自然フィオナアカシック3（アナカラーフィオナ）",
+      "format": "original",
+      "archetype": "ana_fiona_akashic",
+      "event": "音速CS in 吉祥寺",
+      "date": "2026-12-12",
+      "placement": "優勝",
+      "player": "モーモンガ",
+      "source": "https://www.fumotcg.com/pages/dm-event-results/2026-12-12",
+      "meta_rank_note": "12/7–12/13 オリジナルCS入賞数6位タイ (19件 / 5.0%)",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 0,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "af_dm22ex1-081",
+          "def_id": 853,
+          "official_id": "dm22ex1-081",
+          "name": "学校男 / ゾンビ・カーニバル",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex1-N025",
+          "def_id": 854,
+          "official_id": "dm26ex1-N025",
+          "name": "ディザスター・チューン",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmrp07-009",
+          "def_id": 855,
+          "official_id": "dmrp07-009",
+          "name": "ラルド・ワースピーダ/H.D.2.",
+          "count": 1
+        },
+        {
+          "card_id": "hustle_castle_7th",
+          "def_id": 52,
+          "official_id": "dm26rp1-047",
+          "name": "我竜塔第七層 ハッスル・キャッスル",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp2_047",
+          "def_id": 207,
+          "official_id": "dm26rp2-047",
+          "name": "極勝秘伝カイザー・ビクトリー",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm24bd5-006",
+          "def_id": 826,
+          "official_id": "dm24bd5-006",
+          "name": "宇宙妖精エリンギ",
+          "count": 2
+        },
+        {
+          "card_id": "death_wermut",
+          "def_id": 53,
+          "official_id": "dm26rp2-010",
+          "name": "鎧亜目邪王類 デス＝ヴェルムート",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmex12-015",
+          "def_id": 856,
+          "official_id": "dmex12-015",
+          "name": "激烈元気モーニンジョー",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm25ex2-081",
+          "def_id": 843,
+          "official_id": "dm25ex2-081",
+          "name": "青寂の精霊龍 カーネル / サイレント・ジェラシー",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex2-030",
+          "def_id": 857,
+          "official_id": "dm26ex2-030",
+          "name": "宿命の決闘",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmex12-s16",
+          "def_id": 858,
+          "official_id": "dmex12-s16",
+          "name": "森夢龍 フィオナ・フォレスト",
+          "count": 4
+        },
+        {
+          "card_id": "dm25rp4_010",
+          "def_id": 350,
+          "official_id": "dm25rp4-010",
+          "name": "ペテンズ・ゲート",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm23ex2-009",
+          "def_id": 859,
+          "official_id": "dm23ex2-009",
+          "name": "完全水中要塞 アカシック3",
+          "count": 4
+        }
+      ],
+      "hyperspatial": [],
+      "super_gr": []
+    },
+    {
+      "deck_id": "orig_2026_12_deari_demonio",
+      "name": "闇火自然デモニオ（デアリデモニオ）",
+      "format": "original",
+      "archetype": "deari_demonio",
+      "event": "シャントCS in 零式書店",
+      "date": "2026-12-12",
+      "placement": "準優勝",
+      "player": "しぇら",
+      "source": "https://www.fumotcg.com/pages/dm-event-results/2026-12-12",
+      "meta_rank_note": "12/7–12/13 オリジナルCS入賞数6位タイ (19件 / 5.0%)",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 0,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "af_dmsd20-016",
+          "def_id": 860,
+          "official_id": "dmsd20-016",
+          "name": "ヘルコプ太の心絵",
+          "count": 4
+        },
+        {
+          "card_id": "jasmine_ground",
+          "def_id": 30,
+          "official_id": "dmsd20-015",
+          "name": "ジャスミンの地版",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmrp19-km1",
+          "def_id": 861,
+          "official_id": "dmrp19-km1",
+          "name": "禁断英雄 モモキングダムX",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm22ex1-086",
+          "def_id": 862,
+          "official_id": "dm22ex1-086",
+          "name": "カレイコの黒像",
+          "count": 3
+        },
+        {
+          "card_id": "dm26rp2_019",
+          "def_id": 179,
+          "official_id": "dm26rp2-019",
+          "name": "ドファドファ叩くナウ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex2-065",
+          "def_id": 863,
+          "official_id": "dm26ex2-065",
+          "name": "バクロ法師の封",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm26ex2-SPR005",
+          "def_id": 864,
+          "official_id": "dm26ex2-SPR005",
+          "name": "CRY-S-MAX ジャオウガ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmrp19-s05",
+          "def_id": 865,
+          "official_id": "dmrp19-s05",
+          "name": "キャンベロ <レッゾ.Star>",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex2-034",
+          "def_id": 866,
+          "official_id": "dm26ex2-034",
+          "name": "一王二命三眼槍の封",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex2-016",
+          "def_id": 867,
+          "official_id": "dm26ex2-016",
+          "name": "鬼黒皇グレイテスト・ジャオウガ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmsd21-001",
+          "def_id": 868,
+          "official_id": "dmsd21-001",
+          "name": "終来王鬼 ジャオウガ",
+          "count": 2
+        }
+      ],
+      "hyperspatial": [],
+      "super_gr": []
+    },
+    {
+      "deck_id": "orig_2026_12_deari_atom",
+      "name": "闇火自然アトム",
+      "format": "original",
+      "archetype": "deari_atom",
+      "event": "音速CSin柏",
+      "date": "2026-12-18",
+      "placement": "優勝",
+      "player": "とふ",
+      "source": "https://www.fumotcg.com/pages/dm-event-results/2026-12-18",
+      "meta_rank_note": "2026/12/18 オリジナルCS優勝",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 0,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "dm26rp1_072",
+          "def_id": 322,
+          "official_id": "dm26rp1-072",
+          "name": "我竜塔第三層 超鯱城",
+          "count": 2
+        },
+        {
+          "card_id": "dm26rp2_019",
+          "def_id": 179,
+          "official_id": "dm26rp2-019",
+          "name": "ドファドファ叩くナウ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex2-051",
+          "def_id": 869,
+          "official_id": "dm26ex2-051",
+          "name": "鬼核アトム・ジャオウガ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm24rp3-020",
+          "def_id": 870,
+          "official_id": "dm24rp3-020",
+          "name": "ティンパニ＝シンバリー",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm24rp3-006",
+          "def_id": 871,
+          "official_id": "dm24rp3-006",
+          "name": "ヨビニオン・フレイムバーン",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex1-N004",
+          "def_id": 842,
+          "official_id": "dm26ex1-N004",
+          "name": "邪幽 ジャヴェール / 「ヤベーのを見たいか？」",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm25ex1-011",
+          "def_id": 872,
+          "official_id": "dm25ex1-011",
+          "name": "大虹帝 ミノガミ / 「ミノマルちゃん！わたしがついてるわ！」",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp2_011",
+          "def_id": 171,
+          "official_id": "dm26rp2-011",
+          "name": "武将利と威嚇命の決断",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmr17-006",
+          "def_id": 847,
+          "official_id": "dmr17-006",
+          "name": "悪魔龍 ダークマスターズ",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp2_s009",
+          "def_id": 158,
+          "official_id": "dm26rp2-S009",
+          "name": "完璧団長 オーパーツ銃",
+          "count": 3
+        },
+        {
+          "card_id": "dm26rp2_dm001",
+          "def_id": 238,
+          "official_id": "dm26rp2-DM001",
+          "name": "烈しき切札 ドギラゴン逆",
+          "count": 4
+        }
+      ],
+      "hyperspatial": [],
+      "super_gr": []
+    },
+    {
+      "deck_id": "adv_2026_12_akazero_jokers",
+      "name": "火ゼロジョーカーズ（赤零ジョーカーズ・アドバンス運用／外部ゾーンなし）",
+      "format": "advance",
+      "archetype": "akazero_jokers",
+      "event": "第37回トレプラ上前津CS（オリジナル基盤のアドバンス運用）",
+      "date": "2026-12-18",
+      "placement": "優勝（アドバンス環境1位アーキタイプ）",
+      "player": "上原",
+      "source": "https://www.fumotcg.com/pages/dm-event-results/2026-12-18",
+      "meta_rank_note": "12/7–12/13 アドバンスCS入賞数1位 (14件 / 29.2%)・オリジナル構築そのまま（外部ゾーン0）でアドバンス環境トップ",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 0,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "af_dmsd01-011",
+          "def_id": 813,
+          "official_id": "dmsd01-011",
+          "name": "ジョジョジョ・ジョーカーズ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex4-092",
+          "def_id": 814,
+          "official_id": "dm26ex4-092",
+          "name": "チキン・オドッ太",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp3_s003",
+          "def_id": 62,
+          "official_id": "dm26rp3-S003",
+          "name": "Dr.富士山ッピング",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp3_013",
+          "def_id": 83,
+          "official_id": "dm26rp3-013",
+          "name": "にやにYAH",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp3_s005",
+          "def_id": 64,
+          "official_id": "dm26rp3-S005",
+          "name": "“↑↑”ブランド",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmrp06-s01",
+          "def_id": 815,
+          "official_id": "dmrp06-s01",
+          "name": "キング・ザ・スロットン７ / 7777777",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex1-N002",
+          "def_id": 816,
+          "official_id": "dm26ex1-N002",
+          "name": "ジョギメラゴン＆メラビート ～Jの焔舞～",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm25ex2-008",
+          "def_id": 817,
+          "official_id": "dm25ex2-008",
+          "name": "メラベンチャー・ザ・ジョニー",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmex12-s03",
+          "def_id": 818,
+          "official_id": "dmex12-s03",
+          "name": "ジョギラゴン＆ジョニー ～Jの旅路～",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp3_dm001",
+          "def_id": 148,
+          "official_id": "dm26rp3-DM001",
+          "name": "勝敵逆夢王 モウジャキンガ",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmrp05-s08",
+          "def_id": 819,
+          "official_id": "dmrp05-s08",
+          "name": "アイアン・マンハッタン",
+          "count": 2
+        }
+      ],
+      "hyperspatial": [],
+      "super_gr": []
+    },
+    {
+      "deck_id": "adv_2026_12_esper_darts_delete",
+      "name": "ドロマーダーツデリート【禁断採用】（超次元8枚・超GR12枚・禁断）",
+      "format": "advance",
+      "archetype": "esper_darts_delete",
+      "event": "2026年12月アドバンス環境（ユーザー提供デッキメーカーレシピ：PhantasyStarOnline2）",
+      "date": "2026-12-20",
+      "placement": "アドバンス実戦リスト（12/13福山CS優勝同アーキタイプ）",
+      "player": "PhantasyStarOnline2",
+      "source": "https://supersolenoid.jp/blog-entry-49496.html",
+      "meta_rank_note": "2026/12/13 第203回福山CS優勝アーキタイプ・禁断～封印されしX～＋超次元8＋超GR12フル外部ゾーン構成",
+      "special": "forbidden_impulse",
+      "forbidden_main_card_id": "af_dmr19-fl01",
+      "forbidden_main_def_id": 883,
+      "main_deck_count": 40,
+      "hyperspatial_count": 8,
+      "super_gr_count": 12,
+      "main_deck": [
+        {
+          "card_id": "af_dmr01-078",
+          "def_id": 873,
+          "official_id": "dmr01-078",
+          "name": "ロジック・サークル",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm37-039",
+          "def_id": 874,
+          "official_id": "dm37-039",
+          "name": "超次元サプライズ・ホール",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm22ex1-061",
+          "def_id": 875,
+          "official_id": "dm22ex1-061",
+          "name": "暴発秘宝ベンゾ / 星龍の暴発",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm25ex1-003",
+          "def_id": 876,
+          "official_id": "dm25ex1-003",
+          "name": "トワイライトMk.1 Type ホーガン / 「イチバンになってみせる！」",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp3_s011",
+          "def_id": 70,
+          "official_id": "dm26rp3-S011",
+          "name": "天地命動 バラギアラ / 輪廻虹災",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmx21-026",
+          "def_id": 877,
+          "official_id": "dmx21-026",
+          "name": "オールデリート",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmrp12-003",
+          "def_id": 878,
+          "official_id": "dmrp12-003",
+          "name": "煌銀河最終形態 ギラングレイル",
+          "count": 4
+        },
+        {
+          "card_id": "dm25rp1_s07",
+          "def_id": 607,
+          "official_id": "dm25rp1-S07",
+          "name": "真気楼と誠偽感の決断",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm22ex1-038",
+          "def_id": 879,
+          "official_id": "dm22ex1-038",
+          "name": "アクア・スペルブルー / インビンシブル・オーラ",
+          "count": 2
+        },
+        {
+          "card_id": "dm25rp4_004",
+          "def_id": 344,
+          "official_id": "dm25rp4-004",
+          "name": "LOVE＆ABYSS",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm25ex4-020",
+          "def_id": 880,
+          "official_id": "dm25ex4-020",
+          "name": "最高にして彩光なる再興",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm12-007",
+          "def_id": 881,
+          "official_id": "dm12-007",
+          "name": "ラッキー・ダーツ",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm39-026",
+          "def_id": 882,
+          "official_id": "dm39-026",
+          "name": "ホーガン・ブラスター",
+          "count": 1
+        },
+        {
+          "card_id": "af_dmr19-fl01",
+          "def_id": 883,
+          "official_id": "dmr19-fl01",
+          "name": "禁断 ～封印されしX～",
+          "count": 1
+        }
+      ],
+      "hyperspatial": [
+        {
+          "card_id": "af_dm25ex4-040",
+          "def_id": 884,
+          "official_id": "dm25ex4-040",
+          "name": "セブ・マイパッド",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 2,
+          "back_cost": 4,
+          "has_release": true,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-021",
+          "def_id": 885,
+          "official_id": "dm25ex4-021",
+          "name": "時空のコスモ アンタッチャブル",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 2,
+          "back_cost": 4,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-037",
+          "def_id": 886,
+          "official_id": "dm25ex4-037",
+          "name": "ガガ・アクロアイト",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 2,
+          "back_cost": 4,
+          "has_release": true,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-PR4",
+          "def_id": 887,
+          "official_id": "dm25ex4-PR4",
+          "name": "勝首領龍 カツドン",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": true,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-004",
+          "def_id": 888,
+          "official_id": "dm25ex4-004",
+          "name": "時空の吸引ドンドン・クロウラー",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": true,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-S06",
+          "def_id": 889,
+          "official_id": "dm25ex4-S06",
+          "name": "時空の停滞シュタイヴァル",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm37-s01",
+          "def_id": 890,
+          "official_id": "dm37-s01",
+          "name": "時空の精圧ドラヴィタ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 7,
+          "back_cost": 9,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm37-s02",
+          "def_id": 891,
+          "official_id": "dm37-s02",
+          "name": "時空の封殺ディアス Ζ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 8,
+          "back_cost": 10,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        }
+      ],
+      "super_gr": [
+        {
+          "card_id": "af_dmex05-006",
+          "def_id": 892,
+          "official_id": "dmex05-006",
+          "name": "パス・オクタン",
+          "count": 2,
+          "civs": 2,
+          "cost": 2,
+          "power": 1000
+        },
+        {
+          "card_id": "af_dmsd13-003",
+          "def_id": 893,
+          "official_id": "dmsd13-003",
+          "name": "オレちんレンジ",
+          "count": 2,
+          "civs": 2,
+          "cost": 3,
+          "power": 2000
+        },
+        {
+          "card_id": "af_dmbd11-a01",
+          "def_id": 894,
+          "official_id": "dmbd11-a01",
+          "name": "無限合体 ダンダルダBB",
+          "count": 2,
+          "civs": 2,
+          "cost": 4,
+          "power": 3000
+        },
+        {
+          "card_id": "af_dmrp12-m01",
+          "def_id": 895,
+          "official_id": "dmrp12-m01",
+          "name": "The ジョギラゴン・アバレガン",
+          "count": 2,
+          "civs": 0,
+          "cost": 6,
+          "power": 4000
+        },
+        {
+          "card_id": "af_dmrp11-039",
+          "def_id": 896,
+          "official_id": "dmrp11-039",
+          "name": "ジェイ-SHOCKER",
+          "count": 1,
+          "civs": 2,
+          "cost": 3,
+          "power": 1000
+        },
+        {
+          "card_id": "af_dmex05-002",
+          "def_id": 897,
+          "official_id": "dmex05-002",
+          "name": "ポクタマたま",
+          "count": 1,
+          "civs": 0,
+          "cost": 3,
+          "power": 2000
+        },
+        {
+          "card_id": "af_dmex07-001",
+          "def_id": 898,
+          "official_id": "dmex07-001",
+          "name": "全能ゼンノー",
+          "count": 1,
+          "civs": 0,
+          "cost": 4,
+          "power": 2000
+        },
+        {
+          "card_id": "af_dmrp10-m01",
+          "def_id": 899,
+          "official_id": "dmrp10-m01",
+          "name": "C.A.P. アアルカイト",
+          "count": 1,
+          "civs": 2,
+          "cost": 5,
+          "power": 2000
+        }
+      ]
+    },
+    {
+      "deck_id": "adv_2026_12_ub_deathpuppet",
+      "name": "青黒デスパペット（超次元8枚）",
+      "format": "advance",
+      "archetype": "ub_deathpuppet",
+      "event": "第11回トレカがかりCS【アドバンス】",
+      "date": "2026-12-12",
+      "placement": "3位",
+      "player": "N/A",
+      "source": "https://www.duel-hub.com/cs/tournaments/6796a4ed-fdb2-4ec5-a7f0-1975a790601f",
+      "meta_rank_note": "12/7–12/13 アドバンスCS入賞数4位タイ (6.3%)・12/12 CS入賞リスト",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 8,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "af_dmsd21-011",
+          "def_id": 900,
+          "official_id": "dmsd21-011",
+          "name": "ジェニーの黒像",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmr10-042",
+          "def_id": 901,
+          "official_id": "dmr10-042",
+          "name": "人形の裏技ペット・パペット",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm25ex4-SPR03",
+          "def_id": 902,
+          "official_id": "dm25ex4-SPR03",
+          "name": "覇王の特権大使、キサラギ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm24ex1-028",
+          "def_id": 903,
+          "official_id": "dm24ex1-028",
+          "name": "冥土人形ヴァミリア・バレル",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex1-N017",
+          "def_id": 904,
+          "official_id": "dm26ex1-N017",
+          "name": "冥土人形クリン・ラビィ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm24ex1-029",
+          "def_id": 905,
+          "official_id": "dm24ex1-029",
+          "name": "メアリー・ジェニーのお茶会",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm25ex2-081",
+          "def_id": 843,
+          "official_id": "dm25ex2-081",
+          "name": "青寂の精霊龍 カーネル / サイレント・ジェラシー",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp1_014",
+          "def_id": 264,
+          "official_id": "dm26rp1-014",
+          "name": "改竄の炎 ボルメテウス・ハック",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm23rp3-S03",
+          "def_id": 906,
+          "official_id": "dm23rp3-S03",
+          "name": "アーテル・ゴルギーニ",
+          "count": 3
+        },
+        {
+          "card_id": "af_dmr01-s04",
+          "def_id": 907,
+          "official_id": "dmr01-s04",
+          "name": "復活の祈祷師ザビ・ミラ",
+          "count": 3
+        },
+        {
+          "card_id": "dm26rp3_002",
+          "def_id": 72,
+          "official_id": "dm26rp3-002",
+          "name": "七王を統べる者 魔王ザダン",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm24ex1-038",
+          "def_id": 908,
+          "official_id": "dm24ex1-038",
+          "name": "冥土人形ウォカンナ・ピエール",
+          "count": 1
+        }
+      ],
+      "hyperspatial": [
+        {
+          "card_id": "af_dm25ex4-SPR14",
+          "def_id": 909,
+          "official_id": "dm25ex4-SPR14",
+          "name": "「ウチの左眼は困惑の左眼なのゼナ(＞▽Ф)」",
+          "count": 2,
+          "front_type": "Creature",
+          "back_type": "Creature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-021",
+          "def_id": 885,
+          "official_id": "dm25ex4-021",
+          "name": "時空のコスモ アンタッチャブル",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 2,
+          "back_cost": 4,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-SPR12",
+          "def_id": 910,
+          "official_id": "dm25ex4-SPR12",
+          "name": "覇王人形ゼナーくん",
+          "count": 1,
+          "front_type": "Creature",
+          "back_type": "Creature",
+          "front_cost": 3,
+          "back_cost": 5,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-SPR13",
+          "def_id": 911,
+          "official_id": "dm25ex4-SPR13",
+          "name": "「ウチの右眼は破滅の右眼なのゼナ(Ф▽＜)」",
+          "count": 1,
+          "front_type": "Creature",
+          "back_type": "Creature",
+          "front_cost": 5,
+          "back_cost": 7,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm23ex2-086",
+          "def_id": 912,
+          "official_id": "dm23ex2-086",
+          "name": "頂上の王龍 ヴィル・ド・テラ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 5,
+          "back_cost": 7,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": true
+        },
+        {
+          "card_id": "af_dm23ex2-085",
+          "def_id": 913,
+          "official_id": "dm23ex2-085",
+          "name": "頂上の精霊 ミラクルスZ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 5,
+          "back_cost": 7,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm23ex2-087",
+          "def_id": 914,
+          "official_id": "dm23ex2-087",
+          "name": "頂上龍素 サイクリタ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 5,
+          "back_cost": 7,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        }
+      ],
+      "super_gr": []
+    },
+    {
+      "deck_id": "adv_2026_12_5c_teleport",
+      "name": "5Cテレポート（超次元8枚・超GR12枚）",
+      "format": "advance",
+      "archetype": "5c_teleport",
+      "event": "第41回ラガドーンデュエマ部CS【アドバンス】",
+      "date": "2026-12-05",
+      "placement": "4位",
+      "player": "N/A",
+      "source": "https://www.duel-hub.com/cs/tournaments/2b20bddb-433b-479d-9932-cce0e4108149",
+      "meta_rank_note": "12/7–12/13 アドバンスCS入賞数2位 (12.5%)・60名CS入賞リスト",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 8,
+      "super_gr_count": 12,
+      "main_deck": [
+        {
+          "card_id": "af_dmrp17-025",
+          "def_id": 915,
+          "official_id": "dmrp17-025",
+          "name": "とこしえの超人",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp3_021",
+          "def_id": 91,
+          "official_id": "dm26rp3-021",
+          "name": "コクーン・ツェッペリン",
+          "count": 4
+        },
+        {
+          "card_id": "hustle_castle_7th",
+          "def_id": 52,
+          "official_id": "dm26rp1-047",
+          "name": "我竜塔第七層 ハッスル・キャッスル",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmbd10-010",
+          "def_id": 916,
+          "official_id": "dmbd10-010",
+          "name": "天災 デドダム",
+          "count": 4
+        },
+        {
+          "card_id": "saga_in_zenaku",
+          "def_id": 23,
+          "official_id": "dm25rp3-S06",
+          "name": "～世紀末の善悪～",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex4-018",
+          "def_id": 917,
+          "official_id": "dm26ex4-018",
+          "name": "NIGHTMAREの逆転撃",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm25ex4-S13",
+          "def_id": 918,
+          "official_id": "dm25ex4-S13",
+          "name": "鬼修羅と跳次元の決断",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex4-014",
+          "def_id": 919,
+          "official_id": "dm26ex4-014",
+          "name": "切札混成 ドギラダンテ刈",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm23ex2-062",
+          "def_id": 920,
+          "official_id": "dm23ex2-062",
+          "name": "ロイヤル・エイリアン ～熱奏のファーザー～",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm24bd1-001",
+          "def_id": 921,
+          "official_id": "dm24bd1-001",
+          "name": "王道の革命 ドギラゴン",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm24rp2-S03",
+          "def_id": 922,
+          "official_id": "dm24rp2-S03",
+          "name": "蒼神龍アナザー・ワールド",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm24rp4-010",
+          "def_id": 923,
+          "official_id": "dm24rp4-010",
+          "name": "邪爪の魔法陣",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm24rp2-S05",
+          "def_id": 924,
+          "official_id": "dm24rp2-S05",
+          "name": "死神覇王 ブラックXENARCH",
+          "count": 1
+        },
+        {
+          "card_id": "dm26rp2_011",
+          "def_id": 171,
+          "official_id": "dm26rp2-011",
+          "name": "武将利と威嚇命の決断",
+          "count": 1
+        }
+      ],
+      "hyperspatial": [
+        {
+          "card_id": "af_dm25ex4-S12",
+          "def_id": 925,
+          "official_id": "dm25ex4-S12",
+          "name": "千両力士 多禍の泥粋",
+          "count": 2,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-033",
+          "def_id": 926,
+          "official_id": "dm25ex4-033",
+          "name": "時空のアトモスフィア キル",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 2,
+          "back_cost": 4,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-027",
+          "def_id": 927,
+          "official_id": "dm25ex4-027",
+          "name": "時空のヴォイド ザビ・ポリマ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 2,
+          "back_cost": 4,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-S11",
+          "def_id": 928,
+          "official_id": "dm25ex4-S11",
+          "name": "モーニング・ABYFLHA・カイザー",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-S09",
+          "def_id": 929,
+          "official_id": "dm25ex4-S09",
+          "name": "芸魔温泉！オンセン・ガロウズ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-001",
+          "def_id": 930,
+          "official_id": "dm25ex4-001",
+          "name": "時空の王機ミル・アーマ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": true,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-PR4",
+          "def_id": 887,
+          "official_id": "dm25ex4-PR4",
+          "name": "勝首領龍 カツドン",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": true,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        }
+      ],
+      "super_gr": [
+        {
+          "card_id": "af_dmrp12-057",
+          "def_id": 931,
+          "official_id": "dmrp12-057",
+          "name": "クリスマⅢ",
+          "count": 2,
+          "civs": 16,
+          "cost": 2,
+          "power": 3000
+        },
+        {
+          "card_id": "af_dmrp12-039",
+          "def_id": 932,
+          "official_id": "dmrp12-039",
+          "name": "サザン・エー",
+          "count": 2,
+          "civs": 2,
+          "cost": 2,
+          "power": 1000
+        },
+        {
+          "card_id": "af_dmrp11-082",
+          "def_id": 933,
+          "official_id": "dmrp11-082",
+          "name": "ソゲキ 丙-一式",
+          "count": 2,
+          "civs": 4,
+          "cost": 3,
+          "power": 1000
+        },
+        {
+          "card_id": "af_dmex05-002",
+          "def_id": 897,
+          "official_id": "dmex05-002",
+          "name": "ポクタマたま",
+          "count": 2,
+          "civs": 0,
+          "cost": 3,
+          "power": 2000
+        },
+        {
+          "card_id": "af_dmex07-021",
+          "def_id": 934,
+          "official_id": "dmex07-021",
+          "name": "回収 TE-10",
+          "count": 2,
+          "civs": 2,
+          "cost": 3,
+          "power": 1000
+        },
+        {
+          "card_id": "af_dmex07-001",
+          "def_id": 898,
+          "official_id": "dmex07-001",
+          "name": "全能ゼンノー",
+          "count": 2,
+          "civs": 0,
+          "cost": 4,
+          "power": 2000
+        }
+      ]
+    },
+    {
+      "deck_id": "adv_2026_11_deiga_firebird",
+      "name": "デイガファイアーバード（超次元8枚・超GR12枚）",
+      "format": "advance",
+      "archetype": "deiga_firebird",
+      "event": "第40回ラガドーンデュエマ部CS【アドバンス】",
+      "date": "2026-11-28",
+      "placement": "優勝",
+      "player": "N/A",
+      "source": "https://www.duel-hub.com/cs/tournaments/111a4d27-ffa8-41da-8eb9-1409f96e5591",
+      "meta_rank_note": "76名規模アドバンスCS優勝リスト（超次元8＋超GR12）",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 8,
+      "super_gr_count": 12,
+      "main_deck": [
+        {
+          "card_id": "af_dm24ex1-059",
+          "def_id": 935,
+          "official_id": "dm24ex1-059",
+          "name": "ルピア&ガ:ナテハ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex4-064",
+          "def_id": 936,
+          "official_id": "dm26ex4-064",
+          "name": "幽傀 マグナム",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm24ex1-019",
+          "def_id": 937,
+          "official_id": "dm24ex1-019",
+          "name": "ハッター・ルピア",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm24ex1-050",
+          "def_id": 835,
+          "official_id": "dm24ex1-050",
+          "name": "ハンプティ・ルピア",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm23rp3-011",
+          "def_id": 938,
+          "official_id": "dm23rp3-011",
+          "name": "ポッピ・冠・ラッキー",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp1_011",
+          "def_id": 261,
+          "official_id": "dm26rp1-011",
+          "name": "宝魂剣と獄門盾の決断",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmr03-026",
+          "def_id": 939,
+          "official_id": "dmr03-026",
+          "name": "カモン・ピッピー",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm24ex1-013",
+          "def_id": 940,
+          "official_id": "dm24ex1-013",
+          "name": "龍后凰翔クイーン・ルピア",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp1_s002",
+          "def_id": 241,
+          "official_id": "dm26rp1-S002",
+          "name": "世界のY チャクラ・デル・フィン",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmc34-004",
+          "def_id": 941,
+          "official_id": "dmc34-004",
+          "name": "翔竜提督ザークピッチ",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm24ex1-080",
+          "def_id": 942,
+          "official_id": "dm24ex1-080",
+          "name": "マジシャン・ルピア",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm23rp4-028",
+          "def_id": 943,
+          "official_id": "dm23rp4-028",
+          "name": "アシステスト・インコッピ",
+          "count": 1
+        },
+        {
+          "card_id": "af_dmrp11-007",
+          "def_id": 944,
+          "official_id": "dmrp11-007",
+          "name": "瞬閃と疾駆と双撃の決断",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm24ex1-033",
+          "def_id": 945,
+          "official_id": "dm24ex1-033",
+          "name": "アリスの突撃インタビュー",
+          "count": 1
+        }
+      ],
+      "hyperspatial": [
+        {
+          "card_id": "af_dm25ex4-S07",
+          "def_id": 946,
+          "official_id": "dm25ex4-S07",
+          "name": "時空の絆マスター・ルピア",
+          "count": 2,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-030",
+          "def_id": 947,
+          "official_id": "dm25ex4-030",
+          "name": "時空のプラズマ ジョン",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 2,
+          "back_cost": 4,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-S09",
+          "def_id": 929,
+          "official_id": "dm25ex4-S09",
+          "name": "芸魔温泉！オンセン・ガロウズ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-PR4",
+          "def_id": 887,
+          "official_id": "dm25ex4-PR4",
+          "name": "勝首領龍 カツドン",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": true,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dmr04-v02",
+          "def_id": 948,
+          "official_id": "dmr04-v02",
+          "name": "勝利のリュウセイ・カイザー",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 6,
+          "back_cost": 8,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": true,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dmbd21-006",
+          "def_id": 949,
+          "official_id": "dmbd21-006",
+          "name": "時空の禁断 レッドゾーンX",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 8,
+          "back_cost": 10,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dmex18-s03",
+          "def_id": 950,
+          "official_id": "dmex18-s03",
+          "name": "轟く覚醒 レッドゾーン・バスター",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 6,
+          "back_cost": 8,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        }
+      ],
+      "super_gr": [
+        {
+          "card_id": "af_dmex05-018",
+          "def_id": 951,
+          "official_id": "dmex05-018",
+          "name": "カブⅫ",
+          "count": 2,
+          "civs": 16,
+          "cost": 1,
+          "power": 12000
+        },
+        {
+          "card_id": "af_dmrp09-s08",
+          "def_id": 952,
+          "official_id": "dmrp09-s08",
+          "name": "ドドド・ドーピードープ",
+          "count": 2,
+          "civs": 8,
+          "cost": 4,
+          "power": 7000
+        },
+        {
+          "card_id": "af_dmrp12-s07",
+          "def_id": 953,
+          "official_id": "dmrp12-s07",
+          "name": "ヘルエグリゴリ-零式",
+          "count": 2,
+          "civs": 4,
+          "cost": 4,
+          "power": 8000
+        },
+        {
+          "card_id": "af_dmrp12-018",
+          "def_id": 954,
+          "official_id": "dmrp12-018",
+          "name": "ホエル・デージェ",
+          "count": 2,
+          "civs": 2,
+          "cost": 4,
+          "power": 7000
+        },
+        {
+          "card_id": "af_dmrp11-s01",
+          "def_id": 955,
+          "official_id": "dmrp11-s01",
+          "name": "白皇世の意志 御嶺",
+          "count": 2,
+          "civs": 1,
+          "cost": 4,
+          "power": 25000
+        },
+        {
+          "card_id": "af_dmex18-003",
+          "def_id": 956,
+          "official_id": "dmex18-003",
+          "name": "暗黒の騎士ザガーン GR",
+          "count": 2,
+          "civs": 4,
+          "cost": 6,
+          "power": 7000
+        }
+      ]
+    },
+    {
+      "deck_id": "adv_2026_11_ub_kariyadone",
+      "name": "青黒カリヤドネ（超次元8枚）",
+      "format": "advance",
+      "archetype": "ub_kariyadone",
+      "event": "第40回ラガドーンデュエマ部CS【アドバンス】",
+      "date": "2026-11-28",
+      "placement": "3位",
+      "player": "N/A",
+      "source": "https://www.duel-hub.com/cs/tournaments/111a4d27-ffa8-41da-8eb9-1409f96e5591",
+      "meta_rank_note": "76名規模アドバンスCS 3位入賞リスト（超次元8枚・最新パンドラ・ウォーズサイキック採用）",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 8,
+      "super_gr_count": 0,
+      "main_deck": [
+        {
+          "card_id": "af_dmsd09-018",
+          "def_id": 957,
+          "official_id": "dmsd09-018",
+          "name": "ア・ストラ・センサー",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm36-094",
+          "def_id": 958,
+          "official_id": "dm36-094",
+          "name": "ブラッディ・クロス",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm23rp3-050",
+          "def_id": 959,
+          "official_id": "dm23rp3-050",
+          "name": "ハニー＝マーガニー / 「こっちは甘いぞー」",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmex06-042",
+          "def_id": 960,
+          "official_id": "dmex06-042",
+          "name": "ブラッディ・タイフーン",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex1-N025",
+          "def_id": 854,
+          "official_id": "dm26ex1-N025",
+          "name": "ディザスター・チューン",
+          "count": 4
+        },
+        {
+          "card_id": "af_dmex14-074",
+          "def_id": 961,
+          "official_id": "dmex14-074",
+          "name": "ウェイブの伝説",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm25ex4-026",
+          "def_id": 962,
+          "official_id": "dm25ex4-026",
+          "name": "アーティスト・リンク・ホール",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm01-086",
+          "def_id": 963,
+          "official_id": "dm01-086",
+          "name": "スパイラル・ゲート",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmrp20-075",
+          "def_id": 964,
+          "official_id": "dmrp20-075",
+          "name": "魔弾ルナンド・ストライク",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmrp09-019",
+          "def_id": 965,
+          "official_id": "dmrp09-019",
+          "name": "凶鬼90号 ゾレーゴ / 「大当たり！もう一本!!」",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmrp07-s03",
+          "def_id": 966,
+          "official_id": "dmrp07-s03",
+          "name": "次元の嵐 スコーラー",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm10-048",
+          "def_id": 967,
+          "official_id": "dm10-048",
+          "name": "セイレーン・コンチェルト",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm03-014",
+          "def_id": 968,
+          "official_id": "dm03-014",
+          "name": "デビル・ドレーン",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm23bd6-007",
+          "def_id": 969,
+          "official_id": "dm23bd6-007",
+          "name": "K・アトラン＆キング海賊団 / アイアイサー・チャージャー",
+          "count": 1
+        },
+        {
+          "card_id": "af_dmrp11-s04",
+          "def_id": 970,
+          "official_id": "dmrp11-s04",
+          "name": "魔導管理室 カリヤドネ / ハーミット・サークル",
+          "count": 1
+        }
+      ],
+      "hyperspatial": [
+        {
+          "card_id": "af_dm25ex4-S11",
+          "def_id": 928,
+          "official_id": "dm25ex4-S11",
+          "name": "モーニング・ABYFLHA・カイザー",
+          "count": 3,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-027",
+          "def_id": 927,
+          "official_id": "dm25ex4-027",
+          "name": "時空のヴォイド ザビ・ポリマ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 2,
+          "back_cost": 4,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-024",
+          "def_id": 971,
+          "official_id": "dm25ex4-024",
+          "name": "時空のネビュラ マティーニ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 2,
+          "back_cost": 4,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-004",
+          "def_id": 888,
+          "official_id": "dm25ex4-004",
+          "name": "時空の吸引ドンドン・クロウラー",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": true,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-S12",
+          "def_id": 925,
+          "official_id": "dm25ex4-S12",
+          "name": "千両力士 多禍の泥粋",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": false,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        },
+        {
+          "card_id": "af_dm25ex4-007",
+          "def_id": 972,
+          "official_id": "dm25ex4-007",
+          "name": "時空の忍ヤミノザンジ",
+          "count": 1,
+          "front_type": "PsychicCreature",
+          "back_type": "PsychicCreature",
+          "front_cost": 4,
+          "back_cost": 6,
+          "has_release": true,
+          "has_drag_evasion": false,
+          "has_link_release": false,
+          "has_drag_soul_evasion": false,
+          "is_cell": false
+        }
+      ],
+      "super_gr": []
+    },
+    {
+      "deck_id": "adv_2026_11_rwb_hikarisma",
+      "name": "火光水ヒカリスマ（超GR12枚・ドゥザイコGR×12）",
+      "format": "advance",
+      "archetype": "rwb_hikarisma",
+      "event": "第40回ラガドーンデュエマ部CS【アドバンス】",
+      "date": "2026-11-28",
+      "placement": "4位",
+      "player": "N/A",
+      "source": "https://www.duel-hub.com/cs/tournaments/111a4d27-ffa8-41da-8eb9-1409f96e5591",
+      "meta_rank_note": "76名規模アドバンスCS 4位入賞リスト（CR 101.2 堕魔ドゥザイコGR×12採用）",
+      "special": "none",
+      "forbidden_main_card_id": null,
+      "forbidden_main_def_id": null,
+      "main_deck_count": 40,
+      "hyperspatial_count": 0,
+      "super_gr_count": 12,
+      "main_deck": [
+        {
+          "card_id": "af_dm26ex2-052",
+          "def_id": 973,
+          "official_id": "dm26ex2-052",
+          "name": "カイザー・ルピア",
+          "count": 4
+        },
+        {
+          "card_id": "dm26rp1_072",
+          "def_id": 322,
+          "official_id": "dm26rp1-072",
+          "name": "我竜塔第三層 超鯱城",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex2-047",
+          "def_id": 974,
+          "official_id": "dm26ex2-047",
+          "name": "希望の太陽 マイハマタワー",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex2-038",
+          "def_id": 975,
+          "official_id": "dm26ex2-038",
+          "name": "シンクロ・ルピア / 「D4に敗北は許されない！」",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex2-017",
+          "def_id": 976,
+          "official_id": "dm26ex2-017",
+          "name": "パルフェ・ルピア / 「あとはたのんだぞ」",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm01-008",
+          "def_id": 977,
+          "official_id": "dm01-008",
+          "name": "ボルシャック・ドラゴン",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex2-SPR002",
+          "def_id": 978,
+          "official_id": "dm26ex2-SPR002",
+          "name": "世界竜皇 ボルシャック・ヒカリスマ",
+          "count": 4
+        },
+        {
+          "card_id": "af_dm26ex2-014",
+          "def_id": 979,
+          "official_id": "dm26ex2-014",
+          "name": "ボルシャック・カクメイジン",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm26ex2-013",
+          "def_id": 980,
+          "official_id": "dm26ex2-013",
+          "name": "ボルシャック・ゴルギーニ",
+          "count": 3
+        },
+        {
+          "card_id": "af_dm23rp3-011",
+          "def_id": 938,
+          "official_id": "dm23rp3-011",
+          "name": "ポッピ・冠・ラッキー",
+          "count": 2
+        },
+        {
+          "card_id": "af_dm32-s08",
+          "def_id": 981,
+          "official_id": "dm32-s08",
+          "name": "ボルシャック・NEX",
+          "count": 2
+        },
+        {
+          "card_id": "af_dmr22-l03",
+          "def_id": 982,
+          "official_id": "dmr22-l03",
+          "name": "時の法皇 ミラダンテXII",
+          "count": 1
+        },
+        {
+          "card_id": "af_dm23rp4-OR2",
+          "def_id": 983,
+          "official_id": "dm23rp4-OR2",
+          "name": "竜皇神 ボルシャック・バクテラス",
+          "count": 1
+        }
+      ],
+      "hyperspatial": [],
+      "super_gr": [
+        {
+          "card_id": "af_dmex08-063",
+          "def_id": 984,
+          "official_id": "dmex08-063",
+          "name": "堕魔 ドゥザイコ GR",
+          "count": 12,
+          "civs": 4,
+          "cost": 2,
+          "power": 2000
+        }
+      ]
+    }
+  ]
+}

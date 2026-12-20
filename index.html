@@ -152,7 +152,7 @@
   .btn-lock:hover { border-color: var(--danger); color: #fecaca; }
   .portal-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
   }
   .portal-card {
@@ -171,11 +171,13 @@
   .portal-card.battle:hover { border-color: var(--accent); }
   .portal-card.inspector:hover { border-color: var(--purple); }
   .portal-card.kifu:hover { border-color: #22c55e; }
+  .portal-card.allformat:hover { border-color: #6366f1; }
   .card-title { margin: 0; font-size: 17px; font-weight: 800; }
   .card-desc { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); flex: 1; }
   .card-cta { font-size: 13px; font-weight: 700; color: #93c5fd; }
   .portal-card.inspector .card-cta { color: #d8b4fe; }
   .portal-card.kifu .card-cta { color: #86efac; }
+  .portal-card.allformat .card-cta { color: #a5b4fc; }
   @media (max-width: 820px) {
     .portal-grid { grid-template-columns: 1fr; }
   }
@@ -210,7 +212,8 @@
   const NEXT_ROUTES = {
     battle: "./battle.html",
     inspector: "./card_inspector.html",
-    kifu: "./kifu_viewer.html"
+    kifu: "./kifu_viewer.html",
+    allformat: "./all-format/battle.html"
   };
   const gateSection = document.getElementById("gateSection");
   const gateCard = document.getElementById("gateCard");
@@ -265,6 +268,11 @@
         '<a id="portalCardInspector" href="./card_inspector.html" class="portal-card inspector">' +
           '<h2 class="card-title">デッキメーカー</h2>' +
           '<p class="card-desc">全2ブロックカード検索・40枚デッキ編成</p>' +
+          '<span class="card-cta">開く →</span>' +
+        '</a>' +
+        '<a id="portalCardAllFormat" href="./all-format/battle.html" class="portal-card allformat">' +
+          '<h2 class="card-title">オリアド対戦画面</h2>' +
+          '<p class="card-desc">オリジナル8＋アドバンス7デッキ（超次元・超GR・禁断・ドルマゲドン・零龍対応 / Rust WASM）</p>' +
           '<span class="card-cta">開く →</span>' +
         '</a>' +
         '<a id="portalCardKifu" href="./kifu_viewer.html" class="portal-card kifu">' +
