@@ -3869,8 +3869,7 @@ async function boot() {
     const loadCustomParam = new URLSearchParams(window.location.search).get("load_custom");
     if (loadCustomParam === "0" && deckTotal(CUSTOM_DECKS[0]) === 40) p0Sel.value = "__custom_0__";
     if (loadCustomParam === "1" && deckTotal(CUSTOM_DECKS[1]) === 40) p1Sel.value = "__custom_1__";
-       try {
-      if (window.__ALL_FORMAT_CONFIG__ && window.__ALL_FORMAT_CONFIG__.disableModelsManifest) { return; }
+       if (!(window.__ALL_FORMAT_CONFIG__ && window.__ALL_FORMAT_CONFIG__.disableModelsManifest)) try {
       const mResp = await fetch("./models/models_manifest.json?v=" + Date.now(), { cache: "no-store" });
       if (mResp.ok) {
         const mData = await mResp.json();
