@@ -1234,6 +1234,7 @@ window.__ALL_FORMAT_CONFIG__ = {
   catalogUrl: "./data/cs_2026_12_catalog.json",
   allFormatDecksUrl: "./data/cs_2026_12_decks.json",
   cardTextsUrl: "./data/cs_2026_12_card_texts.json",
+  disableModelsManifest: true,
   defaultP0Deck: "adv_2026_12_esper_darts_delete",
   defaultP1Deck: "adv_2026_12_5c_teleport"
 };
@@ -1419,7 +1420,7 @@ window.__ALL_FORMAT_CONFIG__ = {
     </div>
     <nav class="portal-nav-bar" aria-label="ポータルナビゲーション">
       <a id="nav-back-top" href="./index.html" class="portal-nav-link">🏠 トップへ戻る</a>
-      <a id="nav-card-inspector" href="./card_inspector.html" class="portal-nav-link">🃏 デッキメーカー</a>
+      <a id="nav-card-inspector" href="../card_inspector.html" class="portal-nav-link" style="display:none;">🃏 デッキメーカー</a>
     </nav>
     <div class="engine-bar" aria-label="対戦エンジン切替">
       <label for="engine-select">エンジン:</label>
@@ -1535,7 +1536,7 @@ window.__ALL_FORMAT_CONFIG__ = {
         <span class="replay-badge">📼 棋譜リプレイ</span>
         <select id="replayMatchSelect" class="replay-select" aria-label="リプレイ試合選択"></select>
         <button id="btnReplayTakeover" type="button" class="replay-btn takeover" title="この盤面から自分でプレイ"><span class="replay-full-lbl">🎮 この局面から操作</span><span class="replay-short-lbl">🎮操作</span></button>
-        <a href="./kifu_viewer.html" class="replay-btn" style="text-decoration:none;"><span class="replay-full-lbl">📜 棋譜一覧</span><span class="replay-short-lbl">📜一覧</span></a>
+        <a href="../kifu_viewer.html" class="replay-btn" style="display:none;text-decoration:none;"><span class="replay-full-lbl">📜 棋譜一覧</span><span class="replay-short-lbl">📜一覧</span></a>
         <button id="btnReplayExit" type="button" class="replay-btn" title="リプレイ終了">✕</button>
       </div>
       <div class="replay-bar-row replay-controls-row">
@@ -1681,7 +1682,7 @@ window.__ALL_FORMAT_CONFIG__ = {
       <a id="link-portal-top" href="./index.html" class="sidebar-tool" style="text-decoration:none;color:var(--text);" title="ポータルトップへ戻る">
         <span class="icon">🏠</span><span>トップ</span>
       </a>
-      <a id="link-card-inspector" href="../card_inspector.html" class="sidebar-tool" style="display:none;" style="text-decoration:none;color:var(--text);" title="全2ブロックカード検索・40枚デッキ編成">
+      <a id="link-card-inspector" href="../card_inspector.html" class="sidebar-tool" style="display:none;text-decoration:none;color:var(--text);" title="全2ブロックカード検索・40枚デッキ編成">
         <span class="icon">📚</span><span>デッキメーカー</span>
       </a>
       <button id="btn-deck-builder" class="sidebar-tool" title="40枚カスタムデッキを編成">
@@ -1789,7 +1790,8 @@ function esc(str) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 function setProgress(pct, msg) {
   document.getElementById("progress-bar").style.width = pct + "%";
@@ -2270,6 +2272,8 @@ function openGraveModal(playerIdx) {
   document.getElementById("graveTabP1Cnt").textContent = String(p1Cards.length);
   document.getElementById("graveTabP0").classList.toggle("active", activeGravePlayer === 0);
   document.getElementById("graveTabP1").classList.toggle("active", activeGravePlayer === 1);
+  const _gm = document.getElementById("graveModal");
+  if (_gm) _gm.querySelectorAll(".modal-tabs, .grave-preview, #graveModalPreview").forEach((el) => { el.style.display = ""; });
   document.getElementById("graveModalTitle").textContent =
     activeGravePlayer === 0 ? `🪦 P1 (下) 墓地一覧 (${cards.length}枚)` : `🪦 P2 (上) 墓地一覧 (${cards.length}枚)`;
   const box = document.getElementById("graveModalCards");
@@ -3090,6 +3094,9 @@ function openExternalZoneModal(title, lines) {
     alert(title + "\n\n" + lines.join("\n"));
     return;
   }
+  modal.querySelectorAll(".modal-tabs, .grave-preview, #graveModalPreview").forEach((el) => {
+    el.style.display = "none";
+  });
   titleEl.textContent = title;
   listEl.innerHTML = "";
   if (!lines.length) {
@@ -3163,13 +3170,13 @@ function renderExternalZonesBar(pid, ext) {
     btn.onclick = () => {
       const lines = [];
       for (const g of grBzList) {
-        lines.push(`★BZ: ${g.name} (コスト${g.cost} / P${g.power})${g.is_sealed ? " [封印]" : ""}`);
+        lines.push(`★BZ: ${g.name} (コスト${g.cost} / P${g.power})${g.is_sealed ? " [封印]" : ""}${g.text ? "\n   " + g.text.replace(/\n/g, " / ") : ""}`);
       }
       const revealedDeck = (ext.super_gr_deck || []).filter(Boolean);
       if (revealedDeck.length > 0) {
         lines.push(`--- 超GR山札 (${grDeckCnt}枚・公開中) ---`);
         revealedDeck.forEach((g, i) => {
-          lines.push(`${i + 1}. ${g.name} (コスト${g.cost} / P${g.power})`);
+          lines.push(`${i + 1}. ${g.name} (コスト${g.cost} / P${g.power})${g.text ? "\n   " + g.text.replace(/\n/g, " / ") : ""}`);
         });
       } else {
         lines.push(`超GR山札: 非公開 ${grDeckCnt}枚（シールド公開ONで確認可）`);
@@ -3863,6 +3870,7 @@ async function boot() {
     if (loadCustomParam === "0" && deckTotal(CUSTOM_DECKS[0]) === 40) p0Sel.value = "__custom_0__";
     if (loadCustomParam === "1" && deckTotal(CUSTOM_DECKS[1]) === 40) p1Sel.value = "__custom_1__";
        try {
+      if (window.__ALL_FORMAT_CONFIG__ && window.__ALL_FORMAT_CONFIG__.disableModelsManifest) { return; }
       const mResp = await fetch("./models/models_manifest.json?v=" + Date.now(), { cache: "no-store" });
       if (mResp.ok) {
         const mData = await mResp.json();
@@ -4002,7 +4010,7 @@ async function boot() {
           event_log: log
         }));
       } catch (e) {}
-      window.open("./kifu_viewer.html?source=battle", "_blank");
+      window.open("../kifu_viewer.html?source=battle", "_blank");
     };
        ["graveModal", "stackModal", "actionsModal", "injectModal", "deckModal"].forEach(id => {
       const el = document.getElementById(id);

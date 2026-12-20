@@ -642,9 +642,20 @@ export class RustWasmAdapter extends EngineAdapter {
       try {
         const textMap = JSON.parse(cardTextsRaw);
         if (textMap && typeof textMap === "object" && Array.isArray(catalogObj.cards)) {
+          const spMap =
+            textMap._spell_side_texts && typeof textMap._spell_side_texts === "object"
+              ? textMap._spell_side_texts
+              : null;
           for (const c of catalogObj.cards) {
-            const t = textMap[String(c.def_id)];
-            if (typeof t === "string" && t) c.text = t;
+            const key = String(c.def_id);
+            if (Object.prototype.hasOwnProperty.call(textMap, key)) {
+              const t = textMap[key];
+              if (typeof t === "string" && t) c.text = t;
+            }
+            if (spMap && Object.prototype.hasOwnProperty.call(spMap, key)) {
+              const st = spMap[key];
+              if (typeof st === "string" && st) c.spell_side_text = st;
+            }
           }
         }
       } catch (_e) {}
@@ -744,15 +755,19 @@ export class RustWasmAdapter extends EngineAdapter {
     return { ok: true, manual_mana_players: [...arr].sort((a, b) => a - b) };
   }
 
-  _attachCardText(card) {
-    if (!card || typeof card !== "object" || card.text || !this._catalog) return;
+  _attachCardText(card, skipFaceDown = false) {
+    if (!card || typeof card !== "object" || (skipFaceDown && card.face_down === true) || !this._catalog) return;
     const rec =
       (typeof card.def_id === "number" && this._catalog.byDefId.get(card.def_id)) ||
       (card.card_id && this._catalog.byCardId.get(String(card.card_id))) ||
       (card.name && this._catalog.byName.get(String(card.name).trim())) ||
       null;
-    if (rec && rec.text) {
+    if (!rec) return;
+    if (!card.text && rec.text) {
       card.text = String(rec.text);
+    }
+    if (!card.spell_side_text && rec.spell_side_text) {
+      card.spell_side_text = String(rec.spell_side_text);
     }
   }
 
@@ -764,7 +779,8 @@ export class RustWasmAdapter extends EngineAdapter {
         for (const listKey of ["hand", "mana_zone", "shields", "graveyard", "abyss_zone"]) {
           const arr = p[listKey];
           if (Array.isArray(arr)) {
-            for (const c of arr) this._attachCardText(c);
+            const skipFd = listKey === "mana_zone";
+            for (const c of arr) this._attachCardText(c, skipFd);
           }
         }
         if (Array.isArray(p.battle_zone)) {

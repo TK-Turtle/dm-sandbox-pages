@@ -1,3 +1,5 @@
+/* @ts-self-types="./dm_wasm.d.ts" */
+
 /**
  * Browser-facing `wasm-bindgen` duel & zero-copy neural inference handle.
  */
