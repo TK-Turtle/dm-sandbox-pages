@@ -1233,6 +1233,7 @@ window.__PYODIDE_URL__ = "https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.
 window.__ALL_FORMAT_CONFIG__ = {
   catalogUrl: "./data/cs_2026_12_catalog.json",
   allFormatDecksUrl: "./data/cs_2026_12_decks.json",
+  cardTextsUrl: "./data/cs_2026_12_card_texts.json",
   defaultP0Deck: "adv_2026_12_esper_darts_delete",
   defaultP1Deck: "adv_2026_12_5c_teleport"
 };
@@ -3103,6 +3104,7 @@ function openExternalZoneModal(title, lines) {
       row.style.padding = "8px 10px";
       row.style.borderBottom = "1px solid var(--border)";
       row.style.fontSize = "13px";
+      row.style.whiteSpace = "pre-wrap";
       row.textContent = line;
       listEl.appendChild(row);
     }
@@ -3145,7 +3147,7 @@ function renderExternalZonesBar(pid, ext) {
         (c, i) =>
           `${i + 1}. ${c.name} [コスト${c.cost} / ${c.face === "BACK" ? "裏面" : "表面"}]${
             c.in_battle_zone ? (c.tapped ? " ★BZ(タップ)" : " ★BZ") : " (超次元ゾーン)"
-          }`
+          }${c.text ? "\n   " + c.text.replace(/\n/g, " / ") : ""}`
       );
       openExternalZoneModal(`${pLabel} 超次元ゾーン (${ext.hyperspatial.length}枚)`, lines);
     };

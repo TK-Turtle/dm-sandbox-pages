@@ -547,6 +547,7 @@ export class RustWasmAdapter extends EngineAdapter {
     this._wasmBgUrl = options.wasmBgUrl || "./wasm/dm_wasm_bg.wasm";
     this._catalogUrl = options.catalogUrl || "./data/catalog.json";
     this._allFormatDecksUrl = options.allFormatDecksUrl || null;
+    this._cardTextsUrl = options.cardTextsUrl || null;
     this._cardFeaturesUrl = options.cardFeaturesUrl || "./data/card_features_48.json";
     this._npzMlpUrl = options.npzMlpUrl || "./npz_mlp.js";
     this._wasmModuleLoader = options.wasmModuleLoader || null;
@@ -627,15 +628,27 @@ export class RustWasmAdapter extends EngineAdapter {
         ? "All-Format カタログ・デッキデータを取得中..."
         : "catalog.json と 48次元カード特徴量を取得中..."
     );
-    const [catalogText, featuresText, allFormatDecksText] = await Promise.all([
+    const [catalogText, featuresText, allFormatDecksText, cardTextsRaw] = await Promise.all([
       this._fetchText(this._catalogUrl),
       this._allFormatDecksUrl
         ? Promise.resolve(null)
         : this._fetchText(this._cardFeaturesUrl).catch(() => null),
       this._allFormatDecksUrl ? this._fetchText(this._allFormatDecksUrl) : Promise.resolve(null),
+      this._cardTextsUrl ? this._fetchText(this._cardTextsUrl).catch(() => null) : Promise.resolve(null),
     ]);
 
     const catalogObj = JSON.parse(catalogText);
+    if (cardTextsRaw) {
+      try {
+        const textMap = JSON.parse(cardTextsRaw);
+        if (textMap && typeof textMap === "object" && Array.isArray(catalogObj.cards)) {
+          for (const c of catalogObj.cards) {
+            const t = textMap[String(c.def_id)];
+            if (typeof t === "string" && t) c.text = t;
+          }
+        }
+      } catch (_e) {}
+    }
     const allFormatDecksObj = allFormatDecksText ? JSON.parse(allFormatDecksText) : null;
     this._catalog = new CatalogIndex(catalogObj, allFormatDecksObj);
 
@@ -731,9 +744,58 @@ export class RustWasmAdapter extends EngineAdapter {
     return { ok: true, manual_mana_players: [...arr].sort((a, b) => a - b) };
   }
 
+  _attachCardText(card) {
+    if (!card || typeof card !== "object" || card.text || !this._catalog) return;
+    const rec =
+      (typeof card.def_id === "number" && this._catalog.byDefId.get(card.def_id)) ||
+      (card.card_id && this._catalog.byCardId.get(String(card.card_id))) ||
+      (card.name && this._catalog.byName.get(String(card.name).trim())) ||
+      null;
+    if (rec && rec.text) {
+      card.text = String(rec.text);
+    }
+  }
+
+  _enrichHotseatState(state) {
+    if (!state || typeof state !== "object" || !this._catalog) return state;
+    if (Array.isArray(state.players)) {
+      for (const p of state.players) {
+        if (!p || typeof p !== "object") continue;
+        for (const listKey of ["hand", "mana_zone", "shields", "graveyard", "abyss_zone"]) {
+          const arr = p[listKey];
+          if (Array.isArray(arr)) {
+            for (const c of arr) this._attachCardText(c);
+          }
+        }
+        if (Array.isArray(p.battle_zone)) {
+          for (const st of p.battle_zone) {
+            this._attachCardText(st);
+            if (st && Array.isArray(st.under_card_details)) {
+              for (const u of st.under_card_details) this._attachCardText(u);
+            }
+          }
+        }
+        const ext = p.external_zones;
+        if (ext && typeof ext === "object") {
+          for (const k of ["hyperspatial", "super_gr_in_bz", "super_gr_deck"]) {
+            if (Array.isArray(ext[k])) {
+              for (const c of ext[k]) this._attachCardText(c);
+            }
+          }
+        }
+      }
+    }
+    if (state.pending_choice && Array.isArray(state.pending_choice.candidates)) {
+      for (const cand of state.pending_choice.candidates) {
+        if (cand && cand.card) this._attachCardText(cand.card);
+      }
+    }
+    return state;
+  }
+
   getHotseatState(revealShields = true) {
     const env = this._requireEnv();
-    return JSON.parse(env.hotseat_state_json(Boolean(revealShields)));
+    return this._enrichHotseatState(JSON.parse(env.hotseat_state_json(Boolean(revealShields))));
   }
 
   async newGame(
